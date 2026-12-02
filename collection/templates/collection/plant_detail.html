@@ -1,0 +1,78 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}{{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{% url 'plant_list' %}">← Plants</a></p>
+<h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</h1>
+<p>
+  <strong>{{ plant.number }}</strong>
+  <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
+  {% if perms.collection.change_plant %}· <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit</a>{% endif %}
+</p>
+
+<dl class="facts">
+  {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
+  <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
+  {% if taxon.native_range %}<dt>Where native</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
+  {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
+  {% if taxon.conservation_status %}<dt>Conservation</dt><dd>{{ taxon.conservation_status }}</dd>{% endif %}
+  <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
+  {% if plant.status == "on_loan" %}
+    <dt>On loan to</dt><dd>{{ plant.loan_borrower }}{% if plant.loan_return_date %}, due back {{ plant.loan_return_date }}{% endif %}</dd>
+  {% endif %}
+  {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
+  <dt>Acquired</dt><dd>{{ accession.date_acquired|default:"date unknown" }}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
+  {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
+  {% if accession.parentage %}<dt>Parentage</dt><dd>{{ accession.parentage }}</dd>{% endif %}
+  {% if plant.propagated_from %}<dt>Propagated from</dt><dd><a href="{{ plant.propagated_from.get_absolute_url }}">{{ plant.propagated_from.number }}</a></dd>{% endif %}
+  {% if perms.collection.view_values %}
+    <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>
+  {% endif %}
+  <dt>Last checked</dt><dd>{{ plant.last_checked|default:"never" }}</dd>
+  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on }}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
+  {% if plant.notes %}<dt>Notes</dt><dd>{{ plant.notes|linebreaksbr }}</dd>{% endif %}
+  {% if accession.notes %}<dt>Accession notes</dt><dd>{{ accession.notes|linebreaksbr }}</dd>{% endif %}
+  {% if taxon.care_notes %}<dt>Care</dt><dd>{{ taxon.care_notes|linebreaksbr }}</dd>{% endif %}
+  {% for key, value in plant.extra.items %}<dt>{{ key }} <span class="muted">(imported)</span></dt><dd>{{ value }}</dd>{% endfor %}
+</dl>
+
+{% if siblings %}
+<h2>Other plants in accession {{ accession.number }}</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Number</th><th>Old no.</th><th>Location</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for sibling in siblings %}
+    <tr>
+      <td class="num"><a href="{{ sibling.get_absolute_url }}">{{ sibling.number }}</a></td>
+      <td class="muted">{{ sibling.legacy_number }}</td>
+      <td>{{ sibling.location.path|default:"" }}</td>
+      <td><span class="tag {% if not sibling.in_collection %}gone{% endif %}">{{ sibling.get_status_display }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<h2>History</h2>
+{% if events %}
+<div class="scroll">
+<table>
+  <thead><tr><th>Date</th><th>What</th><th>Note</th><th>By</th></tr></thead>
+  <tbody>
+  {% for event in events %}
+    <tr>
+      <td class="num">{{ event.date }}</td>
+      <td>{{ event.get_kind_display }}{% if event.result %}: {{ event.get_result_display|lower }}{% endif %}</td>
+      <td>{{ event.note }}</td>
+      <td>{{ event.user|default:"" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Nothing recorded yet.</p>
+{% endif %}
+{% endblock %}

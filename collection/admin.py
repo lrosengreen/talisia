@@ -1,0 +1,166 @@
+from django.contrib import admin
+
+from . import choices
+from .models import Accession, Event, Family, Location, Plant, Source, Taxon
+
+admin.site.site_header = "Talisia"
+admin.site.site_title = "Talisia"
+admin.site.index_title = "Collection records"
+
+VALUE_FIELDS = ("value", "value_basis")
+
+
+def can_see_values(request):
+    return request.user.has_perm("collection.view_values")
+
+
+class InCollectionFilter(admin.SimpleListFilter):
+    """Hides dead, donated and removed plants unless asked for."""
+
+    title = "status"
+    parameter_name = "status"
+
+    def lookups(self, request, model_admin):
+        return [("all", "All")] + list(choices.STATUSES)
+
+    def choices(self, changelist):
+        yield {
+            "selected": self.value() is None,
+            "query_string": changelist.get_query_string(remove=[self.parameter_name]),
+            "display": "In collection",
+        }
+        for value, label in self.lookup_choices:
+            yield {
+                "selected": self.value() == value,
+                "query_string": changelist.get_query_string({self.parameter_name: value}),
+                "display": label,
+            }
+
+    def queryset(self, request, queryset):
+        if self.value() is None:
+            return queryset.filter(status__in=choices.IN_COLLECTION)
+        if self.value() == "all":
+            return queryset
+        return queryset.filter(status=self.value())
+
+
+@admin.register(Family)
+class FamilyAdmin(admin.ModelAdmin):
+    list_display = ("name", "group")
+    list_filter = ("group",)
+    search_fields = ("name",)
+
+
+@admin.register(Taxon)
+class TaxonAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "common_name", "family", "name_status", "is_public")
+    list_filter = ("name_status", "is_hybrid", "california_native", "is_public", "family__group")
+    search_fields = ("full_name", "common_name", "family__name")
+    autocomplete_fields = ("family", "accepted_taxon")
+    fieldsets = [
+        (None, {"fields": ("full_name", "botanical_name", "cultivar", "is_hybrid", "family")}),
+        ("About", {"fields": (
+            "common_name", "native_range", "california_native",
+            "conservation_status", "care_notes", "is_public",
+        )}),
+        ("Name checking", {"fields": ("name_status", "author", "rank", "wfo_id", "accepted_taxon")}),
+    ]
+
+
+@admin.register(Source)
+class SourceAdmin(admin.ModelAdmin):
+    list_display = ("name", "kind")
+    list_filter = ("kind",)
+    search_fields = ("name",)
+
+
+@admin.register(Location)
+class LocationAdmin(admin.ModelAdmin):
+    list_display = ("path", "kind")
+    list_filter = ("kind",)
+    search_fields = ("name",)
+    autocomplete_fields = ("parent",)
+
+
+class PlantInline(admin.TabularInline):
+    model = Plant
+    extra = 0
+    fields = ("number", "legacy_number", "location", "status", "value", "notes")
+    readonly_fields = ("number",)
+    autocomplete_fields = ("location",)
+    show_change_link = True
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        return fields if can_see_values(request) else [f for f in fields if f not in VALUE_FIELDS]
+
+
+@admin.register(Accession)
+class AccessionAdmin(admin.ModelAdmin):
+    list_display = ("number", "taxon", "date_acquired", "source", "plant_count")
+    list_filter = ("year", "received_as")
+    search_fields = ("number", "taxon__full_name", "taxon__common_name", "source__name")
+    autocomplete_fields = ("taxon", "source")
+    readonly_fields = ("number",)
+    inlines = [PlantInline]
+    fieldsets = [
+        (None, {"fields": ("number", ("year", "serial"), "taxon", "id_qualifier")}),
+        ("Acquisition", {"fields": ("date_acquired", "source", "received_as", "parentage")}),
+        ("Notes", {"fields": ("notes", "extra")}),
+    ]
+
+    @admin.display(description="plants")
+    def plant_count(self, obj):
+        return obj.plants.count()
+
+
+class EventInline(admin.TabularInline):
+    model = Event
+    extra = 0
+    fields = ("date", "kind", "result", "note", "user")
+
+
+@admin.register(Plant)
+class PlantAdmin(admin.ModelAdmin):
+    list_display = ("number", "legacy_number", "taxon_name", "location", "status", "last_checked")
+    list_filter = (InCollectionFilter, "location", "accession__taxon__family__group")
+    search_fields = (
+        "number", "legacy_number",
+        "accession__taxon__full_name", "accession__taxon__common_name",
+        "accession__taxon__family__name",
+    )
+    list_select_related = ("accession__taxon", "location__parent")
+    autocomplete_fields = ("accession", "location", "propagated_from")
+    readonly_fields = ("number", "id")
+    inlines = [EventInline]
+    fieldsets = [
+        (None, {"fields": ("number", ("accession", "suffix"), "legacy_number", "propagated_from")}),
+        ("Where and how it is", {"fields": (
+            "location", "status", ("loan_borrower", "loan_return_date"), "last_checked",
+        )}),
+        ("Value", {"fields": VALUE_FIELDS}),
+        ("Map position", {"classes": ("collapse",), "fields": (
+            ("latitude", "longitude"), "gps_accuracy_m",
+        )}),
+        ("Label and public pages", {"fields": ("label_exported_on", "is_public", "id")}),
+        ("Notes", {"fields": ("notes", "extra")}),
+    ]
+
+    @admin.display(description="name", ordering="accession__taxon__full_name")
+    def taxon_name(self, obj):
+        return obj.accession.taxon.full_name
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if can_see_values(request):
+            return fieldsets
+        return [fs for fs in fieldsets if fs[0] != "Value"]
+
+
+@admin.register(Event)
+class EventAdmin(admin.ModelAdmin):
+    list_display = ("date", "plant", "kind", "result", "user")
+    list_filter = ("kind", "result")
+    search_fields = ("plant__number", "plant__legacy_number", "note")
+    autocomplete_fields = ("plant",)
+    date_hierarchy = "date"

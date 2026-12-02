@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Talisia{% endblock %}</title>
+<style>
+  :root {
+    --bg: #fbfbf8; --panel: #ffffff; --text: #1d241f; --muted: #66706a;
+    --line: #dfe3dc; --accent: #2f6b45; --accent-soft: #e6f0e8; --warn: #9a5b00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151916; --panel: #1d231f; --text: #e6ebe6; --muted: #9aa69e;
+      --line: #313a34; --accent: #7fc496; --accent-soft: #24332a; --warn: #e0a84a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  header.site {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
+    padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header.site .brand { font-size: 18px; font-weight: 650; color: var(--text); margin-right: auto; }
+  header.site form { display: inline; }
+  header.site button { all: unset; color: var(--accent); cursor: pointer; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  .muted { color: var(--muted); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; background: var(--panel); }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  form.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  form.filters input[type=search] { flex: 1 1 220px; }
+  input, select, button.go {
+    font: inherit; color: inherit; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; max-width: 100%;
+  }
+  button.go { background: var(--accent); border-color: var(--accent); color: var(--bg); cursor: pointer; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); font-size: 12px; }
+  .tag.gone { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0;
+             background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  dl.facts dt { color: var(--muted); }
+  dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .card .big { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .note { color: var(--warn); }
+  @media (max-width: 700px) { .wide { display: none; } }
+</style>
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="{% url 'plant_list' %}">Talisia</a>
+  <a href="{% url 'plant_list' %}">Plants</a>
+  {% if perms.collection.view_values %}<a href="{% url 'value_report' %}">Value</a>{% endif %}
+  {% if user.is_staff %}<a href="{% url 'admin:index' %}">Edit records</a>{% endif %}
+  {% if user.is_authenticated %}
+    <form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button>Log out</button></form>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,85 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Plants · Talisia{% endblock %}
+{% block content %}
+<h1>Plants</h1>
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ params.q }}" placeholder="Name, family, number, old number…" aria-label="Search">
+  <select name="status" aria-label="Status">
+    <option value="">In collection</option>
+    <option value="all" {% if params.status == "all" %}selected{% endif %}>All, including dead</option>
+    {% for value, label in statuses %}
+      <option value="{{ value }}" {% if params.status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="location" aria-label="Location">
+    <option value="">Any location</option>
+    {% for location in locations %}
+      <option value="{{ location.pk }}" {% if params.location == location.pk|stringformat:"s" %}selected{% endif %}>{{ location.path }}</option>
+    {% endfor %}
+  </select>
+  <select name="group" aria-label="Group">
+    <option value="">Any group</option>
+    {% for value, label in groups %}
+      <option value="{{ value }}" {% if params.group == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="family" aria-label="Family">
+    <option value="">Any family</option>
+    {% for family in families %}
+      <option value="{{ family.pk }}" {% if params.family == family.pk|stringformat:"s" %}selected{% endif %}>{{ family.name }}</option>
+    {% endfor %}
+  </select>
+  {% if params.sort %}<input type="hidden" name="sort" value="{{ params.sort }}">{% endif %}
+  <button class="go">Search</button>
+</form>
+
+<div class="bar">
+  <span>{{ total|intcomma }} plant{{ total|pluralize }}</span>
+  <span>
+    <a href="{% url 'plant_list' %}">Clear filters</a> ·
+    <a href="{% querystring format='csv' page=None %}">Download as CSV</a>
+  </span>
+</div>
+
+<div class="scroll">
+<table>
+  <thead>
+    <tr>
+      <th><a href="{% querystring sort='number' page=None %}">Number</a></th>
+      <th class="wide">Old no.</th>
+      <th><a href="{% querystring sort='name' page=None %}">Name</a></th>
+      <th class="wide"><a href="{% querystring sort='family' page=None %}">Family</a></th>
+      <th><a href="{% querystring sort='location' page=None %}">Location</a></th>
+      <th class="wide">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for plant in page %}
+    <tr>
+      <td class="num"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a></td>
+      <td class="wide muted">{{ plant.legacy_number }}</td>
+      <td>
+        {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}
+        {% if plant.accession.taxon.common_name %}<br><span class="muted">{{ plant.accession.taxon.common_name }}</span>{% endif %}
+      </td>
+      <td class="wide">{{ plant.accession.taxon.family|default:"" }}</td>
+      <td>{{ plant.location.name|default:"" }}</td>
+      <td class="wide"><span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" class="muted">No plants match.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<div class="bar">
+  <span>{% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">← Previous</a>{% endif %}</span>
+  <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  <span>{% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next →</a>{% endif %}</span>
+</div>
+{% endif %}
+{% endblock %}

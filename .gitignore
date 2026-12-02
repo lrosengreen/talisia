@@ -1,0 +1,12 @@
+# Local environment
+.venv/
+.secret_key
+__pycache__/
+*.pyc
+.DS_Store
+
+# The database and collection data are working data, not source
+*.sqlite3
+*.sqlite3-journal
+*.csv
+data/

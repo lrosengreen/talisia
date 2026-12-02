@@ -1,0 +1,276 @@
+"""The Talisia data model. See DESIGN.md section 4.
+
+    Family --< Taxon --< Accession --< Plant >-- Location
+                            |            |
+                         Source        Event
+"""
+
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.urls import reverse
+
+from . import choices
+
+
+class Record(models.Model):
+    """Shared by every table: a UUID key and timestamps."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class Family(Record):
+    name = models.CharField(max_length=100, unique=True)
+    group = models.CharField(max_length=20, choices=choices.GROUPS, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "families"
+
+    def __str__(self):
+        return self.name
+
+
+class Taxon(Record):
+    """One distinct name as used in the collection."""
+
+    full_name = models.CharField(
+        max_length=200, unique=True, help_text="The complete name as displayed."
+    )
+    botanical_name = models.CharField(
+        max_length=200, blank=True,
+        help_text="The Latin part, checked against the name backbone and set in italics.",
+    )
+    cultivar = models.CharField(
+        max_length=200, blank=True, help_text="Cultivar, grex or trade name."
+    )
+    is_hybrid = models.BooleanField(default=False)
+    family = models.ForeignKey(
+        Family, null=True, blank=True, on_delete=models.PROTECT, related_name="taxa"
+    )
+    author = models.CharField(max_length=200, blank=True)
+    rank = models.CharField(max_length=30, blank=True)
+    common_name = models.CharField(max_length=200, blank=True)
+    native_range = models.CharField("where native", max_length=300, blank=True)
+    california_native = models.BooleanField(
+        null=True, blank=True, help_text="Unknown if left blank."
+    )
+    conservation_status = models.CharField(max_length=100, blank=True)
+    care_notes = models.TextField(blank=True)
+    is_public = models.BooleanField(
+        default=True, help_text="Untick to hide every plant of this name from public pages."
+    )
+    wfo_id = models.CharField("WFO ID", max_length=30, blank=True)
+    name_status = models.CharField(
+        max_length=20, choices=choices.NAME_STATUSES, default="unchecked"
+    )
+    accepted_taxon = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="synonyms"
+    )
+
+    class Meta:
+        ordering = ["full_name"]
+        verbose_name_plural = "taxa"
+
+    def __str__(self):
+        return self.full_name
+
+
+class Source(Record):
+    """Who a plant came from."""
+
+    name = models.CharField(max_length=200, unique=True)
+    kind = models.CharField(max_length=20, choices=choices.SOURCE_KINDS, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Location(Record):
+    """A named place, nested through `parent`: Greenhouse > Room 2 > Bench C."""
+
+    name = models.CharField(max_length=100)
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
+    )
+    kind = models.CharField(max_length=20, choices=choices.LOCATION_KINDS, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["parent", "name"], name="unique_location_in_parent")
+        ]
+
+    def __str__(self):
+        return self.path
+
+    @property
+    def path(self):
+        parts, node, seen = [], self, set()
+        while node is not None and node.pk not in seen:
+            seen.add(node.pk)
+            parts.append(node.name)
+            node = node.parent
+        return " > ".join(reversed(parts))
+
+    def clean(self):
+        node = self.parent
+        while node is not None:
+            if node.pk == self.pk:
+                raise ValidationError("A location cannot be inside itself.")
+            node = node.parent
+
+
+class Accession(Record):
+    """One acquisition: a plant or batch that arrived together from one source."""
+
+    year = models.PositiveSmallIntegerField()
+    serial = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Leave blank to get the next free number for the year."
+    )
+    number = models.CharField(max_length=12, unique=True, editable=False)
+    taxon = models.ForeignKey(Taxon, on_delete=models.PROTECT, related_name="accessions")
+    id_qualifier = models.CharField(
+        "ID qualifier", max_length=20, blank=True,
+        help_text="Doubt about the identification: ?, cf., aff.",
+    )
+    date_acquired = models.DateField(null=True, blank=True)
+    source = models.ForeignKey(
+        Source, null=True, blank=True, on_delete=models.PROTECT, related_name="accessions"
+    )
+    received_as = models.CharField(max_length=20, choices=choices.RECEIVED_AS, blank=True)
+    parentage = models.CharField(max_length=300, blank=True)
+    notes = models.TextField(blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["year", "serial"]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "serial"], name="unique_accession_number")
+        ]
+
+    def __str__(self):
+        return self.number
+
+    @staticmethod
+    def next_serial(year):
+        highest = Accession.objects.filter(year=year).aggregate(m=models.Max("serial"))["m"]
+        return (highest or 0) + 1
+
+    def save(self, *args, **kwargs):
+        if self.serial is None:
+            self.serial = Accession.next_serial(self.year)
+        self.number = f"{self.year}-{self.serial:04d}"
+        super().save(*args, **kwargs)
+        # Plants carry the accession number in their own, so keep them in step.
+        for plant in self.plants.exclude(number__startswith=self.number + "."):
+            plant.save()
+
+
+class Plant(Record):
+    """One individual pot, tree or clump: the thing a label is attached to."""
+
+    accession = models.ForeignKey(Accession, on_delete=models.PROTECT, related_name="plants")
+    suffix = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="Leave blank to get the next free suffix."
+    )
+    number = models.CharField(max_length=16, unique=True, editable=False)
+    legacy_number = models.CharField(
+        max_length=30, blank=True, db_index=True,
+        help_text="The old number, exactly as written on the old label.",
+    )
+    propagated_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="propagations",
+        help_text="The parent plant, for divisions and cuttings.",
+    )
+    location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="plants"
+    )
+    status = models.CharField(max_length=20, choices=choices.STATUSES, default="alive")
+    value = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Current dollar value. Staff only.",
+    )
+    value_basis = models.CharField(max_length=20, choices=choices.VALUE_BASES, blank=True)
+    loan_borrower = models.CharField(max_length=200, blank=True)
+    loan_return_date = models.DateField(null=True, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    gps_accuracy_m = models.DecimalField(
+        "GPS accuracy (m)", max_digits=6, decimal_places=1, null=True, blank=True
+    )
+    last_checked = models.DateField(null=True, blank=True)
+    is_public = models.BooleanField(
+        default=True, help_text="Untick to hide this plant from public pages."
+    )
+    label_exported_on = models.DateField(
+        null=True, blank=True, help_text="Blank means this plant still needs a label."
+    )
+    notes = models.TextField(blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["accession", "suffix"], name="unique_plant_suffix")
+        ]
+        permissions = [("view_values", "Can see plant values and the value report")]
+
+    def __str__(self):
+        return self.number
+
+    def get_absolute_url(self):
+        return reverse("plant_detail", args=[self.pk])
+
+    @property
+    def in_collection(self):
+        return self.status in choices.IN_COLLECTION
+
+    def clean(self):
+        if self.status == "on_loan" and not self.loan_borrower:
+            raise ValidationError({"loan_borrower": "A plant on loan needs a borrower."})
+
+    def save(self, *args, **kwargs):
+        if self.suffix is None:
+            highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
+            self.suffix = (highest or 0) + 1
+        self.number = f"{self.accession.number}.{self.suffix:02d}"
+        if self.status != "on_loan":
+            self.loan_borrower = ""
+            self.loan_return_date = None
+        super().save(*args, **kwargs)
+
+
+class Event(Record):
+    """One dated thing that happened to a plant."""
+
+    plant = models.ForeignKey(Plant, on_delete=models.CASCADE, related_name="events")
+    date = models.DateField()
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    kind = models.CharField(max_length=20, choices=choices.EVENT_KINDS)
+    result = models.CharField(
+        max_length=20, choices=choices.CHECK_RESULTS, blank=True,
+        help_text="For inventory checks only.",
+    )
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-date", "-created"]
+
+    def __str__(self):
+        return f"{self.plant} {self.get_kind_display()} {self.date}"

@@ -1,0 +1,40 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Collection value · Talisia{% endblock %}
+{% block content %}
+<h1>Collection value</h1>
+
+<div class="cards">
+  <div class="card"><div class="muted">Value of living plants</div><div class="big">${{ total|floatformat:2|intcomma }}</div></div>
+  <div class="card"><div class="muted">Living plants</div><div class="big">{{ plants|intcomma }}</div></div>
+  <div class="card"><div class="muted">Plants with a value</div><div class="big">{{ valued|intcomma }}</div></div>
+</div>
+{% if unvalued %}
+<p class="note">{{ unvalued|intcomma }} living plant{{ unvalued|pluralize }} ha{{ unvalued|pluralize:"s,ve" }} no value yet, so the total is an underestimate.</p>
+{% else %}
+<p class="muted">Every living plant has a value.</p>
+{% endif %}
+
+<h2>By group</h2>
+{% include "collection/_value_table.html" with rows=by_group first="Group" %}
+
+<h2>By location</h2>
+{% include "collection/_value_table.html" with rows=by_location first="Location" %}
+
+<h2>By family</h2>
+{% include "collection/_value_table.html" with rows=by_family first="Family" %}
+
+{% if lost %}
+<h2>No longer in the collection</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Status</th><th class="num">Plants</th><th class="num">Recorded value</th></tr></thead>
+  <tbody>
+  {% for row in lost %}
+    <tr><td>{{ row.label }}</td><td class="num">{{ row.plants|intcomma }}</td><td class="num">${{ row.total|floatformat:2|intcomma }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

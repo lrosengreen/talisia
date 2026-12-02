@@ -1,0 +1,1 @@
+{% if taxon.botanical_name %}<i>{{ taxon.botanical_name }}</i>{% if taxon.cultivar %} {{ taxon.cultivar }}{% endif %}{% else %}{{ taxon.full_name }}{% endif %}{% if qualifier %} <span class="muted">({{ qualifier }})</span>{% endif %}
