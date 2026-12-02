@@ -10,3 +10,10 @@ __pycache__/
 *.sqlite3-journal
 *.csv
 data/
+
+# Server configuration and generated files
+talisia.env
+staticfiles/
+backups/
+*.sqlite3-wal
+*.sqlite3-shm

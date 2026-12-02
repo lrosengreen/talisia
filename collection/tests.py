@@ -1,8 +1,11 @@
+import sqlite3
 import tempfile
 from decimal import Decimal
+from pathlib import Path
 
 from django.contrib.auth.models import Permission, User
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from .importer import ImportProblem, decode, run_import
@@ -219,3 +222,21 @@ class PageTests(TestCase):
         plant = Plant.objects.first()
         self.client.force_login(self.worker)
         self.assertRedirects(self.client.get(f"/p/{plant.pk}"), plant.get_absolute_url())
+
+
+class BackupTests(TransactionTestCase):  # the copy cannot run inside a transaction
+    def test_backup_is_a_readable_copy_and_old_ones_are_pruned(self):
+        Taxon.objects.create(full_name="Carica papaya")
+        folder = Path(tempfile.mkdtemp())
+        for stamp in ("2020-01-01-000000", "2020-01-02-000000"):
+            (folder / f"talisia-{stamp}.sqlite3").touch()
+
+        call_command("backup_database", to=str(folder), keep=2, verbosity=0)
+
+        copies = sorted(folder.glob("talisia-*.sqlite3"))
+        self.assertEqual(len(copies), 2)
+        self.assertEqual(copies[0].name, "talisia-2020-01-02-000000.sqlite3")
+        saved = sqlite3.connect(copies[-1])
+        names = [row[0] for row in saved.execute("select full_name from collection_taxon")]
+        saved.close()
+        self.assertEqual(names, ["Carica papaya"])

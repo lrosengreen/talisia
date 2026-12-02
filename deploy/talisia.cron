@@ -1,0 +1,2 @@
+# Nightly database backup at 03:20, keeping the last 14. Install as /etc/cron.d/talisia
+20 3 * * * talisia cd /srv/talisia/app && .venv/bin/python manage.py backup_database > /dev/null

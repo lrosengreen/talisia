@@ -19,21 +19,42 @@ from django.core.management.utils import get_random_secret_key
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# Talisia configuration
+#
+# Everything that differs between a development Mac and a server comes from a few
+# environment variables. On a server they are written in a file called talisia.env
+# next to manage.py, so that the web server, the nightly backup and commands typed
+# by hand all read the same values. With no file and no variables set, the project
+# runs as a local development copy. See DEPLOY.md.
+_env_file = BASE_DIR / 'talisia.env'
+if _env_file.exists():
+    for _line in _env_file.read_text().splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith('#') and '=' in _line:
+            _name, _value = _line.split('=', 1)
+            os.environ.setdefault(_name.strip(), _value.strip())
 
-# SECURITY WARNING: keep the secret key used in production secret!
+# TALISIA_DATA_DIR: the folder holding the database, the secret key and backups.
+DATA_DIR = Path(os.environ.get('TALISIA_DATA_DIR') or BASE_DIR)
+
+# TALISIA_HOSTS: the domain names the site answers to, separated by commas, for
+# example "talisia.org,www.talisia.org". Setting it switches on the HTTPS-only
+# behaviour further down.
+HOSTS = [h.strip() for h in os.environ.get('TALISIA_HOSTS', '').split(',') if h.strip()]
+
 # The secret key lives in a local file that is never put in version control.
 # It is created the first time the project runs.
-_key_file = BASE_DIR / '.secret_key'
+_key_file = DATA_DIR / '.secret_key'
 if not _key_file.exists():
     _key_file.write_text(get_random_secret_key())
+    _key_file.chmod(0o600)
 SECRET_KEY = os.environ.get('TALISIA_SECRET_KEY') or _key_file.read_text().strip()
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Debug mode is off unless asked for. `manage.py runserver` asks for it, so local
+# development gets it and a server, which never uses runserver, cannot.
+DEBUG = os.environ.get('TALISIA_DEBUG', '').lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = HOSTS + ['localhost', '127.0.0.1', '[::1]']
 
 
 # Application definition
@@ -85,7 +106,14 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'talisia.sqlite3',
+        'NAME': DATA_DIR / 'talisia.sqlite3',
+        'OPTIONS': {
+            # Settings that let several people use one SQLite file at once: readers
+            # are not blocked by a writer, and a second writer waits its turn.
+            'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;',
+            'transaction_mode': 'IMMEDIATE',
+            'timeout': 20,
+        },
     }
 }
 
@@ -125,6 +153,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -133,3 +162,36 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Talisia: the plant pages use the admin's login screen.
 LOGIN_URL = 'admin:login'
+
+# Running on a real domain, behind a web server that provides HTTPS (see DEPLOY.md).
+if HOSTS:
+    CSRF_TRUSTED_ORIGINS = [f'https://{host}' for host in HOSTS]
+
+    # The web server in front tells Django whether the visitor used HTTPS.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Browsers remember for a day that this site is HTTPS-only. Raise it (a year is
+    # usual) once HTTPS has been working for a while.
+    SECURE_HSTS_SECONDS = 60 * 60 * 24
+    # Deliberately not extended to every subdomain or to the browsers' built-in
+    # list; both are hard to undo. These two lines stop `check --deploy` asking.
+    SILENCED_SYSTEM_CHECKS = ['security.W005', 'security.W021']
+
+    # WhiteNoise serves the stylesheets and scripts gathered by `collectstatic`.
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+    }
+
+    # Send warnings and errors to the service log (`journalctl -u talisia`).
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'handlers': {'console': {'class': 'logging.StreamHandler'}},
+        'root': {'handlers': ['console'], 'level': 'WARNING'},
+        # Requests for other domain names are refused; no need to log each one.
+        'loggers': {'django.security.DisallowedHost': {'handlers': [], 'propagate': False}},
+    }

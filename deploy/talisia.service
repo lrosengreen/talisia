@@ -1,0 +1,16 @@
+# Runs Talisia as a background service. Install as /etc/systemd/system/talisia.service
+[Unit]
+Description=Talisia plant collection (gunicorn)
+After=network.target
+
+[Service]
+User=talisia
+Group=talisia
+WorkingDirectory=/srv/talisia/app
+ExecStart=/srv/talisia/app/.venv/bin/gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 2 --access-logfile -
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

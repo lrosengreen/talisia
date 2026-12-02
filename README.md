@@ -5,7 +5,8 @@ thousand plants, plus plants growing outdoors. The design, and the reasons behin
 in [DESIGN.md](DESIGN.md).
 
 This is phase 1: the data model, the editing interface, spreadsheet import, a searchable
-plant list with CSV export, and the collection value report. It runs entirely on this Mac.
+plant list with CSV export, and the collection value report. It runs on a Mac for
+development; [DEPLOY.md](DEPLOY.md) explains how to put it on a server.
 
 ## Running it
 
@@ -51,7 +52,9 @@ and never see plant values.
 
 | Path | What it is |
 |---|---|
-| `talisia.sqlite3` | The whole database, one file. Copy it to back it up |
+| `talisia.sqlite3` | The whole database, one file. Back it up with `manage.py backup_database` |
+| `config/settings.py` | Settings, including what changes on a server |
+| `deploy/` | Configuration files for running on a server |
 | `collection/models.py` | The tables and their fields |
 | `collection/choices.py` | Every drop-down list (statuses, groups, event kinds…) |
 | `collection/importer.py` | Spreadsheet import |

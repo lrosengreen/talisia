@@ -445,10 +445,12 @@ version control.
 | API | Added when the Swift app starts | JSON over the same models; not built before it is needed |
 
 **Running locally:** one command (`python manage.py runserver`), data in a single
-`talisia.sqlite3` file. Backup is copying that file; Time Machine covers it automatically.
+`talisia.sqlite3` file. `manage.py backup_database` saves a safe copy of it.
 
-**Going online later:** the same code on a small VPS behind Caddy (automatic HTTPS) with
-gunicorn. SQLite remains a reasonable choice there at this scale.
+**Going online:** the same code on a small VPS behind Caddy (automatic HTTPS) with
+gunicorn; WhiteNoise serves the stylesheets. SQLite remains a reasonable choice there at
+this scale, with a nightly copy made by `manage.py backup_database`. The steps are in
+`DEPLOY.md`.
 
 **Swift app:** talks to the JSON API. Since connectivity is good, it can be a thin online
 client: scan QR, show plant, record a check, capture GPS, take a photo. UUID keys keep the

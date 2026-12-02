@@ -7,6 +7,9 @@ import sys
 def main():
     """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    # The development server gets debug mode; nothing else does. See config/settings.py.
+    if 'runserver' in sys.argv:
+        os.environ.setdefault('TALISIA_DEBUG', '1')
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

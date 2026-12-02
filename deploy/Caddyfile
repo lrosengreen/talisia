@@ -1,0 +1,11 @@
+# Caddy answers on the public address, obtains and renews the HTTPS certificate by
+# itself, and passes requests to Talisia. Install as /etc/caddy/Caddyfile
+
+talisia.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+}
+
+www.talisia.org {
+	redir https://talisia.org{uri} permanent
+}

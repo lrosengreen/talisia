@@ -1,0 +1,163 @@
+# Putting Talisia on a server
+
+This sets up Talisia on a small Linux server (a VPS) at its own domain name with HTTPS.
+The examples use `talisia.org` and a server at `SERVER_IP`; substitute your own.
+
+Three pieces run on the server:
+
+| Piece | Job |
+|---|---|
+| **Caddy** | Answers on the public address, obtains and renews the HTTPS certificate by itself, passes requests on |
+| **gunicorn** | Runs Talisia as a background service that only Caddy can reach |
+| **SQLite** | The database: one file, no separate database server |
+
+Everything lives under `/srv/talisia`, owned by a user named `talisia` that has no password
+and no administrator rights:
+
+| Path | Contents |
+|---|---|
+| `/srv/talisia/app` | The code, checked out from GitHub |
+| `/srv/talisia/app/talisia.env` | The server's settings (domain names, data folder) |
+| `/srv/talisia/data` | The database, the secret key and `backups/` |
+
+## Before you start
+
+- **A server** running Ubuntu 24.04 LTS or newer, with 1 GB of memory or more.
+- **A firewall** that lets in TCP ports 22 (SSH), 80 and 443 (web) and nothing else.
+- **DNS:** an `A` record for `talisia.org` and one for `www.talisia.org`, both pointing at the
+  server's IPv4 address. Add `AAAA` records with its IPv6 address if you like. Check from
+  your Mac that the name has reached the server before step 7:
+
+      dig +short talisia.org
+
+- **SSH access** as `root` using an SSH key.
+
+Unless a step says otherwise, commands are typed on the server, logged in as `root`.
+
+## 1. Update the server and install the basics
+
+    apt update && apt upgrade -y
+    apt install -y python3-venv git caddy
+
+Once you can log in with your SSH key, turn password logins off. Keep your current session
+open and confirm in a second terminal that you can still log in before closing it.
+
+    echo "PasswordAuthentication no" > /etc/ssh/sshd_config.d/10-keys-only.conf
+    systemctl reload ssh
+
+## 2. Create the user and folders
+
+    useradd --system --create-home --home-dir /srv/talisia --shell /bin/bash talisia
+    install -d -o talisia -g talisia -m 700 /srv/talisia/data
+
+## 3. Get the code
+
+The GitHub repository is private, so the server needs a key of its own that is allowed to
+read it. Create one:
+
+    sudo -H -u talisia ssh-keygen -t ed25519 -N "" -f /srv/talisia/.ssh/id_ed25519
+    cat /srv/talisia/.ssh/id_ed25519.pub
+
+Copy the line it prints. On GitHub, open the repository's **Settings → Deploy keys → Add
+deploy key**, paste it, and leave *Allow write access* unticked. Then:
+
+    sudo -H -u talisia git clone git@github.com:lrosengreen/talisia.git /srv/talisia/app
+
+The first connection asks whether to trust `github.com`. Compare the fingerprint it shows
+with the ones GitHub publishes in its documentation ("GitHub's SSH key fingerprints")
+before answering yes.
+
+## 4. Install Talisia
+
+    cd /srv/talisia/app
+    sudo -H -u talisia python3 -m venv .venv
+    sudo -H -u talisia .venv/bin/pip install -r requirements.txt
+    sudo -H -u talisia cp deploy/talisia.env.example talisia.env
+
+Open `talisia.env` in an editor if your domain names differ from the example.
+
+## 5. The database
+
+**Either** bring the database over from your Mac, logins included. On the Mac, in the
+project folder:
+
+    .venv/bin/python manage.py backup_database --to /tmp/talisia-copy
+    scp /tmp/talisia-copy/talisia-*.sqlite3 root@SERVER_IP:/srv/talisia/data/talisia.sqlite3
+
+and then on the server:
+
+    chown talisia:talisia /srv/talisia/data/talisia.sqlite3
+
+**Or** start empty, and create your login after the next command with
+`sudo -H -u talisia .venv/bin/python manage.py createsuperuser`.
+
+Either way, finish with these three, from `/srv/talisia/app`:
+
+    sudo -H -u talisia .venv/bin/python manage.py migrate
+    sudo -H -u talisia .venv/bin/python manage.py collectstatic --noinput
+    sudo -H -u talisia .venv/bin/python manage.py check --deploy
+
+The last one should report no issues.
+
+## 6. Run it as a service
+
+    cp deploy/talisia.service /etc/systemd/system/talisia.service
+    systemctl daemon-reload
+    systemctl enable --now talisia
+    systemctl status talisia --no-pager
+
+It should say `active (running)`. To check that Talisia answers, before the web server is
+involved:
+
+    curl -s -o /dev/null -w "%{http_code}\n" -H "Host: talisia.org" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/admin/login/
+
+This should print `200`.
+
+## 7. Put Caddy in front
+
+Edit the domain names in `deploy/Caddyfile` first if yours differ.
+
+    cp deploy/Caddyfile /etc/caddy/Caddyfile
+    systemctl reload caddy
+
+Open <https://talisia.org> in a browser. The first visit can take up to a minute while
+Caddy obtains the certificate. If it does not work, look at `journalctl -u caddy -n 50`;
+the usual cause is that the DNS records do not point at the server yet.
+
+## 8. Backups
+
+    cp deploy/talisia.cron /etc/cron.d/talisia
+
+A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 14
+are kept. Those copies are on the same disk as the database, so they protect against
+mistakes, not against losing the server. Also turn on your provider's server backups, and
+now and then pull the newest copy to your Mac:
+
+    scp "root@SERVER_IP:/srv/talisia/data/backups/$(ssh root@SERVER_IP ls /srv/talisia/data/backups | tail -1)" ~/Documents/
+
+## Updating the server later
+
+After pushing changes to GitHub from the Mac, on the server:
+
+    sh /srv/talisia/app/deploy/update.sh
+
+It fetches the code, backs up the database, applies any database changes and restarts
+Talisia.
+
+## Everyday commands
+
+| To | Type |
+|---|---|
+| See recent errors | `journalctl -u talisia -n 50` |
+| Restart Talisia | `systemctl restart talisia` |
+| Run a Talisia command | `cd /srv/talisia/app && sudo -H -u talisia .venv/bin/python manage.py COMMAND` |
+| Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
+| Back up right now | Run the command `backup_database` as above |
+
+## Not handled yet
+
+- **Password guessing is not rate-limited.** The login page is open to the internet, so use a
+  long, unique password for every account.
+- **No email.** Talisia cannot send password-reset messages; a manager resets passwords in
+  *Edit records → Users*.
+- **Off-site backups are manual**, as described in step 8.
