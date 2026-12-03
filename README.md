@@ -14,7 +14,8 @@ All commands are run from this folder.
 
     .venv/bin/python manage.py runserver
 
-Then open <http://localhost:8000>. Stop the server with Ctrl-C.
+Then open <http://localhost:8000>, which leads to the plant list at `/collection/`. Stop the
+server with Ctrl-C.
 
 The first time, create your own login (a manager account that can do everything):
 

@@ -4,7 +4,7 @@
 set -eu
 
 cd /srv/talisia/app
-as_talisia() { sudo -H -u talisia "$@"; }
+as_talisia() { sudo -u talisia "$@"; }
 
 as_talisia git pull --ff-only
 as_talisia .venv/bin/pip install --quiet -r requirements.txt

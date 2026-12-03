@@ -218,6 +218,20 @@ class PageTests(TestCase):
         export = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
         self.assertIn("2015-0001.01,2,Utricularia bisquamata", export)
 
+    def test_addresses(self):
+        self.assertEqual(reverse("plant_list"), "/collection/")
+        self.assertEqual(reverse("value_report"), "/collection/value/")
+        self.assertEqual(reverse("admin:index"), "/collection/admin/")
+        plant = Plant.objects.first()
+        self.assertEqual(plant.get_absolute_url(), f"/collection/plants/{plant.pk}/")
+        # The QR link stays at the top level.
+        self.assertEqual(reverse("plant_by_qr", args=[plant.pk]), f"/p/{plant.pk}")
+
+    def test_bare_address_leads_to_the_collection(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/collection/")
+
     def test_qr_address_leads_to_plant(self):
         plant = Plant.objects.first()
         self.client.force_login(self.worker)

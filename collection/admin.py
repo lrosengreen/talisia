@@ -5,6 +5,8 @@ from .models import Accession, Event, Family, Location, Plant, Source, Taxon
 
 admin.site.site_header = "Talisia"
 admin.site.site_title = "Talisia"
+# "View site" in the editing screens goes straight to the plant list.
+admin.site.site_url = "/collection/"
 admin.site.index_title = "Collection records"
 
 VALUE_FIELDS = ("value", "value_basis")

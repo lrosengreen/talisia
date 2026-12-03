@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 9, 2026-12-02. Phase 1 is built; see §10. Working document; everything here is open to change.
+**Status:** draft 10, 2026-12-03. Phase 1 is built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -40,6 +40,7 @@ and testing use the author's own plant collection.
 | Public side | Plant page from QR, browsable catalogue, photos — designed for, built later |
 | Phone app | Native Swift, after the web system is stable |
 | Hosting | Local macOS now; Linode or similar later, at talisia.org |
+| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain redirects to `/collection/` until it gets a page of its own |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
 | Batches | The import groups same-name, same-date, same-source rows into one accession, subject to review |
@@ -237,7 +238,9 @@ Each plant has two identifiers with different jobs:
 | UUID | `0193a7c2-5d1e-…` | Machines: QR code, links, the phone app; never typed |
 | Legacy number | `2019-042`, `1187` | Finding plants by their old label |
 
-**QR code content:** `https://talisia.org/p/<uuid>`. Labels printed during the local phase
+**QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
+the site, apart from the working pages under `/collection/`, so that it stays short and
+never has to change. Labels printed during the local phase
 keep working unchanged once the site is live, because the address is already final. While
 local, the app's own scanner reads the UUID out of the address.
 

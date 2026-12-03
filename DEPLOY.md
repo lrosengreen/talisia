@@ -23,7 +23,8 @@ and no administrator rights:
 
 ## Before you start
 
-- **A server** running Ubuntu 24.04 LTS or newer, with 1 GB of memory or more.
+- **A server** running Ubuntu 26.04 LTS, with 1 GB of memory or more. Ubuntu 24.04 works
+  the same way.
 - **A firewall** that lets in TCP ports 22 (SSH), 80 and 443 (web) and nothing else.
 - **DNS:** an `A` record for `talisia.org` and one for `www.talisia.org`, both pointing at the
   server's IPv4 address. Add `AAAA` records with its IPv6 address if you like. Check from
@@ -42,14 +43,14 @@ your administrator account and start one with:
 ## 1. Update the server and install the basics
 
     apt update && apt upgrade -y
-    apt install -y python3-venv git caddy
+    apt install -y python3-venv git caddy cron
 
 Once you can log in to your administrator account with your SSH key, turn off password
 logins and direct `root` logins. Keep your current session open and confirm in a second
 terminal that you can still log in and run `sudo -i` before closing it.
 
     printf "PasswordAuthentication no\nPermitRootLogin no\n" > /etc/ssh/sshd_config.d/10-hardening.conf
-    systemctl reload ssh
+    systemctl restart ssh
 
 If you are ever locked out, your provider's web console still lets you in without SSH.
 
@@ -63,13 +64,13 @@ If you are ever locked out, your provider's web console still lets you in withou
 The GitHub repository is private, so the server needs a key of its own that is allowed to
 read it. Create one:
 
-    sudo -H -u talisia ssh-keygen -t ed25519 -N "" -f /srv/talisia/.ssh/id_ed25519
+    sudo -u talisia ssh-keygen -t ed25519 -N "" -f /srv/talisia/.ssh/id_ed25519
     cat /srv/talisia/.ssh/id_ed25519.pub
 
 Copy the line it prints. On GitHub, open the repository's **Settings → Deploy keys → Add
 deploy key**, paste it, and leave *Allow write access* unticked. Then:
 
-    sudo -H -u talisia git clone git@github.com:lrosengreen/talisia.git /srv/talisia/app
+    sudo -u talisia git clone git@github.com:lrosengreen/talisia.git /srv/talisia/app
 
 The first connection asks whether to trust `github.com`. Compare the fingerprint it shows
 with the ones GitHub publishes in its documentation ("GitHub's SSH key fingerprints")
@@ -78,9 +79,9 @@ before answering yes.
 ## 4. Install Talisia
 
     cd /srv/talisia/app
-    sudo -H -u talisia python3 -m venv .venv
-    sudo -H -u talisia .venv/bin/pip install -r requirements.txt
-    sudo -H -u talisia cp deploy/talisia.env.example talisia.env
+    sudo -u talisia python3 -m venv .venv
+    sudo -u talisia .venv/bin/pip install -r requirements.txt
+    sudo -u talisia cp deploy/talisia.env.example talisia.env
 
 Open `talisia.env` in an editor if your domain names differ from the example.
 
@@ -99,13 +100,13 @@ it into place:
     rm /home/ADMIN/talisia-upload.sqlite3
 
 **Or** start empty, and create your login after the next command with
-`sudo -H -u talisia .venv/bin/python manage.py createsuperuser`.
+`sudo -u talisia .venv/bin/python manage.py createsuperuser`.
 
 Either way, finish with these three, from `/srv/talisia/app`:
 
-    sudo -H -u talisia .venv/bin/python manage.py migrate
-    sudo -H -u talisia .venv/bin/python manage.py collectstatic --noinput
-    sudo -H -u talisia .venv/bin/python manage.py check --deploy
+    sudo -u talisia .venv/bin/python manage.py migrate
+    sudo -u talisia .venv/bin/python manage.py collectstatic --noinput
+    sudo -u talisia .venv/bin/python manage.py check --deploy
 
 The last one should report no issues.
 
@@ -119,7 +120,7 @@ The last one should report no issues.
 It should say `active (running)`. To check that Talisia answers, before the web server is
 involved:
 
-    curl -s -o /dev/null -w "%{http_code}\n" -H "Host: talisia.org" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/admin/login/
+    curl -s -o /dev/null -w "%{http_code}\n" -H "Host: talisia.org" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/collection/admin/login/
 
 This should print `200`.
 
@@ -165,7 +166,7 @@ Talisia.
 |---|---|
 | See recent errors | `journalctl -u talisia -n 50` |
 | Restart Talisia | `systemctl restart talisia` |
-| Run a Talisia command | `cd /srv/talisia/app && sudo -H -u talisia .venv/bin/python manage.py COMMAND` |
+| Run a Talisia command | `cd /srv/talisia/app && sudo -u talisia .venv/bin/python manage.py COMMAND` |
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Back up right now | Run the command `backup_database` as above |
 
