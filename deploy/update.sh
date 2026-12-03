@@ -1,6 +1,6 @@
 #!/bin/sh
 # Bring the server up to date with the latest code on GitHub.
-# Run as root on the server:   sh /srv/talisia/app/deploy/update.sh
+# Run on the server:   sudo sh /srv/talisia/app/deploy/update.sh
 set -eu
 
 cd /srv/talisia/app

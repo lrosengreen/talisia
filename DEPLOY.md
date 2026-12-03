@@ -1,7 +1,8 @@
 # Putting Talisia on a server
 
 This sets up Talisia on a small Linux server (a VPS) at its own domain name with HTTPS.
-The examples use `talisia.org` and a server at `SERVER_IP`; substitute your own.
+The examples use `talisia.org`, a server at `SERVER_IP` and an administrator account named
+`ADMIN`; substitute your own.
 
 Three pieces run on the server:
 
@@ -30,20 +31,27 @@ and no administrator rights:
 
       dig +short talisia.org
 
-- **SSH access** as `root` using an SSH key.
+- **SSH access** with an SSH key, as your own administrator account: an ordinary user that
+  is allowed to use `sudo`. Logging in directly as `root` should be switched off (step 1).
 
-Unless a step says otherwise, commands are typed on the server, logged in as `root`.
+Unless a step says otherwise, commands are typed on the server in a root shell. Log in as
+your administrator account and start one with:
+
+    sudo -i
 
 ## 1. Update the server and install the basics
 
     apt update && apt upgrade -y
     apt install -y python3-venv git caddy
 
-Once you can log in with your SSH key, turn password logins off. Keep your current session
-open and confirm in a second terminal that you can still log in before closing it.
+Once you can log in to your administrator account with your SSH key, turn off password
+logins and direct `root` logins. Keep your current session open and confirm in a second
+terminal that you can still log in and run `sudo -i` before closing it.
 
-    echo "PasswordAuthentication no" > /etc/ssh/sshd_config.d/10-keys-only.conf
+    printf "PasswordAuthentication no\nPermitRootLogin no\n" > /etc/ssh/sshd_config.d/10-hardening.conf
     systemctl reload ssh
+
+If you are ever locked out, your provider's web console still lets you in without SSH.
 
 ## 2. Create the user and folders
 
@@ -82,11 +90,13 @@ Open `talisia.env` in an editor if your domain names differ from the example.
 project folder:
 
     .venv/bin/python manage.py backup_database --to /tmp/talisia-copy
-    scp /tmp/talisia-copy/talisia-*.sqlite3 root@SERVER_IP:/srv/talisia/data/talisia.sqlite3
+    scp /tmp/talisia-copy/talisia-*.sqlite3 ADMIN@SERVER_IP:talisia-upload.sqlite3
 
-and then on the server:
+That puts the file in your administrator account's home folder. Then, on the server, move
+it into place:
 
-    chown talisia:talisia /srv/talisia/data/talisia.sqlite3
+    install -o talisia -g talisia -m 600 /home/ADMIN/talisia-upload.sqlite3 /srv/talisia/data/talisia.sqlite3
+    rm /home/ADMIN/talisia-upload.sqlite3
 
 **Or** start empty, and create your login after the next command with
 `sudo -H -u talisia .venv/bin/python manage.py createsuperuser`.
@@ -131,15 +141,20 @@ the usual cause is that the DNS records do not point at the server yet.
 A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 14
 are kept. Those copies are on the same disk as the database, so they protect against
 mistakes, not against losing the server. Also turn on your provider's server backups, and
-now and then pull the newest copy to your Mac:
+now and then pull the newest copy to your Mac. On the server, hand the newest copy to your
+administrator account:
 
-    scp "root@SERVER_IP:/srv/talisia/data/backups/$(ssh root@SERVER_IP ls /srv/talisia/data/backups | tail -1)" ~/Documents/
+    install -o ADMIN -m 600 "$(ls -d /srv/talisia/data/backups/*.sqlite3 | tail -1)" /home/ADMIN/talisia-latest.sqlite3
+
+and then on the Mac:
+
+    scp ADMIN@SERVER_IP:talisia-latest.sqlite3 ~/Documents/
 
 ## Updating the server later
 
 After pushing changes to GitHub from the Mac, on the server:
 
-    sh /srv/talisia/app/deploy/update.sh
+    sudo sh /srv/talisia/app/deploy/update.sh
 
 It fetches the code, backs up the database, applies any database changes and restarts
 Talisia.
