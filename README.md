@@ -4,8 +4,9 @@ A living plant collection inventory for small collections: a greenhouse of aroun
 thousand plants, plus plants growing outdoors. The design, and the reasons behind it, are
 in [DESIGN.md](DESIGN.md).
 
-This is phase 1: the data model, the editing interface, spreadsheet import, a searchable
-plant list with CSV export, and the collection value report. It runs on a Mac for
+Built so far: the data model, the editing interface, spreadsheet import, a searchable
+plant list with CSV export, the collection value report, inventory checks from a phone,
+and label files for a Brother P-touch printer. It runs on a Mac for
 development; [DEPLOY.md](DEPLOY.md) explains how to put it on a server.
 
 ## Running it
@@ -40,6 +41,17 @@ When it looks right, run the same command without `--dry-run`.
 Importing into a database that already holds plants is refused unless `--replace` is given,
 because it would create duplicates. Updating existing plants from a re-imported file is not
 built yet.
+
+## Checking plants and printing labels
+
+**Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
+find it by number, and tap what you found; or open a location and tick off its plants one
+by one. A wrong tap is fixed by checking the plant again.
+
+**Labels** makes a CSV file for the plants that still need a label. In Brother P-touch
+Editor, connect that file as the database for a label template and place its columns on
+the label; give the `qr_url` column to a QR code object. The columns never change order, so
+a template keeps working.
 
 ## Logins for other people
 

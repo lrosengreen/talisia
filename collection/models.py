@@ -11,8 +11,13 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 from . import choices
+
+
+def this_year():
+    return timezone.localdate().year
 
 
 class Record(models.Model):
@@ -137,7 +142,10 @@ class Location(Record):
 class Accession(Record):
     """One acquisition: a plant or batch that arrived together from one source."""
 
-    year = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField(
+        default=this_year,
+        help_text="The year the plant entered the records. Starts as the current year.",
+    )
     serial = models.PositiveIntegerField(
         null=True, blank=True, help_text="Leave blank to get the next free number for the year."
     )
@@ -213,6 +221,10 @@ class Plant(Record):
         "GPS accuracy (m)", max_digits=6, decimal_places=1, null=True, blank=True
     )
     last_checked = models.DateField(null=True, blank=True)
+    last_check_result = models.CharField(
+        max_length=20, choices=choices.CHECK_RESULTS, blank=True,
+        help_text="What the most recent inventory check found.",
+    )
     is_public = models.BooleanField(
         default=True, help_text="Untick to hide this plant from public pages."
     )
@@ -238,6 +250,48 @@ class Plant(Record):
     @property
     def in_collection(self):
         return self.status in choices.IN_COLLECTION
+
+    @property
+    def label_name(self):
+        """The name as printed on a label, with any doubt about it shown."""
+        name = self.accession.taxon.full_name
+        qualifier = self.accession.id_qualifier
+        return f"{name} ({qualifier})" if qualifier else name
+
+    @property
+    def qr_url(self):
+        """The permanent address encoded in this plant's QR code."""
+        return f"{settings.PUBLIC_URL}/p/{self.pk}"
+
+    def record_check(self, result, user=None, note="", location=None):
+        """Record an inventory check and bring the plant's record into line with it.
+
+        `location` is where the plant was actually found, for a wrong-location check.
+        A mistaken check is corrected by recording another one: a plant marked dead
+        and then seen is alive again.
+        """
+        if result not in dict(choices.CHECK_RESULTS):
+            raise ValueError(f"Unknown check result: {result}")
+        notes = []
+        if result == "wrong_location":
+            if location is None or location == self.location:
+                raise ValueError("Say where the plant was found.")
+            was = self.location.path if self.location else "no recorded location"
+            notes.append(f"Moved from {was} to {location.path}.")
+            self.location = location
+        if result == "dead":
+            self.status = "dead"
+        elif result in ("present", "wrong_location") and self.status == "dead":
+            notes.append("Was recorded as dead; found alive.")
+            self.status = "alive"
+        if note:
+            notes.append(note)
+        self.last_checked = timezone.localdate()
+        self.last_check_result = result
+        self.save()
+        return self.events.create(
+            date=self.last_checked, user=user, kind="check", result=result, note=" ".join(notes)
+        )
 
     def clean(self):
         if self.status == "on_loan" and not self.loan_borrower:

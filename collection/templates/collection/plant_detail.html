@@ -10,6 +10,38 @@
   {% if perms.collection.change_plant %}· <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit</a>{% endif %}
 </p>
 
+{% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" %}
+<form class="panel check" method="post" action="{% url 'plant_check' plant.pk %}">
+  {% csrf_token %}
+  <h2>Inventory check</h2>
+  <p class="muted">
+    {% if plant.last_checked %}Last checked {{ plant.last_checked }}: {{ plant.get_last_check_result_display|lower }}.{% else %}Never checked.{% endif %}
+    Recorded location: {{ plant.location.path|default:"none" }}.
+  </p>
+  <div class="actions">
+    <button class="act yes" name="result" value="present">✓ {% if plant.status == "dead" %}Alive and here{% else %}Here{% endif %}</button>
+    {% if plant.in_collection %}<button class="act" name="result" value="not_found">Not found</button>{% endif %}
+  </div>
+  <details>
+    <summary>It is somewhere else</summary>
+    <div class="actions">
+      <select name="location" aria-label="Where it was found">
+        <option value="">Where is it?</option>
+        {% for location in locations %}{% if location != plant.location %}<option value="{{ location.pk }}">{{ location.path }}</option>{% endif %}{% endfor %}
+      </select>
+      <button class="act" name="result" value="wrong_location">Move it there</button>
+    </div>
+  </details>
+  {% if plant.in_collection %}
+  <details>
+    <summary>It has died</summary>
+    <div class="actions"><button class="act danger" name="result" value="dead">Mark as dead</button></div>
+  </details>
+  {% endif %}
+  <textarea name="note" rows="1" placeholder="Note (optional)" aria-label="Note"></textarea>
+</form>
+{% endif %}{% endif %}
+
 <dl class="facts">
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
@@ -29,7 +61,7 @@
     <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>
   {% endif %}
   <dt>Last checked</dt><dd>{{ plant.last_checked|default:"never" }}</dd>
-  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on }}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
+  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on }}{% if perms.collection.change_plant %} · <form method="post" action="{% url 'plant_relabel' plant.pk %}" style="display:inline">{% csrf_token %}<button class="link">Needs a new label</button></form>{% endif %}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
   {% if plant.notes %}<dt>Notes</dt><dd>{{ plant.notes|linebreaksbr }}</dd>{% endif %}
   {% if accession.notes %}<dt>Accession notes</dt><dd>{{ accession.notes|linebreaksbr }}</dd>{% endif %}
   {% if taxon.care_notes %}<dt>Care</dt><dd>{{ taxon.care_notes|linebreaksbr }}</dd>{% endif %}

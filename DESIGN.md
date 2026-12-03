@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 10, 2026-12-03. Phase 1 is built; see §10. Working document; everything here is open to change.
+**Status:** draft 11, 2026-12-03. Phases 1 and 3 are built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -156,6 +156,8 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `value_basis` — purchase price or assessed
 - `latitude`, `longitude`, `gps_accuracy_m` — optional, mainly outdoor plants
 - `last_checked` — date of the most recent inventory check
+- `last_check_result` — what that check found (present, not found, dead, wrong location);
+  kept on the plant so lists can be filtered by it without reading the history
 - `notes`, `extra` (JSON)
 
 **Dead plants (decided):** keep the record, marked dead, and hide it from every list, search
@@ -276,7 +278,11 @@ botanical name are wanted. The export can be run for selected plants, a whole ro
 need a label** (`label_exported_on` is blank). Since every plant is renumbered at import, that
 list starts as the whole collection and shrinks as rooms are relabelled.
 
-To confirm when we build this: the exact column order and encoding P-touch expects, and how
+The column order is fixed, because a P-touch template refers to columns by position. The
+file is UTF-8 by default, and the Labels page can switch it to UTF-16, Windows Western or
+Mac Roman if P-touch shows accents or the × sign wrongly.
+
+Still to confirm with a real printer: which encoding P-touch reads correctly, and how
 long a URL its QR code can hold at a readable size on a 1-inch label.
 
 ## 6. Taxonomy
@@ -493,6 +499,31 @@ Differences from the design above, to be picked up later:
 - **Notes are not parsed.** They are imported verbatim, as designed. `received_as`,
   `parentage` and `propagated_from` exist but start empty.
 - **`rank` and `author`** exist on Taxon but are filled only by name matching (phase 2).
+
+### Phase 3 as built (2026-12-03)
+
+Built ahead of phase 2, because checking and labelling are needed day to day and name
+matching can run at any time afterwards.
+
+- **Checking one plant.** The plant page, reached by scanning the QR code or finding the
+  plant by number, has large buttons: *Here*, *Not found*, *It is somewhere else* (which
+  moves it) and *It has died*. Each writes a `check` event and updates the plant.
+- **Walking a location.** The Check page lists locations with how many plants have been
+  checked since a chosen date. Opening one lists its plants with *Here* and *Not found*
+  buttons on every row, and can show only those still to do.
+- **No undo button.** A wrong tap is corrected by checking again: a plant marked dead and
+  then marked *Here* is alive again, and both checks stay in its history.
+- **Following up.** The plant list can be filtered to plants not found at their last
+  check, or never checked.
+- **Labels.** The Labels page makes a file for the plants that need a label, everywhere or
+  in one location, and marks them as exported that day. Each day's export can be
+  downloaded again or undone. Any filtered plant list can also be downloaded as a label
+  file without marking anything.
+- **Permissions.** Recording a check needs permission to add events; labels need
+  permission to change plants. The Worker group has both.
+
+Not built: a deliberate *move* outside an inventory check still goes through the editing
+screens and leaves no event; the walk-through reloads the page after each tap.
 
 ## 11. Open questions
 

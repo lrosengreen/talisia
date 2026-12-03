@@ -83,7 +83,9 @@ before answering yes.
     sudo -u talisia .venv/bin/pip install -r requirements.txt
     sudo -u talisia cp deploy/talisia.env.example talisia.env
 
-Open `talisia.env` in an editor if your domain names differ from the example.
+The copied file already holds the right settings for `talisia.org`, so there is nothing to
+change. Only if you are using a different domain name, edit the `TALISIA_HOSTS` line in
+`talisia.env` (for example with `nano talisia.env`).
 
 ## 5. The database
 

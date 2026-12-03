@@ -31,6 +31,13 @@
       <option value="{{ family.pk }}" {% if params.family == family.pk|stringformat:"s" %}selected{% endif %}>{{ family.name }}</option>
     {% endfor %}
   </select>
+  <select name="check" aria-label="Last check">
+    <option value="">Any check result</option>
+    <option value="never" {% if params.check == "never" %}selected{% endif %}>Never checked</option>
+    {% for value, label in check_results %}
+      <option value="{{ value }}" {% if params.check == value %}selected{% endif %}>Last check: {{ label|lower }}</option>
+    {% endfor %}
+  </select>
   {% if params.sort %}<input type="hidden" name="sort" value="{{ params.sort }}">{% endif %}
   <button class="go">Search</button>
 </form>
@@ -40,6 +47,7 @@
   <span>
     <a href="{% url 'plant_list' %}">Clear filters</a> ·
     <a href="{% querystring format='csv' page=None %}">Download as CSV</a>
+    {% if perms.collection.change_plant %}· <a href="{% querystring format='labels' page=None %}">Label file for these</a>{% endif %}
   </span>
 </div>
 

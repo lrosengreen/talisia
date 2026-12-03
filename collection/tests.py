@@ -7,9 +7,10 @@ from django.contrib.auth.models import Permission, User
 from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .importer import ImportProblem, decode, run_import
-from .models import Accession, Family, Location, Plant, Taxon
+from .models import Accession, Event, Family, Location, Plant, Taxon
 from .names import clean_name, clean_range, parse_name
 
 
@@ -76,6 +77,13 @@ class NumberTests(TestCase):
         Accession.objects.create(year=2026, serial=41, taxon=self.taxon)
         self.assertEqual(Accession.objects.create(year=2026, taxon=self.taxon).number, "2026-0042")
         self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "2027-0001")
+
+    def test_new_accessions_start_in_the_current_year(self):
+        year = timezone.localdate().year
+        self.assertEqual(Accession.objects.create(taxon=self.taxon).number, f"{year}-0001")
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        form = self.client.get(reverse("admin:collection_accession_add")).context["adminform"].form
+        self.assertEqual(form["year"].value(), year)
 
     def test_loan_details_cleared_on_return(self):
         accession = Accession.objects.create(year=2027, taxon=self.taxon)
@@ -227,6 +235,11 @@ class PageTests(TestCase):
         # The QR link stays at the top level.
         self.assertEqual(reverse("plant_by_qr", args=[plant.pk]), f"/p/{plant.pk}")
 
+    def test_leaf_logo_is_on_the_pages_and_the_login_screen(self):
+        self.assertContains(self.client.get(reverse("admin:login")), "collection/leaf.svg")
+        self.client.force_login(self.worker)
+        self.assertContains(self.client.get(reverse("plant_list")), "collection/leaf.svg")
+
     def test_bare_address_leads_to_the_collection(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 302)
@@ -254,3 +267,185 @@ class BackupTests(TransactionTestCase):  # the copy cannot run inside a transact
         names = [row[0] for row in saved.execute("select full_name from collection_taxon")]
         saved.close()
         self.assertEqual(names, ["Carica papaya"])
+
+
+def user_with(name, *codenames):
+    user = User.objects.create_user(name, password="x", is_staff=True)
+    user.user_permissions.add(*Permission.objects.filter(codename__in=codenames))
+    return user
+
+
+class CheckTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        run_import(write_csv(PERSONAL, "mac_roman"))
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+        cls.shelf = Location.objects.create(name="Shelf 2", kind="bench")
+        Plant.objects.filter(legacy_number__in=["2", "663", "664"]).update(location=cls.bench)
+        cls.checker = user_with("checker", "add_event")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.plant = Plant.objects.get(legacy_number="663")
+        self.today = timezone.localdate()
+
+    def test_present_is_recorded_on_plant_and_in_history(self):
+        event = self.plant.record_check("present", user=self.checker, note="in flower")
+        self.plant.refresh_from_db()
+        self.assertEqual((self.plant.last_checked, self.plant.last_check_result), (self.today, "present"))
+        self.assertEqual((event.kind, event.result, event.user, event.note), ("check", "present", self.checker, "in flower"))
+
+    def test_not_found_leaves_the_plant_in_the_collection(self):
+        self.plant.record_check("not_found")
+        self.plant.refresh_from_db()
+        self.assertEqual((self.plant.status, self.plant.last_check_result), ("alive", "not_found"))
+
+    def test_wrong_location_moves_the_plant(self):
+        event = self.plant.record_check("wrong_location", location=self.shelf)
+        self.plant.refresh_from_db()
+        self.assertEqual(self.plant.location, self.shelf)
+        self.assertEqual(event.note, "Moved from Bench 1 to Shelf 2.")
+        with self.assertRaises(ValueError):
+            self.plant.record_check("wrong_location")
+        with self.assertRaises(ValueError):
+            self.plant.record_check("wrong_location", location=self.shelf)
+
+    def test_dead_can_be_corrected_by_checking_again(self):
+        self.plant.record_check("dead")
+        self.plant.refresh_from_db()
+        self.assertEqual(self.plant.status, "dead")
+        event = self.plant.record_check("present")
+        self.plant.refresh_from_db()
+        self.assertEqual(self.plant.status, "alive")
+        self.assertIn("found alive", event.note)
+
+    def test_check_from_the_plant_page(self):
+        self.client.force_login(self.checker)
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, "Inventory check")
+        url = reverse("plant_check", args=[self.plant.pk])
+        self.assertRedirects(self.client.post(url, {"result": "present"}), self.plant.get_absolute_url())
+        self.assertEqual(Event.objects.filter(plant=self.plant, result="present").count(), 1)
+        # Moving needs a place to move to; without one nothing is recorded.
+        self.client.post(url, {"result": "wrong_location", "location": ""})
+        self.assertEqual(Event.objects.filter(plant=self.plant).count(), 1)
+        self.client.post(url, {"result": "wrong_location", "location": str(self.shelf.pk)})
+        self.plant.refresh_from_db()
+        self.assertEqual(self.plant.location, self.shelf)
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+    def test_checking_needs_permission(self):
+        self.client.force_login(self.viewer)
+        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), "Inventory check")
+        response = self.client.post(reverse("plant_check", args=[self.plant.pk]), {"result": "dead"})
+        self.assertEqual(response.status_code, 403)
+        self.plant.refresh_from_db()
+        self.assertEqual(self.plant.status, "alive")
+
+    def test_return_address_must_be_on_this_site(self):
+        self.client.force_login(self.checker)
+        url = reverse("plant_check", args=[self.plant.pk])
+        back = reverse("check") + f"?location={self.bench.pk}"
+        response = self.client.post(url, {"result": "present", "next": back})
+        self.assertEqual(response["Location"], f"{back}#p-{self.plant.pk}")
+        response = self.client.post(url, {"result": "present", "next": "https://elsewhere.example/"})
+        self.assertEqual(response["Location"], self.plant.get_absolute_url())
+
+    def test_location_walk_shows_progress(self):
+        self.client.force_login(self.checker)
+        self.plant.record_check("present")
+        overview = self.client.get(reverse("check"))
+        self.assertContains(overview, "<strong>1 of 4</strong>")
+        self.assertContains(overview, "Bench 1")
+        page = self.client.get(reverse("check"), {"location": self.bench.pk})
+        self.assertContains(page, "<strong>1 of 3</strong>")
+        self.assertEqual(len(page.context["plants"]), 3)
+        todo = self.client.get(reverse("check"), {"location": self.bench.pk, "todo": 1})
+        self.assertEqual(len(todo.context["plants"]), 2)
+        # Plants with no location recorded can be walked through too.
+        Plant.objects.filter(legacy_number="931").update(location=None)
+        self.assertContains(self.client.get(reverse("check")), "?location=none")
+        unplaced = self.client.get(reverse("check"), {"location": "none"})
+        self.assertEqual([p.legacy_number for p in unplaced.context["plants"]], ["931"])
+        # A check made before the round started does not count.
+        Plant.objects.filter(pk=self.plant.pk).update(last_checked="2020-01-01")
+        self.assertContains(self.client.get(reverse("check")), "<strong>0 of 4</strong>")
+
+    def test_list_filters_and_find(self):
+        self.client.force_login(self.viewer)
+        self.plant.record_check("not_found")
+        self.assertContains(self.client.get(reverse("plant_list"), {"check": "not_found"}), "1 plant<")
+        self.assertContains(self.client.get(reverse("plant_list"), {"check": "never"}), "3 plants")
+        found = self.client.get(reverse("plant_list"), {"q": "663", "go": 1})
+        self.assertRedirects(found, self.plant.get_absolute_url())
+        self.assertEqual(self.client.get(reverse("plant_list"), {"q": "welwitschia", "go": 1}).status_code, 200)
+
+
+class LabelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        run_import(write_csv(PERSONAL, "mac_roman"))
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+        Plant.objects.filter(legacy_number__in=["663", "664"]).update(location=cls.bench)
+        cls.editor = user_with("editor", "change_plant")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.editor)
+        self.today = timezone.localdate()
+
+    def rows(self, response, encoding="utf-8-sig"):
+        return [line.split(",") for line in response.content.decode(encoding).splitlines()]
+
+    def test_export_marks_plants_and_file_has_the_agreed_columns(self):
+        self.assertContains(self.client.get(reverse("labels")), "4 of 4 plants need a label")
+        self.client.post(reverse("labels"), {"action": "export", "location": str(self.bench.pk)})
+        self.assertEqual(Plant.objects.filter(label_exported_on=self.today).count(), 2)
+        self.assertContains(self.client.get(reverse("labels")), "2 of 4 plants need a label")
+
+        rows = self.rows(self.client.get(reverse("labels"), {"download": self.today.isoformat()}))
+        self.assertEqual(rows[0], [
+            "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
+            "accession_number", "qr_url",
+        ])
+        plant = Plant.objects.get(legacy_number="663")
+        self.assertEqual(rows[1], [
+            "Welwitschia mirabilis", "Welwitschia mirabilis", "", "", "Namibia",
+            "2020-0001.01", f"https://talisia.org/p/{plant.pk}",
+        ])
+        self.assertEqual(len(rows), 3)
+
+    def test_everywhere_skips_plants_that_left_and_undo_restores(self):
+        self.client.post(reverse("labels"), {"action": "export"})
+        self.assertEqual(Plant.objects.filter(label_exported_on=self.today).count(), 4)
+        self.assertIsNone(Plant.objects.get(status="donated").label_exported_on)
+        self.client.post(reverse("labels"), {"action": "undo", "date": self.today.isoformat()})
+        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
+
+    def test_doubtful_names_and_other_encodings(self):
+        Plant.objects.update(status="alive")
+        response = self.client.get(reverse("plant_list"), {"format": "labels"})
+        text = response.content.decode("utf-8-sig")
+        self.assertIn("Coryanthes bruchmuelleri (?),Coryanthes bruchmuelleri,", text)
+        self.assertIn("Iris × germanica 'Sambuca',Iris × germanica,'Sambuca',bearded iris", text)
+        # An ad hoc file does not change which plants need a label.
+        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
+
+        self.client.get(reverse("labels"), {"encoding": "cp1252"})
+        windows = self.client.get(reverse("plant_list"), {"format": "labels"})
+        self.assertIn("Iris × germanica", windows.content.decode("cp1252"))
+        self.assertNotIn("Iris × germanica".encode("utf-8"), windows.content)
+
+    def test_one_plant_can_be_put_back_on_the_list(self):
+        plant = Plant.objects.get(legacy_number="663")
+        Plant.objects.update(label_exported_on=self.today)
+        self.client.post(reverse("plant_relabel", args=[plant.pk]))
+        plant.refresh_from_db()
+        self.assertIsNone(plant.label_exported_on)
+        self.assertEqual(Plant.objects.filter(label_exported_on__isnull=True).count(), 1)
+
+    def test_labels_need_permission(self):
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(reverse("labels")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("labels"), {"action": "export"}).status_code, 403)
+        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())

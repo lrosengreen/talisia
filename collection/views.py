@@ -1,10 +1,18 @@
 import csv
+import io
+from datetime import date, timedelta
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from . import choices
 from .models import Family, Location, Plant
@@ -36,6 +44,10 @@ def filtered_plants(params):
         plants = plants.filter(accession__taxon__family_id=params["family"])
     if params.get("group"):
         plants = plants.filter(accession__taxon__family__group=params["group"])
+    if params.get("check") == "never":
+        plants = plants.filter(last_checked__isnull=True)
+    elif params.get("check") in dict(choices.CHECK_RESULTS):
+        plants = plants.filter(last_check_result=params["check"])
 
     for word in params.get("q", "").split():
         plants = plants.filter(
@@ -54,12 +66,20 @@ def plant_list(request):
     plants = filtered_plants(request.GET)
     if request.GET.get("format") == "csv":
         return plants_csv(plants, request.user.has_perm("collection.view_values"))
+    if request.GET.get("format") == "labels":
+        return labels_csv(plants, request.session.get("label_encoding"))
+    if request.GET.get("go"):
+        # Typing a number into "find a plant" goes straight to it when there is one match.
+        matches = list(plants[:2])
+        if len(matches) == 1:
+            return redirect(matches[0])
     page = Paginator(plants, 50).get_page(request.GET.get("page"))
     return render(request, "collection/plant_list.html", {
         "page": page,
         "total": page.paginator.count,
         "params": request.GET,
         "statuses": choices.STATUSES,
+        "check_results": choices.CHECK_RESULTS,
         "groups": choices.GROUPS,
         "families": Family.objects.all(),
         "locations": Location.objects.select_related("parent"),
@@ -115,6 +135,7 @@ def plant_detail(request, pk):
         "taxon": plant.accession.taxon,
         "siblings": plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent"),
         "events": plant.events.select_related("user"),
+        "locations": Location.objects.select_related("parent"),
     })
 
 
@@ -166,3 +187,228 @@ def value_report(request):
             for row in lost
         ],
     })
+
+
+# Inventory checks
+
+def _location(value):
+    """The location with this id, or None for a blank or unknown one."""
+    try:
+        return Location.objects.select_related("parent").filter(pk=value or None).first()
+    except (ValidationError, ValueError):
+        return None
+
+
+def _back(request, fallback, anchor=""):
+    """Return to the page a form was sent from, if it named one on this site."""
+    target = request.POST.get("next", "")
+    if target and url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(target + anchor)
+    return redirect(fallback)
+
+
+@login_required
+@permission_required("collection.add_event", raise_exception=True)
+@require_POST
+def plant_check(request, pk):
+    """Record what an inventory check found for one plant."""
+    plant = get_object_or_404(Plant.objects.select_related("location__parent"), pk=pk)
+    result = request.POST.get("result", "")
+    try:
+        with transaction.atomic():
+            event = plant.record_check(
+                result,
+                user=request.user,
+                note=request.POST.get("note", "").strip(),
+                location=_location(request.POST.get("location")),
+            )
+    except ValueError as problem:
+        messages.error(request, f"{plant.number}: nothing recorded. {problem}")
+    else:
+        messages.success(request, f"{plant.number} recorded as {event.get_result_display().lower()}.")
+    return _back(request, plant, anchor=f"#p-{plant.pk}")
+
+
+def _since(request):
+    """The date an inventory round started: plants checked on or after it count as done."""
+    try:
+        since = date.fromisoformat(request.GET["since"])
+        request.session["check_since"] = since.isoformat()
+        return since
+    except (KeyError, ValueError):
+        pass
+    try:
+        return date.fromisoformat(request.session["check_since"])
+    except (KeyError, ValueError):
+        return timezone.localdate() - timedelta(days=30)
+
+
+@login_required
+def check(request):
+    """Walk through a location, ticking off each plant; or choose a location to walk."""
+    since = _since(request)
+    living = Plant.objects.filter(status__in=choices.IN_COLLECTION)
+    done = Q(last_checked__gte=since)
+    context = {"since": since, "can_check": request.user.has_perm("collection.add_event")}
+
+    # "none" walks through the plants that have no location recorded.
+    unplaced = request.GET.get("location") == "none"
+    location = None if unplaced else _location(request.GET.get("location"))
+    if location is None and not unplaced:
+        counts = {
+            row["location"]: row
+            for row in living.values("location").annotate(
+                plants=Count("id"),
+                checked=Count("id", filter=done),
+                not_found=Count("id", filter=Q(last_check_result="not_found")),
+            )
+        }
+        rows = [
+            {**counts[place.pk], "location": place}
+            for place in Location.objects.select_related("parent") if place.pk in counts
+        ]
+        rows.sort(key=lambda row: row["location"].path.lower())
+        totals = living.aggregate(plants=Count("id"), checked=Count("id", filter=done))
+        context.update(rows=rows, totals=totals, unplaced=counts.get(None))
+        return render(request, "collection/check.html", context)
+
+    if unplaced:
+        here = living.filter(location__isnull=True)
+    else:
+        here = living.filter(Q(location=location) | Q(location__parent=location))
+    totals = here.aggregate(plants=Count("id"), checked=Count("id", filter=done))
+    plants = here.select_related("accession__taxon", "location").order_by(
+        "accession__taxon__full_name", "number"
+    )
+    todo_only = bool(request.GET.get("todo"))
+    if todo_only:
+        plants = plants.exclude(done)
+    plants = list(plants)
+    for plant in plants:
+        plant.done = bool(plant.last_checked and plant.last_checked >= since)
+    context.update(
+        place=location.path if location else "No location recorded",
+        place_id=location.pk if location else "none",
+        plants=plants, totals=totals, todo_only=todo_only,
+    )
+    return render(request, "collection/check_location.html", context)
+
+
+# Labels
+
+# The order of these columns is fixed: a P-touch label template refers to them by
+# position, so adding or moving one would break templates already made.
+LABEL_COLUMNS = [
+    "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
+    "accession_number", "qr_url",
+]
+LABEL_ENCODINGS = [
+    ("utf-8-sig", "UTF-8"),
+    ("utf-16", "UTF-16"),
+    ("cp1252", "Windows Western"),
+    ("mac_roman", "Mac Roman"),
+]
+
+
+def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
+    """A file for Brother P-touch to merge into a label template, one row per plant."""
+    if encoding not in dict(LABEL_ENCODINGS):
+        encoding = LABEL_ENCODINGS[0][0]
+    text = io.StringIO(newline="")
+    writer = csv.writer(text, lineterminator="\r\n")
+    writer.writerow(LABEL_COLUMNS)
+    plants = plants.select_related("accession__taxon", "location").order_by(
+        "location__name", "accession__taxon__full_name", "number"
+    )
+    for plant in plants:
+        taxon = plant.accession.taxon
+        writer.writerow([
+            plant.label_name, taxon.botanical_name, taxon.cultivar, taxon.common_name,
+            taxon.native_range, plant.number, plant.qr_url,
+        ])
+    response = HttpResponse(text.getvalue().encode(encoding, errors="replace"), content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+def labels(request):
+    """Export label files for plants that need a label, and keep track of what was exported."""
+    living = Plant.objects.filter(status__in=choices.IN_COLLECTION)
+    needing = living.filter(label_exported_on__isnull=True)
+
+    if request.GET.get("encoding") in dict(LABEL_ENCODINGS):
+        request.session["label_encoding"] = request.GET["encoding"]
+        return redirect("labels")
+    encoding = request.session.get("label_encoding", LABEL_ENCODINGS[0][0])
+
+    def batch(value):
+        try:
+            return Plant.objects.filter(label_exported_on=date.fromisoformat(value or ""))
+        except ValueError:
+            return Plant.objects.none()
+
+    if request.GET.get("download"):
+        return labels_csv(
+            batch(request.GET["download"]), encoding, f"talisia-labels-{request.GET['download']}.csv"
+        )
+
+    if request.method == "POST":
+        if request.POST.get("action") == "export":
+            chosen = needing
+            location = _location(request.POST.get("location"))
+            if location:
+                chosen = chosen.filter(Q(location=location) | Q(location__parent=location))
+            today = timezone.localdate()
+            count = chosen.update(label_exported_on=today)
+            if count:
+                messages.success(
+                    request,
+                    f"{count} plant{'' if count == 1 else 's'} added to today's label file. "
+                    "Download it from the list of exports below.",
+                )
+            else:
+                messages.info(request, "No plants there need a label.")
+        elif request.POST.get("action") == "undo":
+            count = batch(request.POST.get("date")).update(label_exported_on=None)
+            messages.success(request, f"{count} plant{'' if count == 1 else 's'} need a label again.")
+        return redirect("labels")
+
+    by_location = {
+        row["location"]: row["plants"]
+        for row in needing.values("location").annotate(plants=Count("id"))
+    }
+    rows = [
+        {"location": place, "plants": by_location[place.pk]}
+        for place in Location.objects.select_related("parent") if place.pk in by_location
+    ]
+    rows.sort(key=lambda row: row["location"].path.lower())
+    exports = (
+        Plant.objects.filter(label_exported_on__isnull=False)
+        .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")[:10]
+    )
+    return render(request, "collection/labels.html", {
+        "needing": needing.count(),
+        "living": living.count(),
+        "rows": rows,
+        "unplaced": by_location.get(None),
+        "exports": exports,
+        "today": timezone.localdate(),
+        "encoding": encoding,
+        "encodings": LABEL_ENCODINGS,
+        "columns": LABEL_COLUMNS,
+    })
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+@require_POST
+def plant_relabel(request, pk):
+    """Put one plant back on the list of plants that need a label."""
+    plant = get_object_or_404(Plant, pk=pk)
+    Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
+    messages.success(request, f"{plant.number} will be in the next label file.")
+    return _back(request, plant)

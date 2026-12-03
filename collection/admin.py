@@ -125,7 +125,9 @@ class EventInline(admin.TabularInline):
 @admin.register(Plant)
 class PlantAdmin(admin.ModelAdmin):
     list_display = ("number", "legacy_number", "taxon_name", "location", "status", "last_checked")
-    list_filter = (InCollectionFilter, "location", "accession__taxon__family__group")
+    list_filter = (
+        InCollectionFilter, "location", "last_check_result", "accession__taxon__family__group",
+    )
     search_fields = (
         "number", "legacy_number",
         "accession__taxon__full_name", "accession__taxon__common_name",
@@ -138,7 +140,8 @@ class PlantAdmin(admin.ModelAdmin):
     fieldsets = [
         (None, {"fields": ("number", ("accession", "suffix"), "legacy_number", "propagated_from")}),
         ("Where and how it is", {"fields": (
-            "location", "status", ("loan_borrower", "loan_return_date"), "last_checked",
+            "location", "status", ("loan_borrower", "loan_return_date"),
+            ("last_checked", "last_check_result"),
         )}),
         ("Value", {"fields": VALUE_FIELDS}),
         ("Map position", {"classes": ("collapse",), "fields": (

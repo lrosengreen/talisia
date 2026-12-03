@@ -1,0 +1,5 @@
+<form class="filters" method="get" action="{% url 'plant_list' %}">
+  <input type="search" name="q" placeholder="Find a plant by number, old number or name" aria-label="Find a plant" inputmode="search">
+  <input type="hidden" name="go" value="1">
+  <button class="go">Find</button>
+</form>

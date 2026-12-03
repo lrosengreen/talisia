@@ -1,0 +1,48 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Check {{ place }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{% url 'check' %}">← All locations</a></p>
+<h1>{{ place }}</h1>
+
+<div class="panel">
+  <strong>{{ totals.checked|intcomma }} of {{ totals.plants|intcomma }}</strong> plants checked since {{ since }}
+  <progress value="{{ totals.checked }}" max="{{ totals.plants|default:1 }}"></progress>
+  <div style="margin-top:6px">
+    {% if todo_only %}<a href="?location={{ place_id }}">Show all</a>{% else %}<a href="?location={{ place_id }}&amp;todo=1">Show only plants still to check</a>{% endif %}
+  </div>
+</div>
+
+{% include "collection/_find.html" %}
+
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="next" value="{{ request.get_full_path }}">
+<div class="scroll">
+<table>
+  <thead><tr><th>Plant</th><th class="wide">Last check</th><th></th></tr></thead>
+  <tbody>
+  {% for plant in plants %}
+    <tr id="p-{{ plant.pk }}" {% if plant.done %}class="done"{% endif %}>
+      <td>
+        {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}<br>
+        <a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% if plant.legacy_number %} <span class="muted">· old {{ plant.legacy_number }}</span>{% endif %}
+        {% if plant.last_check_result == "not_found" %}<span class="tag warn">not found</span>{% elif plant.done %}<span class="tag">✓ checked</span>{% endif %}
+      </td>
+      <td class="wide muted">{% if plant.last_checked %}{{ plant.last_checked }}: {{ plant.get_last_check_result_display|lower }}{% else %}never{% endif %}</td>
+      <td class="rowacts">
+        {% if can_check %}
+        <button class="act yes" formaction="{% url 'plant_check' plant.pk %}" name="result" value="present" aria-label="{{ plant.number }} is here">✓ Here</button>
+        <button class="act" formaction="{% url 'plant_check' plant.pk %}" name="result" value="not_found" aria-label="{{ plant.number }} not found">Not found</button>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3" class="muted">{% if todo_only %}Every plant here has been checked.{% else %}No plants are recorded here.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</form>
+<p class="muted">For a plant that has died or is in the wrong place, open its page by tapping its number.</p>
+{% endblock %}

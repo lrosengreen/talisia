@@ -42,6 +42,10 @@ DATA_DIR = Path(os.environ.get('TALISIA_DATA_DIR') or BASE_DIR)
 # behaviour further down.
 HOSTS = [h.strip() for h in os.environ.get('TALISIA_HOSTS', '').split(',') if h.strip()]
 
+# The address printed in QR codes. It is the final public address even on a
+# development Mac, so labels printed early keep working.
+PUBLIC_URL = f'https://{HOSTS[0]}' if HOSTS else 'https://talisia.org'
+
 # The secret key lives in a local file that is never put in version control.
 # It is created the first time the project runs.
 _key_file = DATA_DIR / '.secret_key'
@@ -60,6 +64,8 @@ ALLOWED_HOSTS = HOSTS + ['localhost', '127.0.0.1', '[::1]']
 # Application definition
 
 INSTALLED_APPS = [
+    # First, so that its templates can restyle the editing screens' header.
+    'collection',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -67,7 +73,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.humanize',
-    'collection',
 ]
 
 MIDDLEWARE = [

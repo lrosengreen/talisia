@@ -1,0 +1,44 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Check · Talisia{% endblock %}
+{% block content %}
+<h1>Inventory check</h1>
+<p class="muted">Scan a plant's QR code with the phone camera, find it by number, or walk through a location.</p>
+
+{% include "collection/_find.html" %}
+
+<div class="panel">
+  <strong>{{ totals.checked|intcomma }} of {{ totals.plants|intcomma }}</strong> plants checked since {{ since }}
+  <progress value="{{ totals.checked }}" max="{{ totals.plants|default:1 }}"></progress>
+  <form class="actions" method="get" style="margin-top:8px">
+    <label for="since" class="muted">Count checks made since</label>
+    <input type="date" id="since" name="since" value="{{ since|date:'Y-m-d' }}">
+    <button class="go">Set</button>
+  </form>
+</div>
+
+<h2>By location</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Location</th><th class="num">Checked</th><th class="num">Not found</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr {% if row.checked == row.plants %}class="done"{% endif %}>
+      <td><a href="?location={{ row.location.pk }}">{{ row.location.path }}</a></td>
+      <td class="num">{{ row.checked|intcomma }} of {{ row.plants|intcomma }}</td>
+      <td class="num">{% if row.not_found %}<a href="{% url 'plant_list' %}?location={{ row.location.pk }}&amp;check=not_found">{{ row.not_found }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  {% if unplaced %}
+    <tr {% if unplaced.checked == unplaced.plants %}class="done"{% endif %}>
+      <td><a href="?location=none">No location recorded</a></td>
+      <td class="num">{{ unplaced.checked|intcomma }} of {{ unplaced.plants|intcomma }}</td>
+      <td class="num">{% if unplaced.not_found %}{{ unplaced.not_found }}{% else %}<span class="muted">0</span>{% endif %}</td>
+    </tr>
+  {% endif %}
+  {% if not rows and not unplaced %}<tr><td colspan="3" class="muted">No plants yet.</td></tr>{% endif %}
+  </tbody>
+</table>
+</div>
+<p><a href="{% url 'plant_list' %}?check=not_found">All plants not found at their last check</a></p>
+{% endblock %}

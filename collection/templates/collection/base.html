@@ -1,18 +1,19 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Talisia{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
 <style>
   :root {
     --bg: #fbfbf8; --panel: #ffffff; --text: #1d241f; --muted: #66706a;
-    --line: #dfe3dc; --accent: #2f6b45; --accent-soft: #e6f0e8; --warn: #9a5b00;
+    --line: #dfe3dc; --accent: #2f6b45; --accent-soft: #e6f0e8; --warn: #9a5b00; --bad: #a3392b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #151916; --panel: #1d231f; --text: #e6ebe6; --muted: #9aa69e;
-      --line: #313a34; --accent: #7fc496; --accent-soft: #24332a; --warn: #e0a84a;
+      --line: #313a34; --accent: #7fc496; --accent-soft: #24332a; --warn: #e0a84a; --bad: #f0907f;
     }
   }
   * { box-sizing: border-box; }
@@ -27,6 +28,7 @@
     padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
   }
   header.site .brand { font-size: 18px; font-weight: 650; color: var(--text); margin-right: auto; }
+  header.site .brand img { width: 26px; height: 26px; vertical-align: -6px; margin-right: 4px; }
   header.site form { display: inline; }
   header.site button { all: unset; color: var(--accent); cursor: pointer; }
   main { max-width: 1200px; margin: 0 auto; padding: 16px; }
@@ -56,13 +58,39 @@
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
   .card .big { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .note { color: var(--warn); }
+  .tag.warn { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 12px 0; }
+  .panel h2 { margin-top: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.act {
+    font: inherit; color: var(--text); background: var(--panel); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; min-height: 44px;
+  }
+  button.act.yes { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  button.act.danger { border-color: var(--bad); color: var(--bad); }
+  button.link { all: unset; color: var(--accent); cursor: pointer; }
+  button.link:hover { text-decoration: underline; }
+  .check .actions button.act { flex: 1 1 140px; }
+  .check details { margin-top: 10px; }
+  .check summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
+  .check textarea { font: inherit; color: inherit; background: var(--panel); width: 100%; margin-top: 10px;
+                    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  ul.msgs { list-style: none; margin: 0 0 12px; padding: 0; }
+  ul.msgs li { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 6px; }
+  ul.msgs li.error { background: transparent; border: 1px solid var(--bad); color: var(--bad); }
+  tr.done td { background: var(--accent-soft); }
+  td.rowacts { white-space: nowrap; text-align: right; }
+  td.rowacts button.act { padding: 8px 12px; }
+  progress { width: 100%; height: 10px; accent-color: var(--accent); }
   @media (max-width: 700px) { .wide { display: none; } }
 </style>
 </head>
 <body>
 <header class="site">
-  <a class="brand" href="{% url 'plant_list' %}">Talisia</a>
+  <a class="brand" href="{% url 'plant_list' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a>
   <a href="{% url 'plant_list' %}">Plants</a>
+  {% if user.is_authenticated %}<a href="{% url 'check' %}">Check</a>{% endif %}
+  {% if perms.collection.change_plant %}<a href="{% url 'labels' %}">Labels</a>{% endif %}
   {% if perms.collection.view_values %}<a href="{% url 'value_report' %}">Value</a>{% endif %}
   {% if user.is_staff %}<a href="{% url 'admin:index' %}">Edit records</a>{% endif %}
   {% if user.is_authenticated %}
@@ -70,6 +98,7 @@
   {% endif %}
 </header>
 <main>
+{% if messages %}<ul class="msgs">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
 </body>
