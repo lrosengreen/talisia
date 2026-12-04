@@ -12,9 +12,27 @@
 
 {% if not form %}
 <p class="muted">Type the name and choose Check name. Talisia looks it up, fills in what it can, and shows the rest of the form.</p>
+{% if label_reader %}
+<form class="panel" id="label-form" method="post" action="{% url 'read_label' %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  <h2>Or photograph the label</h2>
+  <p class="muted">Take a picture of a nursery tag or pot label, and Talisia fills in the name and whatever else the label says.</p>
+  <div class="actions">
+    <input type="file" name="photo" id="label-photo" accept="image/*" capture="environment" required aria-label="Photo of the label">
+    <button class="act yes" id="label-button">Read the label</button>
+  </div>
+  <p class="muted" style="font-size:13px;margin-bottom:0">The photo is sent to Anthropic's Claude to be read. Talisia does not keep it.</p>
+</form>
+{% endif %}
 {% if not checklist %}<p class="note">Name checking is not set up on this computer, so details are entered by hand. An administrator can set it up with <code>manage.py build_names</code>.</p>{% endif %}
 {% else %}
 
+{% if found.label %}
+<div class="panel found">
+  <strong>Read from the label.</strong> Check everything below against it before saving.
+  {% if found.label.other_text %}<div class="muted">The label also says: {{ found.label.other_text }}</div>{% endif %}
+</div>
+{% endif %}
 {% if found.taxon %}
 <div class="panel found">
   <strong>{% include "collection/_name.html" with taxon=found.taxon %}</strong> is already in Talisia{% if found.plants %}, on {{ found.plants }} plant{{ found.plants|pluralize }}{% endif %}.
@@ -30,7 +48,7 @@
 <div class="panel found unsure">
   <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong> is a synonym of
   <strong><i>{{ found.check.accepted.name }}</i> {{ found.check.accepted.authors }}</strong>, the name Kew accepts.<br>
-  <a href="?name={{ found.check.accepted.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}">Use the accepted name</a>
+  <a href="?name={{ found.check.accepted.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}">Use the accepted name</a>
   <div class="muted">The family and native range below are those of the accepted name.</div>
 </div>
 {% elif found.check.kind == "unresolved" %}
@@ -42,7 +60,7 @@
   <strong>{{ found.parsed.botanical_name }}</strong> is not in the Kew checklist. Did you mean:
   <ul>
     {% for similar in found.check.similar %}
-    <li><a href="?name={{ similar.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}"><i>{{ similar.name }}</i></a> {{ similar.authors }}{% if not similar.stands %} <span class="muted">({{ similar.status|lower }})</span>{% endif %}</li>
+    <li><a href="?name={{ similar.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}"><i>{{ similar.name }}</i></a> {{ similar.authors }}{% if not similar.stands %} <span class="muted">({{ similar.status|lower }})</span>{% endif %}</li>
     {% endfor %}
   </ul>
   If the name is right as typed, fill in the details below by hand.
@@ -95,6 +113,30 @@
   var family = document.getElementById("id_family"), source = document.getElementById("id_source");
   if (family) family.setAttribute("list", "family-list");
   if (source) source.setAttribute("list", "source-list");
+  // Shrink a label photo in the browser before sending it, so it uploads quickly.
+  var labelForm = document.getElementById("label-form");
+  if (labelForm) labelForm.addEventListener("submit", function (event) {
+    var input = document.getElementById("label-photo"), button = document.getElementById("label-button");
+    var photo = input.files && input.files[0];
+    button.textContent = "Reading the label…";
+    if (!photo || !window.createImageBitmap || !window.DataTransfer) return;
+    event.preventDefault();
+    button.disabled = true;
+    createImageBitmap(photo, {imageOrientation: "from-image"}).then(function (image) {
+      var scale = Math.min(1, 1568 / Math.max(image.width, image.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+    }).then(function (blob) {
+      var files = new DataTransfer();
+      files.items.add(new File([blob], "label.jpg", {type: "image/jpeg"}));
+      input.files = files.files;
+    }).catch(function () {
+      // Shrinking failed; the original photo is sent and the server shrinks it.
+    }).then(function () { labelForm.submit(); });
+  });
   if (!box || !window.fetch) return;
   box.addEventListener("input", function () {
     clearTimeout(timer);

@@ -1,6 +1,8 @@
 import csv
 import io
 from datetime import date, timedelta
+from decimal import Decimal
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -10,11 +12,12 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices
+from . import checklist, choices, label_reader
 from .forms import AddPlantForm, AddToAccessionForm, suggestions, tidy_name
 from .models import Family, Location, Plant, Source
 
@@ -433,19 +436,77 @@ def add_plant(request):
             plants = form.save()
             numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
             messages.success(request, f"Added {numbers}: {plants[0].accession.taxon.full_name}.")
+            request.session.pop("label_reading", None)
             return redirect(plants[0])
         name = request.POST.get("full_name", "")
     elif name:
         initial, found = suggestions(name)
+        label = request.session.get("label_reading") if request.GET.get("label") else None
+        if label:
+            _use_label(initial, label, with_values)
+            found["label"] = label
         form = AddPlantForm(initial=initial, with_values=with_values)
     return render(request, "collection/add_plant.html", {
         "name": name,
+        "label_reader": label_reader.available(),
         "form": form,
         "found": found,
         "checklist": checklist.version(),
         "families": Family.objects.values_list("name", flat=True) if form else [],
         "sources": Source.objects.values_list("name", flat=True) if form else [],
     })
+
+
+def _use_label(initial, label, with_values):
+    """Put what was read from a label photo into the form, without overriding the name check."""
+    if label["common_name"] and not initial.get("common_name"):
+        initial["common_name"] = label["common_name"]
+    if label["source"]:
+        initial["source"] = label["source"]
+    if label["acquired"]:
+        initial["date_acquired"] = date.fromisoformat(label["acquired"])
+    if label["value"] and with_values:
+        initial.update(value=Decimal(label["value"]), value_basis="purchase")
+    if label["number"]:
+        initial["notes"] = f"Label number {label['number']}."
+
+
+@login_required
+@permission_required("collection.add_plant", raise_exception=True)
+@require_POST
+def read_label(request):
+    """Read a photographed label and open Add plant with what it says filled in."""
+    try:
+        photo = request.FILES.get("photo")
+        if photo is None:
+            raise label_reader.LabelError("Take or choose a photo of the label first.")
+        reading = label_reader.read(photo)
+    except label_reader.LabelError as problem:
+        messages.error(request, str(problem))
+        return redirect("add_plant")
+
+    name = tidy_name(reading.scientific_name)
+    if not name:
+        seen = reading.common_name or reading.other_text
+        messages.error(
+            request,
+            "No scientific name could be read from that photo."
+            + (f" It says: {seen}." if seen else "")
+            + " Type the name instead, or try another photo.",
+        )
+        return redirect("add_plant")
+
+    # Kept until the plant is saved, so that reloading the page, or choosing a corrected
+    # spelling of the name, does not read the photo again. Used only by links marked label=1.
+    request.session["label_reading"] = {
+        "common_name": reading.common_name.strip(),
+        "source": reading.source.strip(),
+        "acquired": reading.acquired.isoformat() if reading.acquired else "",
+        "value": str(reading.value) if reading.value is not None else "",
+        "number": reading.number.strip(),
+        "other_text": reading.other_text.strip(),
+    }
+    return redirect(f"{reverse('add_plant')}?{urlencode({'name': name, 'label': 1})}")
 
 
 @login_required

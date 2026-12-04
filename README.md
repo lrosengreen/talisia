@@ -58,6 +58,21 @@ latest names. It downloads about 85 MB from Kew and takes a minute or two:
 
 Without that file Add plant still works; the details are simply typed by hand.
 
+### Reading a label from a photo
+
+Add plant can also start from a photo of a nursery tag or pot label. The photo is sent to
+Anthropic's Claude, which reads the name and anything else on the label (common name,
+nursery, price, date, a label number); the name then goes through the same Kew check. The
+photo is not kept. Each reading costs about a cent.
+
+This needs an Anthropic API key, from <https://platform.claude.com>, in a file named
+`talisia.env` beside `manage.py`:
+
+    ANTHROPIC_API_KEY=your-key-here
+
+Git ignores that file. Never put the key anywhere else in the project. Without a key the
+option to photograph a label is simply not shown.
+
 ## Checking plants and printing labels
 
 **Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
@@ -91,6 +106,8 @@ and never see plant values.
 | `collection/checklist.py` | Looking names up in the Kew checklist |
 | `collection/family_groups.py` | Which group each plant family belongs to |
 | `collection/forms.py` | The Add plant form |
+| `collection/label_reader.py` | Reading a photographed label with Claude |
+| `talisia.env` | Settings and secrets for this computer, such as the Anthropic API key. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |

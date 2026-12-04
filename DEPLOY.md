@@ -117,6 +117,25 @@ It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute
 
     sudo -u talisia .venv/bin/python manage.py build_names
 
+### Optional: reading labels from photos
+
+Add plant can read a photographed plant label if the server has an Anthropic API key
+(from <https://platform.claude.com>; each reading costs about a cent). Open the settings
+file in an editor:
+
+    sudo -u talisia nano /srv/talisia/app/talisia.env
+
+add this line with your key, then save (Ctrl-O, Enter) and leave (Ctrl-X):
+
+    ANTHROPIC_API_KEY=your-key-here
+
+Make the file readable only by Talisia, and restart Talisia if it is already running:
+
+    sudo chmod 600 /srv/talisia/app/talisia.env
+    sudo systemctl restart talisia
+
+Typing the key into an editor, as above, keeps it out of the shell's command history.
+
 ## 6. Run it as a service
 
     cp deploy/talisia.service /etc/systemd/system/talisia.service
@@ -169,11 +188,15 @@ Talisia.
 
 ## Everyday commands
 
+These work from your own administrator account, in any folder. They spell out full paths
+because your account is not allowed into `/srv/talisia`: `cd /srv/talisia/app` fails there
+with "Permission denied", and a short path such as `.venv/bin/python` is then not found.
+
 | To | Type |
 |---|---|
-| See recent errors | `journalctl -u talisia -n 50` |
-| Restart Talisia | `systemctl restart talisia` |
-| Run a Talisia command | `cd /srv/talisia/app && sudo -u talisia .venv/bin/python manage.py COMMAND` |
+| See recent errors | `sudo journalctl -u talisia -n 50` |
+| Restart Talisia | `sudo systemctl restart talisia` |
+| Run a Talisia command | `sudo -u talisia /srv/talisia/app/.venv/bin/python /srv/talisia/app/manage.py COMMAND` |
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Back up right now | Run the command `backup_database` as above |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |

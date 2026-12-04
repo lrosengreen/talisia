@@ -1,15 +1,20 @@
+import io
+import os
 import sqlite3
 import tempfile
+from types import SimpleNamespace
+from unittest import mock
 from decimal import Decimal
 from pathlib import Path
 
 from django.contrib.auth.models import Permission, User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import checklist
+from . import checklist, label_reader
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
 from .models import Accession, Event, Family, Location, Plant, Source, Taxon
@@ -695,3 +700,145 @@ class AddPlantTests(TestCase):
         self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", family="Sapindaceae"))
         self.assertEqual(Taxon.objects.get().name_status, "unchecked")
         self.assertEqual(Plant.objects.count(), 1)
+
+
+def photo_file(size=(3000, 2000), name="label.png"):
+    from PIL import Image
+    data = io.BytesIO()
+    Image.new("RGB", size, (240, 240, 230)).save(data, "PNG")
+    return SimpleUploadedFile(name, data.getvalue(), content_type="image/png")
+
+
+def reply(stop_reason="end_turn", **fields):
+    """A stand-in for Claude's response: no test here calls the real service."""
+    blank = dict.fromkeys(label_reader.LabelReading.model_fields, "")
+    reading = None if stop_reason == "refusal" else label_reader.LabelReading(**{**blank, **fields})
+    return SimpleNamespace(
+        parsed_output=reading, stop_reason=stop_reason, model="test-model",
+        usage=SimpleNamespace(input_tokens=1, output_tokens=1),
+    )
+
+
+@override_settings(DATA_DIR=KEW_FOLDER)
+class LabelReaderTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant")
+        cls.manager = user_with("manager", "add_plant", "view_values")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+        # A key that is not real, and a guarantee that the real service is never called.
+        env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key-not-real"})
+        self.ask = mock.patch.object(label_reader, "ask", return_value=reply()).start()
+        env.start()
+        self.addCleanup(mock.patch.stopall)
+
+    def read(self, **fields):
+        self.ask.return_value = reply(**fields)
+        return self.client.post(reverse("read_label"), {"photo": photo_file()})
+
+    def test_photo_is_shrunk_and_sent_as_jpeg(self):
+        from PIL import Image
+        self.read(scientific_name="Talisia princeps")
+        sent = Image.open(io.BytesIO(self.ask.call_args.args[0]))
+        self.assertEqual((sent.format, max(sent.size)), ("JPEG", label_reader.LONGEST_SIDE))
+
+    def test_price_and_date_are_only_used_when_sensible(self):
+        reading = reply(price="$1,014.95", date="2024-03-14").parsed_output
+        self.assertEqual((reading.value, reading.acquired.isoformat()), (Decimal("1014.95"), "2024-03-14"))
+        odd = reply(price="call for price", date="spring 2024").parsed_output
+        self.assertEqual((odd.value, odd.acquired), (None, None))
+        self.assertIsNone(reply(date="2999-01-01").parsed_output.acquired)
+
+    def test_reading_fills_the_form_and_the_name_is_still_checked(self):
+        response = self.read(
+            scientific_name="talisia princeps", common_name="pitomba", source="Rare Fruit Co.",
+            price="45.00", date="2024-03-14", number="#1187", other_text="full sun",
+        )
+        self.assertRedirects(response, reverse("add_plant") + "?name=Talisia+princeps&label=1")
+        page = self.client.get(response["Location"])
+        self.assertContains(page, "Read from the label")
+        self.assertContains(page, "The label also says: full sun")
+        self.assertContains(page, "an accepted name")
+        initial = page.context["form"].initial
+        self.assertEqual(
+            (initial["author"], initial["family"], initial["common_name"], initial["source"], initial["notes"]),
+            ("Oliv.", "Sapindaceae", "pitomba", "Rare Fruit Co.", "Label number #1187."),
+        )
+        self.assertEqual(initial["date_acquired"].isoformat(), "2024-03-14")
+        self.assertNotIn("value", initial)  # this user may not see values
+        # Reloading the page does not read the photo again.
+        self.client.get(response["Location"])
+        self.assertEqual(self.ask.call_count, 1)
+
+    def test_price_becomes_the_value_for_managers_and_the_reading_is_dropped_after_saving(self):
+        self.client.force_login(self.manager)
+        response = self.read(scientific_name="Talisia princeps", price="45.00")
+        page = self.client.get(response["Location"])
+        initial = page.context["form"].initial
+        self.assertEqual((initial["value"], initial["value_basis"]), (Decimal("45.00"), "purchase"))
+        data = {k: ("" if v is None else v) for k, v in initial.items()}
+        self.client.post(reverse("add_plant"), data)
+        self.assertEqual(Plant.objects.get().value, Decimal("45.00"))
+        self.assertNotIn("label_reading", self.client.session)
+
+    def test_a_reading_follows_a_corrected_name_but_not_a_name_typed_later(self):
+        response = self.read(scientific_name="Talisa princeps", source="Rare Fruit Co.")
+        page = self.client.get(response["Location"])
+        self.assertContains(page, "Did you mean")
+        self.assertContains(page, "?name=Talisia%20princeps&amp;label=1")
+        corrected = self.client.get(reverse("add_plant"), {"name": "Talisia princeps", "label": 1})
+        self.assertEqual(corrected.context["form"].initial["source"], "Rare Fruit Co.")
+        self.assertEqual(self.ask.call_count, 1)
+        # A name typed by hand afterwards starts clean.
+        typed = self.client.get(reverse("add_plant"), {"name": "Monstera deliciosa"})
+        self.assertNotContains(typed, "Read from the label")
+        self.assertNotIn("source", typed.context["form"].initial)
+
+    def test_no_name_on_the_label(self):
+        response = self.read(other_text="2x4 lumber")
+        self.assertRedirects(response, reverse("add_plant"), fetch_redirect_response=False)
+        page = self.client.get(reverse("add_plant"))
+        self.assertContains(page, "No scientific name could be read from that photo. It says: 2x4 lumber.")
+
+    def test_failures_are_explained_without_details(self):
+        import anthropic
+        import httpx2
+        request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+        for problem, words in [
+            (anthropic.APITimeoutError(request=request), "took too long"),
+            (anthropic.APIConnectionError(request=request), "could not be reached"),
+        ]:
+            self.ask.side_effect = problem
+            self.client.post(reverse("read_label"), {"photo": photo_file()})
+            self.assertContains(self.client.get(reverse("add_plant")), words)
+        self.ask.side_effect = None
+        self.ask.return_value = reply(stop_reason="refusal")
+        self.client.post(reverse("read_label"), {"photo": photo_file()})
+        self.assertContains(self.client.get(reverse("add_plant")), "could not be read from that photo")
+
+    def test_bad_uploads(self):
+        self.client.post(reverse("read_label"), {})
+        self.assertContains(self.client.get(reverse("add_plant")), "Take or choose a photo")
+        notes = SimpleUploadedFile("notes.txt", b"not a picture", content_type="text/plain")
+        self.client.post(reverse("read_label"), {"photo": notes})
+        self.assertContains(self.client.get(reverse("add_plant")), "could not be opened as a photo")
+        self.assertFalse(self.ask.called)
+
+    def test_not_offered_without_a_key_and_needs_permission(self):
+        self.assertContains(self.client.get(reverse("add_plant")), "Or photograph the label")
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+            self.assertNotContains(self.client.get(reverse("add_plant")), "Or photograph the label")
+            self.client.post(reverse("read_label"), {"photo": photo_file()})
+            self.assertContains(self.client.get(reverse("add_plant")), "not set up on this computer")
+        self.assertFalse(self.ask.called)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.post(reverse("read_label"), {"photo": photo_file()}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("read_label")).status_code, 403)

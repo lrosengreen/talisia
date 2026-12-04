@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 12, 2026-12-03. Phases 1 and 3 and most of phase 2 are built; see §10. Working document; everything here is open to change.
+**Status:** draft 13, 2026-12-03. Phases 1 and 3 and most of phase 2 are built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -531,6 +531,13 @@ Differences from the design above, to be picked up later:
   no author, say) are filled from Kew the next time a plant of that name is added.
 - **Divisions and cuttings** are added from the parent plant's page and join its accession;
   seed-grown plants go through Add plant and get an accession of their own.
+- **Label photos.** Add plant can start from a photo of a nursery tag or pot label. The
+  photo is shrunk in the browser, sent to Anthropic's Claude (`claude-opus-5-5`) and read
+  into a few fields: name, common name, source, price, date, label number. The name goes
+  through the Kew check like a typed one, and the person reviews everything before saving.
+  The photo is not stored. This is the one feature that depends on an outside service at
+  the moment of use; it needs an API key in `talisia.env`, costs about a cent a label, and
+  is not offered when no key is set.
 
 Not built: the review screen for names already in the collection (§6), and the
 `accepted_taxon` link from a synonym to its accepted name.
