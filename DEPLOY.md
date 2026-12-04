@@ -19,7 +19,7 @@ and no administrator rights:
 |---|---|
 | `/srv/talisia/app` | The code, checked out from GitHub |
 | `/srv/talisia/app/talisia.env` | The server's settings (domain names, data folder) |
-| `/srv/talisia/data` | The database, the secret key and `backups/` |
+| `/srv/talisia/data` | The database, the secret key, `backups/` and `photos/` |
 
 ## Before you start
 
@@ -167,7 +167,9 @@ the usual cause is that the DNS records do not point at the server yet.
 
 A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 14
 are kept. Those copies are on the same disk as the database, so they protect against
-mistakes, not against losing the server. Also turn on your provider's server backups, and
+mistakes, not against losing the server. Photos of plants are files in
+`/srv/talisia/data/photos` and are not part of these copies; a backup of the whole server
+covers them. Also turn on your provider's server backups, and
 now and then pull the newest copy to your Mac. On the server, hand the newest copy to your
 administrator account:
 
@@ -186,6 +188,11 @@ After pushing changes to GitHub from the Mac, on the server:
 It fetches the code, backs up the database, applies any database changes and restarts
 Talisia.
 
+If people log in as members of the Worker or Manager groups, and the update added a new
+kind of record, refresh the groups so they are allowed to use it:
+
+    sudo -u talisia /srv/talisia/app/.venv/bin/python /srv/talisia/app/manage.py setup_roles
+
 ## Everyday commands
 
 These work from your own administrator account, in any folder. They spell out full paths
@@ -200,11 +207,13 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Back up right now | Run the command `backup_database` as above |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
+| Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 
 ## Not handled yet
 
-- **Password guessing is not rate-limited.** The login page is open to the internet, so use a
-  long, unique password for every account.
+- **Passwords still matter.** Repeated wrong passwords are made to wait (five for one login
+  name, or twenty from one address, in 15 minutes), which makes guessing slow, not
+  impossible. Use a long, unique password for every account.
 - **No email.** Talisia cannot send password-reset messages; a manager resets passwords in
   *Edit records → Users*.
 - **Off-site backups are manual**, as described in step 8.

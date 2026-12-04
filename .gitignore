@@ -15,6 +15,7 @@ data/
 talisia.env
 staticfiles/
 backups/
+photos/
 *.sqlite3-wal
 *.sqlite3-shm
 *.building

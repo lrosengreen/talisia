@@ -2,7 +2,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 
 # Workers add and edit, but never delete, and never see values.
-WORKER_MODELS = ("family", "taxon", "source", "location", "accession", "plant", "event")
+WORKER_MODELS = ("family", "taxon", "source", "location", "accession", "plant", "event", "photo")
 WORKER_ACTIONS = ("add", "change", "view")
 
 

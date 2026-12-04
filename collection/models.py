@@ -358,3 +358,57 @@ class Event(Record):
 
     def __str__(self):
         return f"{self.plant} {self.get_kind_display()} {self.date}"
+
+
+def photo_path(photo, filename):
+    return f"plants/{photo.plant_id}/{photo.id}.jpg"
+
+
+def small_photo_path(photo, filename):
+    return f"plants/{photo.plant_id}/{photo.id}-small.jpg"
+
+
+class Photo(Record):
+    """A picture of one plant. The files are kept in the data folder, beside the database."""
+
+    plant = models.ForeignKey(Plant, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to=photo_path)
+    small = models.ImageField(upload_to=small_photo_path, help_text="A reduced copy for lists of photos.")
+    width = models.PositiveIntegerField(editable=False, default=0)
+    height = models.PositiveIntegerField(editable=False, default=0)
+    date = models.DateField(
+        default=timezone.localdate,
+        help_text="When the picture was taken, if the camera recorded it; otherwise when it was added.",
+    )
+    caption = models.CharField(max_length=200, blank=True)
+    is_public = models.BooleanField(
+        default=False, help_text="May be shown on the public plant pages, once those exist."
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, editable=False
+    )
+
+    class Meta:
+        ordering = ["-date", "-created"]
+
+    def __str__(self):
+        return f"{self.plant} photo {self.date}"
+
+    def get_absolute_url(self):
+        return reverse("photo", args=[self.pk])
+
+
+class LoginFailure(models.Model):
+    """A wrong password at the login screen, counted to slow down guessing. See logins.py."""
+
+    username = models.CharField("login name tried", max_length=150, db_index=True)
+    address = models.CharField("internet address", max_length=45, blank=True, db_index=True)
+    at = models.DateTimeField("when", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-at"]
+        verbose_name = "wrong password"
+        verbose_name_plural = "wrong passwords"
+
+    def __str__(self):
+        return f"{self.username} from {self.address or 'unknown'}"

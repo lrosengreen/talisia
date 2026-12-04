@@ -13,6 +13,10 @@ urlpatterns = [
     path("add/names/", views.name_suggestions, name="name_suggestions"),
     path("add/label/", views.read_label, name="read_label"),
     path("plants/<uuid:pk>/propagate/", views.add_to_accession, name="add_to_accession"),
+    path("plants/<uuid:pk>/photos/", views.add_photos, name="add_photos"),
+    path("photos/<uuid:pk>/", views.photo, name="photo"),
+    path("photos/<uuid:pk>/delete/", views.delete_photo, name="delete_photo"),
+    path("photos/<uuid:pk>/<str:size>.jpg", views.photo_file, name="photo_file"),
     path("check/", views.check, name="check"),
     path("labels/", views.labels, name="labels"),
 ]

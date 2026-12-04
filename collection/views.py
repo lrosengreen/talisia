@@ -11,17 +11,17 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices, label_reader
+from . import checklist, choices, label_reader, photos
 from .family_groups import group_for
 from .forms import AddPlantForm, AddToAccessionForm, suggestions, tidy_name
-from .models import Family, Location, Plant, Source
+from .models import Family, Location, Photo, Plant, Source
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
 BY_NUMBER = ("accession__year", "accession__serial", "suffix")
@@ -144,6 +144,7 @@ def plant_detail(request, pk):
         "siblings": plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent"),
         "events": plant.events.select_related("user"),
         "locations": Location.objects.select_related("parent"),
+        "photos": plant.photos.all(),
     })
 
 
@@ -558,3 +559,80 @@ def add_to_accession(request, pk):
     return render(request, "collection/add_to_accession.html", {
         "parent": parent, "accession": parent.accession, "taxon": parent.accession.taxon, "form": form,
     })
+
+
+@login_required
+@permission_required("collection.add_photo", raise_exception=True)
+@require_POST
+def add_photos(request, pk):
+    """Pictures chosen on a plant's page."""
+    plant = get_object_or_404(Plant, pk=pk)
+    uploads = request.FILES.getlist("photos")
+    days = request.POST.getlist("taken")  # one per picture, from the browser
+    saved, problems = 0, []
+    for position, upload in enumerate(uploads[:photos.MOST_AT_ONCE]):
+        try:
+            taken = date.fromisoformat(days[position]) if position < len(days) else None
+        except ValueError:
+            taken = None
+        try:
+            photos.add(plant, upload, request.user, taken)
+            saved += 1
+        except photos.PhotoError as problem:
+            problems.append(str(problem))
+    if saved:
+        messages.success(request, "Photo added." if saved == 1 else f"{saved} photos added.")
+    for problem in sorted(set(problems)):
+        messages.error(request, problem)
+    if len(uploads) > photos.MOST_AT_ONCE:
+        messages.error(request, f"Only the first {photos.MOST_AT_ONCE} were added. Add the rest in another go.")
+    if not uploads:
+        messages.error(request, "No picture was chosen.")
+    return redirect(plant.get_absolute_url() + "#photos")
+
+
+@login_required
+def photo(request, pk):
+    """One photo, large, with its date and caption."""
+    picture = get_object_or_404(Photo.objects.select_related("plant__accession__taxon", "added_by"), pk=pk)
+    if request.method == "POST":
+        if not request.user.has_perm("collection.change_photo"):
+            return HttpResponse(status=403)
+        picture.caption = request.POST.get("caption", "").strip()[:200]
+        try:
+            picture.date = photos.sensible(date.fromisoformat(request.POST.get("date", ""))) or picture.date
+        except ValueError:
+            pass
+        picture.save()
+        messages.success(request, "Saved.")
+        return redirect(picture)
+    return render(request, "collection/photo.html", {
+        "photo": picture, "plant": picture.plant, "taxon": picture.plant.accession.taxon,
+    })
+
+
+@login_required
+def photo_file(request, pk, size):
+    """The picture itself. Only for people who are logged in."""
+    if size not in ("small", "full"):
+        raise Http404
+    picture = get_object_or_404(Photo, pk=pk)
+    field = picture.small if size == "small" else picture.image
+    try:
+        response = FileResponse(field.open("rb"), content_type="image/jpeg")
+    except FileNotFoundError:
+        raise Http404("The file for this photo is missing.")
+    # A photo's file never changes, so the browser may keep its copy.
+    response["Cache-Control"] = "private, max-age=2592000, immutable"
+    return response
+
+
+@login_required
+@permission_required("collection.delete_photo", raise_exception=True)
+@require_POST
+def delete_photo(request, pk):
+    picture = get_object_or_404(Photo.objects.select_related("plant"), pk=pk)
+    plant = picture.plant
+    picture.delete()
+    messages.success(request, "Photo deleted.")
+    return redirect(plant.get_absolute_url() + "#photos")

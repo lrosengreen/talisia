@@ -74,6 +74,16 @@ This needs an Anthropic API key, from <https://platform.claude.com>, in a file n
 Git ignores that file. Never put the key anywhere else in the project. Without a key the
 option to photograph a label is simply not shown.
 
+## Photos of plants
+
+**Add photos** on a plant's page takes pictures from the phone's camera, its photo library
+or files, several at once. They are reduced to a sensible size, turned upright and listed on
+the plant's page; tap one to see it large and to give it a caption or correct its date.
+Where a picture was taken is not kept. Photos are only shown to people who are logged in.
+
+The files are stored in a folder named `photos` beside the database. `backup_database`
+copies the database only, so back that folder up as well.
+
 ## Checking plants and printing labels
 
 **Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
@@ -91,7 +101,12 @@ a template keeps working.
 
 creates two groups, **Worker** and **Manager**. Add people under *Edit records → Users*, tick
 *Staff status*, and put each person in one group. Workers can add and edit but cannot delete,
-and never see plant values.
+and never see plant values. Run the command again after an update that adds a new kind of
+record (photos, for instance), so that the groups are allowed to use it.
+
+After five wrong passwords for a login name, or twenty from one internet address, within 15
+minutes, further tries are refused until the oldest is 15 minutes old. Managers can see the
+list under *Edit records → Wrong passwords*; deleting rows there ends a wait early.
 
 ## Where things are
 
@@ -108,6 +123,9 @@ and never see plant values.
 | `collection/family_groups.py` | Which group each plant family belongs to |
 | `collection/forms.py` | The Add plant form |
 | `collection/label_reader.py` | Reading a photographed label with Claude |
+| `collection/photos.py` | Saving photos of plants |
+| `photos/` | The photo files themselves. Never in git |
+| `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the Anthropic API key. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |

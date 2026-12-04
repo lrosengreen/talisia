@@ -101,6 +101,14 @@
   .photo-button.busy { opacity: .7; }
   /* The real file input covers the button, invisibly, so a tap lands on the input itself. */
   .photo-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .photo-button.quiet {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); font-weight: 400; min-height: 44px;
+  }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 12px 0 8px; }
+  .photos img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 6px;
+                background: var(--line); }
+  .photo-full img { display: block; max-width: 100%; max-height: 85vh; width: auto; height: auto; border-radius: 8px;
+                    background: var(--line); }
   @media (max-width: 700px) {
     .wide { display: none; }
     /* On a phone the name and Log out share the top line, and the pages get a line of their own. */
@@ -127,7 +135,7 @@
   <a class="brand" href="{% url 'plant_list' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a>
   {% with here=request.resolver_match.url_name %}
   <nav>
-    <a href="{% url 'plant_list' %}"{% if here == 'plant_list' or here == 'plant_detail' %} aria-current="page"{% endif %}>Plants</a>
+    <a href="{% url 'plant_list' %}"{% if here == 'plant_list' or here == 'plant_detail' or here == 'photo' %} aria-current="page"{% endif %}>Plants</a>
     {% if perms.collection.add_plant %}<a href="{% url 'add_plant' %}"{% if here == 'add_plant' or here == 'add_to_accession' %} aria-current="page"{% endif %}>Add plant</a>{% endif %}
     {% if user.is_authenticated %}<a href="{% url 'check' %}"{% if here == 'check' %} aria-current="page"{% endif %}>Check</a>{% endif %}
     {% if perms.collection.change_plant %}<a href="{% url 'labels' %}"{% if here == 'labels' %} aria-current="page"{% endif %}>Labels</a>{% endif %}

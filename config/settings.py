@@ -160,6 +160,10 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Photos of plants are kept beside the database, and shown only to people who are
+# logged in (see collection/photos.py), so there is no public address for them.
+MEDIA_ROOT = DATA_DIR / 'photos'
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

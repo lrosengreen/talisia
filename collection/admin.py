@@ -1,13 +1,16 @@
 from django.contrib import admin
 
 from . import choices
-from .models import Accession, Event, Family, Location, Plant, Source, Taxon
+from .logins import LoginForm
+from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon
 
 admin.site.site_header = "Talisia"
 admin.site.site_title = "Talisia"
 # "View site" in the editing screens goes straight to the plant list.
 admin.site.site_url = "/collection/"
 admin.site.index_title = "Collection records"
+# The login screen counts wrong passwords and makes guessers wait. See logins.py.
+admin.site.login_form = LoginForm
 
 VALUE_FIELDS = ("value", "value_basis")
 
@@ -169,3 +172,31 @@ class EventAdmin(admin.ModelAdmin):
     search_fields = ("plant__number", "plant__legacy_number", "note")
     autocomplete_fields = ("plant",)
     date_hierarchy = "date"
+
+
+@admin.register(Photo)
+class PhotoAdmin(admin.ModelAdmin):
+    list_display = ("plant", "date", "caption", "is_public", "added_by")
+    list_filter = ("is_public",)
+    search_fields = ("plant__number", "plant__legacy_number", "caption", "plant__accession__taxon__full_name")
+    autocomplete_fields = ("plant",)
+    readonly_fields = ("image", "small", "added_by")
+    date_hierarchy = "date"
+
+    def has_add_permission(self, request):
+        return False  # photos are added from the plant's page, which shrinks them first
+
+
+@admin.register(LoginFailure)
+class LoginFailureAdmin(admin.ModelAdmin):
+    """A list to look at. Deleting rows ends a wait early."""
+
+    list_display = ("at", "username", "address")
+    search_fields = ("username", "address")
+    date_hierarchy = "at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

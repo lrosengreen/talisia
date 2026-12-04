@@ -1,0 +1,31 @@
+{% extends "collection/base.html" %}
+{% block title %}Photo of {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ plant.get_absolute_url }}#photos">← {{ plant.number }}</a></p>
+<h1>{% include "collection/_name.html" with taxon=taxon qualifier=plant.accession.id_qualifier %}</h1>
+<p class="photo-full"><a href="{% url 'photo_file' photo.pk 'full' %}"><img src="{% url 'photo_file' photo.pk 'full' %}" width="{{ photo.width }}" height="{{ photo.height }}" alt="{% if photo.caption %}{{ photo.caption }}{% else %}Photo of {{ plant.number }}{% endif %}"></a></p>
+<p class="muted">{{ photo.date }}{% if photo.added_by %} · added by {{ photo.added_by }}{% endif %}</p>
+{% if perms.collection.change_photo %}
+<form class="panel" method="post">
+  {% csrf_token %}
+  <div class="entry">
+    <div><label for="caption">Caption</label><input id="caption" name="caption" maxlength="200" value="{{ photo.caption }}"></div>
+    <div><label for="date">Date taken</label><input id="date" name="date" type="date" value="{{ photo.date|date:'Y-m-d' }}">
+      <div class="help">Filled in from the picture when it says; otherwise the day it was added.</div></div>
+  </div>
+  <div class="actions" style="margin-top:10px"><button class="act yes">Save</button></div>
+</form>
+{% elif photo.caption %}
+<p>{{ photo.caption }}</p>
+{% endif %}
+{% if perms.collection.delete_photo %}
+<details class="panel check">
+  <summary>Delete this photo</summary>
+  <form method="post" action="{% url 'delete_photo' photo.pk %}">
+    {% csrf_token %}
+    <p class="muted">The photo is removed for good.</p>
+    <div class="actions"><button class="act danger">Delete the photo</button></div>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

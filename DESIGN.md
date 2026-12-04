@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 13, 2026-12-03. Phases 1 and 3 and most of phase 2 are built; see §10. Working document; everything here is open to change.
+**Status:** draft 14, 2026-12-04. Phases 1 and 3, most of phase 2, and photos are built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -81,7 +81,7 @@ referenced from QR codes without renumbering.
 Family ──< Taxon ──< Accession ──< Plant >── Location (nested)
                         │            │
                      Source          ├──< Event
-                                     └──< Photo (later)
+                                     └──< Photo
 ```
 
 ### Family
@@ -205,8 +205,9 @@ There is no "missing" status. A plant that is not found stays `alive` with a `no
 check on record; a list of plants whose latest check was `not found` lets a manager decide
 later whether each is dead, removed or simply misplaced.
 
-### Photo (later)
-`plant`, image file, `date`, `caption`, `is_public`.
+### Photo
+`plant`, image file, a small copy of it, `date`, `caption`, `is_public`, who added it.
+See "Photos and login protection as built" in §10.
 
 ### Flexibility measures
 
@@ -570,6 +571,36 @@ matching can run at any time afterwards.
 Not built: a deliberate *move* outside an inventory check still goes through the editing
 screens and leaves no event; the walk-through reloads the page after each tap.
 
+### Photos and login protection as built (2026-12-04)
+
+Photos were planned for phase 5 and brought forward; public display of them still waits
+for the public pages.
+
+- **Adding.** *Add photos* on a plant's page takes pictures from the camera, the photo
+  library or files, several at a time. Each is made smaller in the browser, then on the
+  server turned upright, reduced to at most 2000 pixels on its longer side and saved as a
+  JPEG of roughly half a megabyte, with a 480-pixel copy for the plant page.
+- **What is kept.** The date the picture was taken, read from the file or told by the
+  browser; otherwise the day it was added. Nothing else the camera wrote is kept, in
+  particular not where the picture was taken.
+- **Where.** Files are in the data folder under `photos/plants/<plant>/`, beside the
+  database, and one row per photo is in the database. The nightly database copy does not
+  include the files; whatever backs up the server's disk does.
+- **Private.** Pictures are handed out by Talisia itself, only to people who are logged
+  in. `is_public` is recorded but nothing uses it yet.
+- **Each photo has a page** with the picture, its date and caption, both editable.
+  Workers can add photos and edit captions; only managers can delete. Deleting a photo, or
+  the plant, deletes the files.
+- **Login protection.** Wrong passwords are written down. Five for one login name, or
+  twenty from one internet address, within 15 minutes, and further tries are refused
+  without the password being looked at, until the oldest is 15 minutes old. A successful
+  login clears that name's count. Managers can see the list under *Edit records → Wrong
+  passwords* and delete rows to end a wait early. It is a small module of our own
+  (`collection/logins.py`) rather than a package, to keep the moving parts few.
+
+Not built: choosing which photo represents a plant in lists, and photos of a name rather
+than of one plant.
+
 ## 11. Open questions
 
 1. **Positions within a room.** `Loc` is a room. Which rooms need finer positions, and what
@@ -578,7 +609,8 @@ screens and leaves no event; the walk-through reloads the page after each tap.
    is there any older copy worth importing to recover them, or do we start from the living?
 3. **Institutional requirements.** Public pages run for an institution will likely need to
    meet accessibility standards; its IT department may have rules on hosting and logins (SSO).
-4. **Photos.** Roughly how many, and are existing photos to be imported?
+4. **Photos.** Built for new pictures (§10). Still open: are existing photos to be imported
+   in bulk, and how would each be matched to its plant?
 5. **Outdoor locations.** How should outdoor places be named and nested (garden beds, building
    surrounds, lawns)? Which outdoor plants are in scope: every tree, or selected specimens?
 6. **Provenance.** Kept in notes for now; revisit whether wild-origin detail needs its own fields.

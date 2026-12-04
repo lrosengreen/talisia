@@ -2,6 +2,7 @@ import io
 import os
 import sqlite3
 import tempfile
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest import mock
 from decimal import Decimal
@@ -10,14 +11,14 @@ from pathlib import Path
 from django.contrib.auth.models import Permission, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import checklist, label_reader
+from . import checklist, label_reader, logins
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
-from .models import Accession, Event, Family, Location, Plant, Source, Taxon
+from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon
 from .names import clean_name, clean_range, parse_name
 
 
@@ -886,3 +887,222 @@ class LabelReaderTests(TestCase):
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.post(reverse("read_label"), {"photo": photo_file()}).status_code, 403)
         self.assertEqual(self.client.get(reverse("read_label")).status_code, 403)
+
+
+class LoginProtectionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("gardener", password="the-right-password", is_staff=True)
+
+    def attempt(self, password, username="gardener", **extra):
+        return self.client.post(
+            reverse("admin:login"), {"username": username, "password": password, "next": "/collection/"}, **extra
+        )
+
+    def logged_in(self):
+        return "_auth_user_id" in self.client.session
+
+    def test_after_five_wrong_passwords_even_the_right_one_is_refused(self):
+        for _ in range(5):
+            self.assertContains(self.attempt("a guess"), "Please enter the correct")
+        self.assertEqual(LoginFailure.objects.count(), 5)
+        response = self.attempt("the-right-password")
+        self.assertContains(response, "Too many wrong passwords. Wait 15 minutes and try again.")
+        self.assertFalse(self.logged_in())
+        # Tries made during the wait are not counted, so the wait does not keep growing.
+        self.attempt("another guess")
+        self.assertEqual(LoginFailure.objects.count(), 5)
+
+    def test_the_wait_ends_and_a_good_login_clears_the_count(self):
+        for _ in range(5):
+            self.attempt("a guess")
+        LoginFailure.objects.update(at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self.attempt("the-right-password").status_code, 302)
+        self.assertTrue(self.logged_in())
+        self.assertFalse(LoginFailure.objects.exists())
+
+    def test_a_few_mistakes_do_no_harm(self):
+        for _ in range(4):
+            self.attempt("a typo")
+        self.assertEqual(self.attempt("the-right-password").status_code, 302)
+        self.assertTrue(self.logged_in())
+
+    def test_capitals_in_the_login_name_do_not_reset_the_count(self):
+        for name in ("gardener", "Gardener", "GARDENER", " gardener", "gardener"):
+            self.attempt("a guess", username=name)
+        self.assertContains(self.attempt("the-right-password"), "Too many wrong passwords")
+
+    def test_one_address_trying_many_names_is_stopped(self):
+        for number in range(20):
+            self.attempt("a guess", username=f"name{number}")
+        self.assertContains(self.attempt("the-right-password"), "Too many wrong passwords")
+        # Someone at another address is not affected.
+        self.assertEqual(self.attempt("the-right-password", REMOTE_ADDR="203.0.113.9").status_code, 302)
+
+    def test_the_wait_shown_is_what_is_left(self):
+        for _ in range(5):
+            self.attempt("a guess")
+        LoginFailure.objects.update(at=timezone.now() - timedelta(minutes=14, seconds=30))
+        self.assertContains(self.attempt("the-right-password"), "Wait 1 minute and try again.")
+
+    def test_address_comes_from_the_web_server_in_front(self):
+        request = RequestFactory().get(
+            "/", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="10.9.9.9, 198.51.100.7"
+        )
+        # A development copy has nothing in front of it, so the header proves nothing.
+        self.assertEqual(logins.address_of(request), "127.0.0.1")
+        with override_settings(HOSTS=["talisia.org"]):
+            # The last address is the one the web server added; earlier ones can be made up.
+            self.assertEqual(logins.address_of(request), "198.51.100.7")
+
+    def test_old_entries_are_cleared_out(self):
+        LoginFailure.objects.create(username="someone", at=timezone.now() - timedelta(days=31))
+        self.attempt("a guess")
+        self.assertEqual(list(LoginFailure.objects.values_list("username", flat=True)), ["gardener"])
+
+
+def camera_photo(size=(4000, 3000), taken="2021:06:15 10:30:00", turned=False, name="IMG_0001.jpg"):
+    """A JPEG as a phone camera would write it, with the date and how the phone was held."""
+    from PIL import Image
+    image = Image.new("RGB", size, (60, 140, 80))
+    exif = Image.Exif()
+    if taken:
+        exif[0x0132] = taken
+        exif.get_ifd(0x8769)[0x9003] = taken
+    if turned:
+        exif[0x0112] = 6  # held upright: the picture needs a quarter turn
+    exif[0x8825] = {1: "N", 2: (37.0, 20.0, 0.0)}  # where it was taken
+    data = io.BytesIO()
+    image.save(data, "JPEG", exif=exif)
+    return SimpleUploadedFile(name, data.getvalue(), content_type="image/jpeg")
+
+
+class PhotoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Talisia princeps", botanical_name="Talisia princeps")
+        cls.plant = Plant.objects.create(accession=Accession.objects.create(year=2024, taxon=taxon))
+        cls.worker = user_with("worker", "add_photo", "change_photo")
+        cls.manager = user_with("manager", "add_photo", "change_photo", "delete_photo")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        settings = override_settings(MEDIA_ROOT=self.folder)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.client.force_login(self.worker)
+
+    def send(self, *files, **more):
+        return self.client.post(reverse("add_photos", args=[self.plant.pk]), {"photos": list(files), **more})
+
+    def files(self):
+        return sorted(path.name for path in self.folder.rglob("*.jpg"))
+
+    def test_a_photo_is_reduced_turned_upright_and_dated(self):
+        from PIL import Image
+        response = self.send(camera_photo(turned=True))
+        self.assertRedirects(response, self.plant.get_absolute_url() + "#photos", fetch_redirect_response=False)
+        photo = Photo.objects.get()
+        self.assertEqual(photo.plant, self.plant)
+        self.assertEqual(photo.added_by, self.worker)
+        self.assertEqual(str(photo.date), "2021-06-15")           # from the camera
+        self.assertEqual((photo.width, photo.height), (1500, 2000))  # turned, and no side over 2000
+        self.assertEqual(self.files(), [f"{photo.pk}-small.jpg", f"{photo.pk}.jpg"])
+        self.assertTrue((self.folder / "plants" / str(self.plant.pk) / f"{photo.pk}.jpg").exists())
+        with Image.open(photo.small.path) as small:
+            self.assertEqual(small.size, (360, 480))
+        # Nothing the camera wrote is kept, in particular not where the picture was taken.
+        with Image.open(photo.image.path) as saved:
+            self.assertEqual(dict(saved.getexif()), {})
+
+    def test_the_date_falls_back_to_the_browsers_and_then_to_today(self):
+        self.send(camera_photo(taken=None), taken="2019-03-02")
+        self.send(camera_photo(taken=None))
+        self.send(camera_photo(taken=None), taken="2999-01-01")  # nonsense is ignored
+        self.send(camera_photo(taken=None), taken="not a date")
+        today = timezone.localdate()
+        self.assertEqual(
+            sorted(Photo.objects.values_list("date", flat=True)),
+            sorted([today.replace(2019, 3, 2), today, today, today]),
+        )
+
+    def test_several_at_once(self):
+        response = self.send(camera_photo(name="a.jpg"), camera_photo(name="b.jpg"), photo_file())
+        self.assertEqual(Photo.objects.count(), 3)
+        self.assertContains(self.client.get(response["Location"]), "3 photos added.")
+
+    def test_what_cannot_be_used_is_reported(self):
+        notes = SimpleUploadedFile("notes.txt", b"not a picture", content_type="text/plain")
+        page = self.client.get(self.send(notes, camera_photo())["Location"])
+        self.assertContains(page, "Photo added.")
+        self.assertContains(page, "could not be opened as a picture")
+        self.assertEqual(Photo.objects.count(), 1)
+        self.assertContains(self.client.get(self.send()["Location"]), "No picture was chosen.")
+
+    def test_photos_show_on_the_plant_page_and_have_a_page_of_their_own(self):
+        self.send(camera_photo())
+        photo = Photo.objects.get()
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, reverse("photo_file", args=[photo.pk, "small"]))
+        self.assertContains(page, photo.get_absolute_url())
+        self.assertContains(page, "Add photos")
+        own = self.client.get(photo.get_absolute_url())
+        self.assertContains(own, reverse("photo_file", args=[photo.pk, "full"]))
+        self.assertContains(own, "Talisia princeps")
+        self.assertNotContains(own, "Delete this photo")  # workers add; only managers delete
+        for size in ("small", "full"):
+            picture = self.client.get(reverse("photo_file", args=[photo.pk, size]))
+            self.assertEqual(picture["Content-Type"], "image/jpeg")
+            self.assertTrue(b"".join(picture.streaming_content).startswith(b"\xff\xd8"))
+        self.assertEqual(self.client.get(reverse("photo_file", args=[photo.pk, "other"])).status_code, 404)
+
+    def test_caption_and_date_can_be_corrected(self):
+        self.send(camera_photo())
+        photo = Photo.objects.get()
+        self.client.post(photo.get_absolute_url(), {"caption": " New leaves, pink ", "date": "2020-05-01"})
+        photo.refresh_from_db()
+        self.assertEqual((photo.caption, str(photo.date)), ("New leaves, pink", "2020-05-01"))
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), 'alt="New leaves, pink"')
+
+    def test_photos_are_private_and_permissions_are_kept(self):
+        self.send(camera_photo())
+        photo = Photo.objects.get()
+        addresses = [reverse("photo_file", args=[photo.pk, "full"]), photo.get_absolute_url()]
+        self.client.logout()
+        for address in addresses:
+            self.assertEqual(self.client.get(address).status_code, 302)  # sent to the login screen
+        self.client.force_login(self.viewer)
+        for address in addresses:
+            self.assertEqual(self.client.get(address).status_code, 200)
+        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), "Add photos")
+        self.assertEqual(self.send(camera_photo()).status_code, 403)
+        self.assertEqual(self.client.post(photo.get_absolute_url(), {"caption": "x"}).status_code, 403)
+        self.assertEqual(self.client.post(reverse("delete_photo", args=[photo.pk])).status_code, 403)
+        self.client.force_login(self.worker)
+        self.assertEqual(self.client.post(reverse("delete_photo", args=[photo.pk])).status_code, 403)
+        self.assertEqual(Photo.objects.count(), 1)
+
+    def test_deleting_removes_the_files(self):
+        self.send(camera_photo(), camera_photo())
+        self.assertEqual(len(self.files()), 4)
+        self.client.force_login(self.manager)
+        first = Photo.objects.first()
+        self.assertContains(self.client.get(first.get_absolute_url()), "Delete this photo")
+        self.client.post(reverse("delete_photo", args=[first.pk]))
+        self.assertEqual(len(self.files()), 2)
+        # Deleting the plant takes its remaining photos with it.
+        self.plant.delete()
+        self.assertEqual((Photo.objects.count(), self.files()), (0, []))
+
+    def test_workers_can_add_photos_but_not_delete_them(self):
+        call_command("setup_roles", stdout=io.StringIO())
+        from django.contrib.auth.models import Group
+        worker = set(Group.objects.get(name="Worker").permissions.values_list("codename", flat=True))
+        manager = set(Group.objects.get(name="Manager").permissions.values_list("codename", flat=True))
+        self.assertTrue({"add_photo", "change_photo", "view_photo"} <= worker)
+        self.assertNotIn("delete_photo", worker)
+        self.assertNotIn("delete_loginfailure", worker)
+        self.assertTrue({"delete_photo", "delete_loginfailure"} <= manager)

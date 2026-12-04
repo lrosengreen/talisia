@@ -43,6 +43,23 @@
 </form>
 {% endif %}{% endif %}
 
+{% if photos or perms.collection.add_photo %}
+<div id="photos">
+  {% if photos %}
+  <div class="photos">
+    {% for photo in photos %}<a href="{{ photo.get_absolute_url }}"><img src="{% url 'photo_file' photo.pk 'small' %}" alt="{% if photo.caption %}{{ photo.caption }}{% else %}Photo from {{ photo.date }}{% endif %}" loading="lazy"></a>{% endfor %}
+  </div>
+  {% endif %}
+  {% if perms.collection.add_photo %}
+  <form class="actions" id="photo-form" method="post" action="{% url 'add_photos' plant.pk %}" enctype="multipart/form-data" style="margin:8px 0 14px">
+    {% csrf_token %}
+    <span class="photo-button quiet" id="photo-button"><span id="photo-button-text">Add photos</span><input type="file" name="photos" id="photo-input" accept="image/*" multiple aria-label="Take or choose photos of this plant"></span>
+    <button class="act" id="photo-send">Add</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 <dl class="facts">
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
@@ -108,5 +125,58 @@
 </div>
 {% else %}
 <p class="muted">Nothing recorded yet.</p>
+{% endif %}
+{% if perms.collection.add_photo %}
+<script>
+// Photos are sent as soon as they are chosen. Each is made smaller in the browser first, so
+// several upload quickly even on a weak signal; one that cannot be made smaller is sent as it is.
+(function () {
+  var form = document.getElementById("photo-form"), input = document.getElementById("photo-input");
+  var text = document.getElementById("photo-button-text"), button = document.getElementById("photo-button");
+  if (!form) return;
+  document.getElementById("photo-send").hidden = true;  // only needed without scripts
+  function day(file) {  // the day the file is from, as far as the browser knows
+    var d = new Date(file.lastModified || Date.now());
+    function two(n) { return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+  }
+  function smaller(file) {
+    return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
+      var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+    }).then(function (blob) {
+      return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
+    }).catch(function () { return file; });
+  }
+  input.addEventListener("change", function () {
+    var chosen = Array.prototype.slice.call(input.files || []);
+    if (!chosen.length) return;
+    text.textContent = chosen.length === 1 ? "Adding the photo…" : "Adding " + chosen.length + " photos…";
+    button.classList.add("busy");
+    chosen.forEach(function (file) {
+      var taken = document.createElement("input");
+      taken.type = "hidden"; taken.name = "taken"; taken.value = day(file);
+      form.appendChild(taken);
+    });
+    if (!window.createImageBitmap || !window.DataTransfer) return form.submit();
+    var ready = new DataTransfer();
+    chosen.reduce(function (before, file) {
+      return before.then(function () { return smaller(file); }).then(function (made) { ready.items.add(made); });
+    }, Promise.resolve()).then(function () { input.files = ready.files; }).catch(function () {}).then(function () {
+      form.submit();
+    });
+  });
+  // Coming back with the Back button: make the button usable again.
+  window.addEventListener("pageshow", function () {
+    text.textContent = "Add photos";
+    button.classList.remove("busy");
+    Array.prototype.slice.call(form.querySelectorAll("input[name=taken]")).forEach(function (old) { old.remove(); });
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}
