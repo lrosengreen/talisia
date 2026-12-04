@@ -264,6 +264,19 @@ class PageTests(TestCase):
         self.client.force_login(self.worker)
         self.assertContains(self.client.get(reverse("plant_list")), "collection/leaf.svg")
 
+    def test_menu_marks_the_page_you_are_on(self):
+        self.client.force_login(self.worker)
+        plants = f'<a href="{reverse("plant_list")}" aria-current="page">Plants</a>'
+        check = f'<a href="{reverse("check")}" aria-current="page">Check</a>'
+        on_plants = self.client.get(reverse("plant_list"))
+        self.assertContains(on_plants, plants, html=True)
+        self.assertNotContains(on_plants, check, html=True)
+        on_check = self.client.get(reverse("check"))
+        self.assertContains(on_check, check, html=True)
+        self.assertNotContains(on_check, plants, html=True)
+        # A single plant's page counts as part of Plants.
+        self.assertContains(self.client.get(Plant.objects.first().get_absolute_url()), plants, html=True)
+
     def test_bare_address_leads_to_the_collection(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 302)
