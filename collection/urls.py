@@ -18,5 +18,6 @@ urlpatterns = [
     path("photos/<uuid:pk>/delete/", views.delete_photo, name="delete_photo"),
     path("photos/<uuid:pk>/<str:size>.jpg", views.photo_file, name="photo_file"),
     path("check/", views.check, name="check"),
+    path("check/locations/", views.add_location, name="add_location"),
     path("labels/", views.labels, name="labels"),
 ]

@@ -108,6 +108,14 @@ copies the database only, so back that folder up as well.
 find it by number, and tap what you found; or open a location and tick off its plants one
 by one. A wrong tap is fixed by checking the plant again.
 
+Pressing the same button twice for a plant on the same day adds only one entry to its
+history. A different answer, or a note, is always recorded.
+
+**Locations** are added where they are needed: at the foot of the Check page, in Add
+plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >
+Bench 3` makes Bench 3 inside Greenhouse, creating whichever of the two is missing. Renaming
+and removing locations is done under *Edit records → Locations*.
+
 **Labels** makes a CSV file for the plants that still need a label. In Brother P-touch
 Editor, connect that file as the database for a label template and place its columns on
 the label; give the `qr_url` column to a QR code object. The columns never change order, so

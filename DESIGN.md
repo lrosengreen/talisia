@@ -602,6 +602,12 @@ matching can run at any time afterwards.
 - **Permissions.** Recording a check needs permission to add events; labels need
   permission to change plants. The Worker group has both.
 
+- **Repeated presses.** The same answer for a plant on the same day, with no note, is
+  recorded once; pressing *Here* three times leaves one entry in its history.
+- **New locations** are typed where they are needed: on the Check page, in Add plant, and
+  when moving a plant during a check. `Greenhouse > Bench 3` creates a place inside
+  another. The Check page lists every location, with or without plants.
+
 Not built: a deliberate *move* outside an inventory check still goes through the editing
 screens and leaves no event; the walk-through reloads the page after each tap.
 

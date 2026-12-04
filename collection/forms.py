@@ -11,7 +11,8 @@ from .names import clean_range, clean_text, parse_name
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range")
 ACQUISITION_FIELDS = (
-    "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "legacy_number",
+    "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
+    "legacy_number",
     "value", "value_basis", "notes",
 )
 BLANK = [("", "—")]
@@ -89,6 +90,27 @@ def suggestions(name):
     return initial, found
 
 
+class NewLocationField(forms.CharField):
+    """A location typed by name, for a place that is not in the list yet."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("label", "Or a new location")
+        kwargs.setdefault("max_length", 300)
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("help_text", "For a place not in the list. Greenhouse > Bench 3 puts one inside another.")
+        super().__init__(**kwargs)
+
+    def clean(self, value):
+        value = super().clean(value)
+        Location.names_in(value)  # complains now, before anything is saved
+        return value
+
+
+def chosen_location(data):
+    """The location a form asked for: the new one typed, if any, else the one picked."""
+    return Location.named(data.get("new_location", "")) or data["location"]
+
+
 class AddPlantForm(forms.Form):
     # The name
     full_name = forms.CharField(label="Scientific name", max_length=200)
@@ -118,6 +140,7 @@ class AddPlantForm(forms.Form):
     location = forms.ModelChoiceField(
         Location.objects.select_related("parent"), required=False, empty_label="—"
     )
+    new_location = NewLocationField()
     legacy_number = forms.CharField(
         label="Old number", max_length=30, required=False,
         help_text="The number on an earlier label, if the plant has one. It stays searchable.",
@@ -128,11 +151,13 @@ class AddPlantForm(forms.Form):
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
-    def __init__(self, *args, with_values=False, **kwargs):
+    def __init__(self, *args, with_values=False, new_locations=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].label_from_instance = lambda place: place.path
         if not with_values:
             del self.fields["value"], self.fields["value_basis"]
+        if not new_locations:  # only for people allowed to add locations
+            del self.fields["new_location"]
 
     def name_fields(self):
         return [self[name] for name in NAME_FIELDS]
@@ -195,6 +220,7 @@ class AddPlantForm(forms.Form):
             name = clean_text(data["source"])
             source = Source.objects.filter(name__iexact=name).first() or Source.objects.create(name=name)
 
+        location = chosen_location(data)
         acquired = data["date_acquired"]
         accession = Accession.objects.create(
             year=acquired.year if acquired else this_year(),
@@ -203,7 +229,7 @@ class AddPlantForm(forms.Form):
         )
         return [
             Plant.objects.create(
-                accession=accession, location=data["location"], notes=data["notes"].strip(),
+                accession=accession, location=location, notes=data["notes"].strip(),
                 value=data.get("value"), value_basis=data.get("value_basis", ""),
                 # An old number belongs to one plant: the first, when several are added.
                 legacy_number=data["legacy_number"].strip() if position == 0 else "",
@@ -219,19 +245,23 @@ class AddToAccessionForm(forms.Form):
     location = forms.ModelChoiceField(
         Location.objects.select_related("parent"), required=False, empty_label="—"
     )
+    new_location = NewLocationField()
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, new_locations=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].label_from_instance = lambda place: place.path
+        if not new_locations:
+            del self.fields["new_location"]
 
     @transaction.atomic
     def save(self, parent):
         data = self.cleaned_data
+        location = chosen_location(data)
         return [
             Plant.objects.create(
                 accession=parent.accession, propagated_from=parent,
-                location=data["location"], notes=data["notes"].strip(),
+                location=location, notes=data["notes"].strip(),
             )
             for _ in range(data["count"])
         ]

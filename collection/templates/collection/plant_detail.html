@@ -30,6 +30,7 @@
         <option value="">Where is it?</option>
         {% for location in locations %}{% if location != plant.location %}<option value="{{ location.pk }}">{{ location.path }}</option>{% endif %}{% endfor %}
       </select>
+      {% if perms.collection.add_location %}<input name="new_location" maxlength="300" placeholder="or a new place" aria-label="Or a new location" style="flex:1 1 200px">{% endif %}
       <button class="act" name="result" value="wrong_location">Move it there</button>
     </div>
   </details>

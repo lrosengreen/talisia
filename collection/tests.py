@@ -1254,3 +1254,133 @@ class RenumberingTests(TestCase):
         response = self.client.post(address, data, follow=True)
         self.assertContains(response, "Renumbered LR2026-12 to LR2024-31.")
         self.assertEqual(Plant.objects.get(pk=self.plants[0].pk).number, "LR2024-31/A")
+
+
+class RepeatedCheckTests(TestCase):
+    """Pressing the same button again on the same day adds nothing to the history."""
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Carica papaya")
+        cls.plant = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=taxon))
+        cls.checker = user_with("checker", "add_event")
+
+    def setUp(self):
+        self.client.force_login(self.checker)
+
+    def press(self, result="present", **more):
+        address = reverse("plant_check", args=[self.plant.pk])
+        return self.client.post(address, {"result": result, **more}, follow=True)
+
+    def test_here_pressed_three_times_is_one_entry(self):
+        self.assertContains(self.press(), "recorded as present.")
+        for _ in range(2):
+            self.assertContains(self.press(), "was already recorded as present today.")
+        self.assertEqual(self.plant.events.count(), 1)
+
+    def test_a_different_answer_or_a_note_is_still_recorded(self):
+        self.press()
+        self.press("not_found")
+        self.press("not_found")
+        self.press()                                  # found after all: that is news
+        self.press(note="New leaf opening")           # so is a note
+        self.assertEqual(
+            [(event.result, event.note) for event in self.plant.events.order_by("created")],
+            [("present", ""), ("not_found", ""), ("present", ""), ("present", "New leaf opening")],
+        )
+
+    def test_the_next_day_counts_again(self):
+        self.press()
+        yesterday = timezone.localdate() - timedelta(days=1)
+        self.plant.events.update(date=yesterday)
+        Plant.objects.filter(pk=self.plant.pk).update(last_checked=yesterday)
+        self.press()
+        self.assertEqual(self.plant.events.count(), 2)
+
+    def test_died_twice_is_one_entry_and_found_alive_is_another(self):
+        self.press("dead")
+        self.press("dead")
+        self.press()
+        self.assertEqual([event.result for event in self.plant.events.order_by("created")], ["dead", "present"])
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).status, "alive")
+
+
+class NewLocationTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Carica papaya", botanical_name="Carica papaya")
+        cls.plant = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=taxon))
+        cls.worker = user_with("worker", "add_location", "add_event", "add_plant")
+        cls.viewer = user_with("viewer", "add_event", "add_plant")
+
+    def setUp(self):
+        self.client.force_login(self.worker)
+
+    def paths(self):
+        return sorted(place.path for place in Location.objects.all())
+
+    def test_a_typed_name_makes_the_places_that_are_missing(self):
+        bench = Location.named("  Greenhouse >  Bench   3 ")
+        self.assertEqual(self.paths(), ["Greenhouse", "Greenhouse > Bench 3"])
+        self.assertEqual(Location.named("greenhouse > bench 3"), bench)  # capitals do not make a second one
+        Location.named("Greenhouse > Bench 4")
+        Location.named("Bench 3")                                         # not the same place as the one inside
+        self.assertEqual(self.paths(), ["Bench 3", "Greenhouse", "Greenhouse > Bench 3", "Greenhouse > Bench 4"])
+        self.assertIsNone(Location.named("  >  "))
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            Location.named("x" * 101)
+
+    def test_adding_one_on_the_check_page(self):
+        page = self.client.get(reverse("check"))
+        self.assertContains(page, "Add location")
+        response = self.client.post(reverse("add_location"), {"name": "Greenhouse > Bench 3"}, follow=True)
+        self.assertContains(response, "Added the location Greenhouse &gt; Bench 3.")
+        # It is listed although no plant is there yet.
+        self.assertContains(response, "no plants")
+        again = self.client.post(reverse("add_location"), {"name": "greenhouse > bench 3"}, follow=True)
+        self.assertContains(again, "is already a location")
+        self.assertContains(self.client.post(reverse("add_location"), {"name": " "}, follow=True), "Type a name")
+        self.assertEqual(Location.objects.count(), 2)
+
+    def test_moving_a_plant_to_a_place_that_is_not_listed_yet(self):
+        address = reverse("plant_check", args=[self.plant.pk])
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), "or a new place")
+        response = self.client.post(address, {"result": "wrong_location", "new_location": "Shade house"}, follow=True)
+        self.assertContains(response, "recorded as wrong location.")
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).location.path, "Shade house")
+
+    def test_adding_a_plant_straight_into_a_new_place(self):
+        self.assertContains(self.client.get(reverse("add_plant"), {"name": "Carica papaya"}), "Or a new location")
+        self.client.post(reverse("add_plant"), {
+            "full_name": "Carica papaya", "count": 2, "new_location": "Greenhouse > Bench 9",
+        })
+        places = {plant.location.path for plant in Plant.objects.exclude(pk=self.plant.pk)}
+        self.assertEqual(places, {"Greenhouse > Bench 9"})
+        # A division can go to a new place too.
+        self.client.post(reverse("add_to_accession", args=[self.plant.pk]), {"count": 1, "new_location": "Window sill"})
+        self.assertEqual(Plant.objects.get(propagated_from=self.plant).location.path, "Window sill")
+
+    def test_a_name_that_is_too_long_is_refused_before_anything_is_saved(self):
+        response = self.client.post(reverse("add_plant"), {
+            "full_name": "Carica papaya", "count": 1, "new_location": "x" * 101,
+        })
+        self.assertContains(response, "That location name is too long.")
+        self.assertEqual((Plant.objects.count(), Location.objects.count()), (1, 0))
+
+    def test_only_people_allowed_to_add_locations_are_offered_it(self):
+        self.client.force_login(self.viewer)
+        self.assertNotContains(self.client.get(reverse("check")), "Add location")
+        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), "or a new place")
+        self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "Carica papaya"}), "Or a new location")
+        self.assertEqual(self.client.post(reverse("add_location"), {"name": "Shed"}).status_code, 403)
+        address = reverse("plant_check", args=[self.plant.pk])
+        response = self.client.post(address, {"result": "wrong_location", "new_location": "Shed"}, follow=True)
+        self.assertContains(response, "nothing recorded")
+        self.client.post(reverse("add_plant"), {"full_name": "Carica papaya", "count": 1, "new_location": "Shed"})
+        self.assertEqual(Location.objects.count(), 0)

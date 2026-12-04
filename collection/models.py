@@ -167,6 +167,35 @@ class Location(Record):
                 raise ValidationError("A location cannot be inside itself.")
             node = node.parent
 
+    @staticmethod
+    def names_in(text):
+        """A typed location as a list of names, outermost first: "A > B" is ["A", "B"]."""
+        names = [" ".join(part.split()) for part in (text or "").split(">")]
+        names = [name for name in names if name]
+        if len(names) > 6:
+            raise ValidationError("That is too many places inside one another.")
+        if any(len(name) > 100 for name in names):
+            raise ValidationError("That location name is too long.")
+        return names
+
+    @staticmethod
+    def named(text):
+        """The location with this typed name, made now if it does not exist yet.
+
+        "Bench 3" is a place on its own. "Greenhouse > Bench 3" is Bench 3 inside
+        Greenhouse, and whichever of the two is missing is created. Capitals are ignored
+        when looking for a place that is already there. Returns None for an empty name.
+        """
+        names = Location.names_in(text)
+        if not names:
+            return None
+        place = None
+        with transaction.atomic():
+            for name in names:
+                found = Location.objects.filter(parent=place, name__iexact=name).first()
+                place = found or Location.objects.create(parent=place, name=name)
+        return place
+
 
 class Accession(Record):
     """One acquisition: a plant or batch that arrived together from one source."""
@@ -339,6 +368,14 @@ class Plant(Record):
         """
         if result not in dict(choices.CHECK_RESULTS):
             raise ValueError(f"Unknown check result: {result}")
+        today = timezone.localdate()
+        if result != "wrong_location" and not note and (self.last_checked, self.last_check_result) == (today, result):
+            # The same answer again on the same day, as when a button is pressed twice:
+            # it is already in the history, so nothing is added.
+            already = self.events.filter(kind="check", date=today, result=result).order_by("-created").first()
+            if already:
+                already.repeated = True
+                return already
         notes = []
         if result == "wrong_location":
             if location is None or location == self.location:

@@ -233,16 +233,27 @@ def plant_check(request, pk):
     result = request.POST.get("result", "")
     try:
         with transaction.atomic():
+            location = _location(request.POST.get("location"))
+            new_place = request.POST.get("new_location", "").strip()
+            if result == "wrong_location" and new_place:
+                if not request.user.has_perm("collection.add_location"):
+                    raise ValueError("You are not allowed to add locations; choose one from the list.")
+                location = Location.named(new_place)
             event = plant.record_check(
                 result,
                 user=request.user,
                 note=request.POST.get("note", "").strip(),
-                location=_location(request.POST.get("location")),
+                location=location,
             )
-    except ValueError as problem:
-        messages.error(request, f"{plant.number}: nothing recorded. {problem}")
+    except (ValueError, ValidationError) as problem:
+        text = problem.messages[0] if isinstance(problem, ValidationError) else problem
+        messages.error(request, f"{plant.number}: nothing recorded. {text}")
     else:
-        messages.success(request, f"{plant.number} recorded as {event.get_result_display().lower()}.")
+        found = event.get_result_display().lower()
+        if getattr(event, "repeated", False):
+            messages.info(request, f"{plant.number} was already recorded as {found} today.")
+        else:
+            messages.success(request, f"{plant.number} recorded as {found}.")
     return _back(request, plant, anchor=f"#p-{plant.pk}")
 
 
@@ -280,9 +291,11 @@ def check(request):
                 not_found=Count("id", filter=Q(last_check_result="not_found")),
             )
         }
+        # Every location is listed, with or without plants, so a new one can be seen.
+        empty = {"plants": 0, "checked": 0, "not_found": 0}
         rows = [
-            {**counts[place.pk], "location": place}
-            for place in Location.objects.select_related("parent") if place.pk in counts
+            {**counts.get(place.pk, empty), "location": place}
+            for place in Location.objects.select_related("parent")
         ]
         rows.sort(key=lambda row: row["location"].path.lower())
         totals = living.aggregate(plants=Count("id"), checked=Count("id", filter=done))
@@ -437,10 +450,11 @@ def add_plant(request):
     """One screen for a new plant: check the name, fill in the rest, and create every
     record it needs (family, name, source, accession and the plants themselves)."""
     with_values = request.user.has_perm("collection.view_values")
+    new_locations = request.user.has_perm("collection.add_location")
     name = tidy_name(request.GET.get("name", ""))
     form = found = None
     if request.method == "POST":
-        form = AddPlantForm(request.POST, with_values=with_values)
+        form = AddPlantForm(request.POST, with_values=with_values, new_locations=new_locations)
         if form.is_valid():
             plants = form.save()
             numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
@@ -455,7 +469,7 @@ def add_plant(request):
             _use_label(initial, label, with_values)
             found["label"] = label
             found["same_number"] = _plants_numbered(label["number"])
-        form = AddPlantForm(initial=initial, with_values=with_values)
+        form = AddPlantForm(initial=initial, with_values=with_values, new_locations=new_locations)
     return render(request, "collection/add_plant.html", {
         "name": name,
         "label_reader": label_reader.available(),
@@ -558,7 +572,10 @@ def add_to_accession(request, pk):
     parent = get_object_or_404(
         Plant.objects.select_related("accession__taxon", "location__parent"), pk=pk
     )
-    form = AddToAccessionForm(request.POST or None, initial={"location": parent.location_id})
+    form = AddToAccessionForm(
+        request.POST or None, initial={"location": parent.location_id},
+        new_locations=request.user.has_perm("collection.add_location"),
+    )
     if request.method == "POST" and form.is_valid():
         plants = form.save(parent)
         numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
@@ -644,3 +661,23 @@ def delete_photo(request, pk):
     picture.delete()
     messages.success(request, "Photo deleted.")
     return redirect(plant.get_absolute_url() + "#photos")
+
+
+@login_required
+@permission_required("collection.add_location", raise_exception=True)
+@require_POST
+def add_location(request):
+    """A new location, typed on the Check page."""
+    try:
+        before = Location.objects.count()
+        place = Location.named(request.POST.get("name", ""))
+    except ValidationError as problem:
+        messages.error(request, problem.messages[0])
+    else:
+        if place is None:
+            messages.error(request, "Type a name for the location.")
+        elif Location.objects.count() == before:
+            messages.info(request, f"{place.path} is already a location.")
+        else:
+            messages.success(request, f"Added the location {place.path}.")
+    return redirect(reverse("check") + "#locations")

@@ -17,15 +17,15 @@
   </form>
 </div>
 
-<h2>By location</h2>
+<h2 id="locations">By location</h2>
 <div class="scroll">
 <table>
   <thead><tr><th>Location</th><th class="num">Checked</th><th class="num">Not found</th></tr></thead>
   <tbody>
   {% for row in rows %}
-    <tr {% if row.checked == row.plants %}class="done"{% endif %}>
+    <tr {% if row.plants and row.checked == row.plants %}class="done"{% endif %}>
       <td><a href="?location={{ row.location.pk }}">{{ row.location.path }}</a></td>
-      <td class="num">{{ row.checked|intcomma }} of {{ row.plants|intcomma }}</td>
+      <td class="num">{% if row.plants %}{{ row.checked|intcomma }} of {{ row.plants|intcomma }}{% else %}<span class="muted">no plants</span>{% endif %}</td>
       <td class="num">{% if row.not_found %}<a href="{% url 'plant_list' %}?location={{ row.location.pk }}&amp;check=not_found">{{ row.not_found }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
     </tr>
   {% endfor %}
@@ -40,5 +40,13 @@
   </tbody>
 </table>
 </div>
+{% if perms.collection.add_location %}
+<form class="filters" method="post" action="{% url 'add_location' %}" style="margin-top:12px">
+  {% csrf_token %}
+  <input name="name" maxlength="300" placeholder="New location" aria-label="New location" style="flex:1 1 220px" required>
+  <button class="go">Add location</button>
+</form>
+<p class="muted" style="font-size:13px;margin-top:-4px"><strong>Greenhouse &gt; Bench 3</strong> puts one place inside another. To rename or remove a location, use {% if user.is_staff %}<a href="{% url 'admin:collection_location_changelist' %}">Edit records</a>{% else %}Edit records{% endif %}.</p>
+{% endif %}
 <p><a href="{% url 'plant_list' %}?check=not_found">All plants not found at their last check</a></p>
 {% endblock %}
