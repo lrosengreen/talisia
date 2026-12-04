@@ -49,7 +49,25 @@ built yet.
 with any cultivar, and choose *Check name*. Talisia looks the name up in Kew's World
 Checklist of Vascular Plants and fills in the author, family, group and native range; all
 of them can be changed. Saving creates whatever is needed: the family, the name, the source
-and the accession, with as many plants as you asked for (`2026-42A`, `2026-42B`, …).
+and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
+
+### Plant numbers
+
+A number such as `LR2026-42/A` has four parts: a prefix for the collection, the year the
+plant was acquired, a serial within that year, and after the slash a letter for each plant
+of the accession. Everything before the slash is the accession number. Search finds a
+plant however the number is typed: with or without the prefix, with or without the slash.
+
+Two lines in `talisia.env` control numbering:
+
+    TALISIA_NUMBER_PREFIX=LR
+    TALISIA_NUMBERS_MAY_CHANGE=yes
+
+The first is the prefix given to new accessions. The second is for the period when a
+collection is first being entered: while it is there, correcting an accession's
+acquisition date to another year gives it a new number in that year. The old number still
+finds the plant and is noted in its history. Remove that line when the collection is
+entered, and numbers never change again.
 
 Name checking needs a lookup file that is built once, and again whenever you want Kew's
 latest names. It downloads about 85 MB from Kew and takes a minute or two:

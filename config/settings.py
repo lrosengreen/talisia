@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -41,6 +42,24 @@ DATA_DIR = Path(os.environ.get('TALISIA_DATA_DIR') or BASE_DIR)
 # example "talisia.org,www.talisia.org". Setting it switches on the HTTPS-only
 # behaviour further down.
 HOSTS = [h.strip() for h in os.environ.get('TALISIA_HOSTS', '').split(',') if h.strip()]
+
+# TALISIA_NUMBER_PREFIX: a few letters put in front of every new accession number, so
+# that LR gives LR2026-42. It says whose plant it is, and it stops spreadsheets reading
+# a number such as 2024-12 as a date. Each accession keeps the prefix it was given, so
+# changing this later only affects new ones (see `manage.py set_prefix`).
+NUMBER_PREFIX = os.environ.get('TALISIA_NUMBER_PREFIX', '').strip().upper()
+if NUMBER_PREFIX and (not NUMBER_PREFIX.isascii() or not NUMBER_PREFIX.isalpha() or len(NUMBER_PREFIX) > 8):
+    raise ImproperlyConfigured('TALISIA_NUMBER_PREFIX must be one to eight letters, for example LR.')
+if NUMBER_PREFIX in ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'SEPT', 'OCT', 'NOV', 'DEC'):
+    raise ImproperlyConfigured(
+        f'TALISIA_NUMBER_PREFIX is {NUMBER_PREFIX}, which spreadsheets would read as a month. Choose other letters.'
+    )
+
+# TALISIA_NUMBERS_MAY_CHANGE: set to "yes" only while a collection is first being
+# entered. While it is set, correcting an accession's acquisition date to another year
+# gives it a new number in that year, and the parts of a number can be edited by hand.
+# Without it, which is the normal state, a number never changes once given.
+NUMBERS_MAY_CHANGE = os.environ.get('TALISIA_NUMBERS_MAY_CHANGE', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 # The address printed in QR codes. It is the final public address even on a
 # development Mac, so labels printed early keep working.

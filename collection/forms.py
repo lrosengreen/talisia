@@ -113,7 +113,7 @@ class AddPlantForm(forms.Form):
     received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
     count = forms.IntegerField(
         label="How many plants", min_value=1, max_value=200, initial=1,
-        help_text="Plants that arrived together share one accession: 2026-42A, 2026-42B, …",
+        help_text="Plants that arrived together share one accession number and get a letter each: /A, /B, …",
     )
     location = forms.ModelChoiceField(
         Location.objects.select_related("parent"), required=False, empty_label="—"

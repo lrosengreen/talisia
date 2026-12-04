@@ -79,7 +79,7 @@ class NumberTests(TestCase):
         second = Accession.objects.create(year=2027, taxon=self.taxon)
         self.assertEqual((first.number, second.number), ("2027-1", "2027-2"))
         plants = [Plant.objects.create(accession=first) for _ in range(2)]
-        self.assertEqual([p.number for p in plants], ["2027-1A", "2027-1B"])
+        self.assertEqual([p.number for p in plants], ["2027-1/A", "2027-1/B"])
 
     def test_plant_letters_skip_i_and_o_and_continue_past_z(self):
         from .models import plant_letters
@@ -89,14 +89,14 @@ class NumberTests(TestCase):
     def test_plants_sort_by_number_not_as_text(self):
         for serial in (9, 10, 100):
             Plant.objects.create(accession=Accession.objects.create(year=2027, serial=serial, taxon=self.taxon))
-        self.assertEqual([p.number for p in Plant.objects.all()], ["2027-9A", "2027-10A", "2027-100A"])
+        self.assertEqual([p.number for p in Plant.objects.all()], ["2027-9/A", "2027-10/A", "2027-100/A"])
 
     def test_plants_follow_a_renumbered_accession(self):
         accession = Accession.objects.create(year=2027, serial=4, taxon=self.taxon)
         plants = [Plant.objects.create(accession=accession) for _ in range(2)]
         accession.serial = 42
         accession.save()
-        self.assertEqual(sorted(Plant.objects.values_list("number", flat=True)), ["2027-42A", "2027-42B"])
+        self.assertEqual(sorted(Plant.objects.values_list("number", flat=True)), ["2027-42/A", "2027-42/B"])
 
     def test_serials_restart_each_year(self):
         Accession.objects.create(year=2026, serial=41, taxon=self.taxon)
@@ -153,7 +153,7 @@ class ImportTests(TestCase):
         self.assertEqual((report.plants, report.accessions), (5, 4))
 
         batch = Plant.objects.filter(legacy_number__in=["663", "664"]).order_by("number")
-        self.assertEqual([p.number for p in batch], ["2020-1A", "2020-1B"])
+        self.assertEqual([p.number for p in batch], ["2020-1/A", "2020-1/B"])
         self.assertEqual(batch[0].value, Decimal("13.10"))
 
         iris = Plant.objects.get(legacy_number="782")
@@ -177,13 +177,13 @@ class ImportTests(TestCase):
         number = lambda legacy: Plant.objects.get(legacy_number=legacy).number  # noqa: E731
 
         # Undated consecutive rows of one name form a batch in the import year.
-        self.assertEqual((number("1988"), number("1989")), ("2027-1A", "2027-1B"))
-        self.assertEqual(number("1991"), "2027-2A")
+        self.assertEqual((number("1988"), number("1989")), ("2027-1/A", "2027-1/B"))
+        self.assertEqual(number("1991"), "2027-2/A")
         # Legacy numbers with a year keep it; serial-like years are not read as years.
-        self.assertEqual(number("2019-31"), "2019-31A")
-        self.assertEqual(number("2019-142"), "2019-142A")
+        self.assertEqual(number("2019-31"), "2019-31/A")
+        self.assertEqual(number("2019-142"), "2019-142/A")
         # A dated plant with a plain serial goes above the numbers already taken that year.
-        self.assertEqual(number("3003"), "2019-143A")
+        self.assertEqual(number("3003"), "2019-143/A")
 
         room = Plant.objects.get(legacy_number="1988").location
         self.assertEqual(room.path, "Greenhouse > R1")
@@ -249,7 +249,7 @@ class PageTests(TestCase):
         # Living plants only: 7.95 + 13.10 + 13.10 + 80.00; the donated iris is left out.
         self.assertContains(self.client.get(reverse("value_report")), "$114.15")
         export = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
-        self.assertIn("2015-1A,2,Utricularia bisquamata", export)
+        self.assertIn("2015-1/A,2,Utricularia bisquamata", export)
 
     def test_addresses(self):
         self.assertEqual(reverse("plant_list"), "/collection/")
@@ -449,7 +449,7 @@ class LabelTests(TestCase):
         plant = Plant.objects.get(legacy_number="663")
         self.assertEqual(rows[1], [
             "Welwitschia mirabilis", "Welwitschia mirabilis", "", "", "Namibia",
-            "2020-1A", f"https://talisia.org/p/{plant.pk}",
+            "2020-1/A", f"https://talisia.org/p/{plant.pk}",
         ])
         self.assertEqual(len(rows), 3)
 
@@ -620,7 +620,7 @@ class AddPlantTests(TestCase):
         response = self.client.post(reverse("add_plant"), data)
         plants = list(Plant.objects.all())
         self.assertRedirects(response, plants[0].get_absolute_url())
-        self.assertEqual([p.number for p in plants], ["2025-1A", "2025-1B", "2025-1C"])
+        self.assertEqual([p.number for p in plants], ["2025-1/A", "2025-1/B", "2025-1/C"])
         self.assertEqual({p.location for p in plants}, {self.bench})
 
         taxon = Taxon.objects.get()
@@ -643,7 +643,7 @@ class AddPlantTests(TestCase):
         self.assertEqual((Taxon.objects.count(), Family.objects.count(), Source.objects.count()), (1, 1, 1))
         self.assertEqual(Taxon.objects.get().common_name, "pitomba")
         self.assertEqual(
-            sorted(Plant.objects.values_list("number", flat=True)), [f"{self.year}-1A", f"{self.year}-2A"])
+            sorted(Plant.objects.values_list("number", flat=True)), [f"{self.year}-1/A", f"{self.year}-2/A"])
         self.assertIsNone(Accession.objects.get(serial=2).date_acquired)
 
     def test_gaps_in_an_imported_name_are_filled_from_kew(self):
@@ -696,7 +696,7 @@ class AddPlantTests(TestCase):
         self.assertEqual(page.context["form"].initial["location"], self.bench.pk)
         self.client.post(reverse("add_to_accession", args=[parent.pk]), {"count": 2, "location": "", "notes": "rooted in water"})
         new = Plant.objects.exclude(pk=parent.pk)
-        self.assertEqual([p.number for p in new], [f"{self.year}-1B", f"{self.year}-1C"])
+        self.assertEqual([p.number for p in new], [f"{self.year}-1/B", f"{self.year}-1/C"])
         self.assertEqual({p.propagated_from for p in new}, {parent})
         self.assertEqual(Accession.objects.count(), 1)
 
@@ -1106,3 +1106,151 @@ class PhotoTests(TestCase):
         self.assertNotIn("delete_photo", worker)
         self.assertNotIn("delete_loginfailure", worker)
         self.assertTrue({"delete_photo", "delete_loginfailure"} <= manager)
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class PrefixTests(TestCase):
+    """Numbers such as LR2027-1/A: prefix, year, serial, then a slash and the plant's letters."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.taxon = Taxon.objects.create(full_name="Carica papaya")
+        cls.viewer = user_with("viewer")
+
+    def test_the_prefix_and_slash_are_part_of_the_number(self):
+        accession = Accession.objects.create(year=2027, taxon=self.taxon)
+        plants = [Plant.objects.create(accession=accession) for _ in range(25)]
+        self.assertEqual(accession.number, "LR2027-1")
+        self.assertEqual([plants[0].number, plants[23].number, plants[24].number],
+                         ["LR2027-1/A", "LR2027-1/Z", "LR2027-1/AA"])
+        # Everything before the slash is the accession number.
+        self.assertTrue(all(plant.number.split("/")[0] == accession.number for plant in plants))
+
+    def test_an_accession_keeps_the_prefix_it_was_given(self):
+        first = Accession.objects.create(year=2027, taxon=self.taxon)
+        plant = Plant.objects.create(accession=first)
+        with override_settings(NUMBER_PREFIX="XX"):
+            first.notes = "edited after the setting changed"
+            first.save()
+            other = Accession.objects.create(year=2027, taxon=self.taxon)
+        plant.refresh_from_db()
+        self.assertEqual((first.number, plant.number, plant.former_numbers), ("LR2027-1", "LR2027-1/A", ""))
+        self.assertEqual(other.number, "XX2027-1")  # each prefix counts for itself
+        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "LR2027-2")
+
+    def test_a_number_is_found_however_it_is_typed(self):
+        plant = Plant.objects.create(accession=Accession.objects.create(year=2027, serial=12, taxon=self.taxon))
+        Plant.objects.create(accession=Accession.objects.create(year=2027, serial=7, taxon=self.taxon))
+        self.client.force_login(self.viewer)
+        for typed in ("LR2027-12/A", "lr2027-12/a", "LR2027-12A", "2027-12/A", "2027-12a", "2027-12"):
+            found = self.client.get(reverse("plant_list"), {"q": typed}).context["page"].object_list
+            self.assertEqual(list(found), [plant], typed)
+
+    def test_set_prefix_is_for_a_collection_entered_before_it_had_one(self):
+        with override_settings(NUMBER_PREFIX=""):
+            plant = Plant.objects.create(accession=Accession.objects.create(year=2020, serial=46, taxon=self.taxon))
+        self.assertEqual(plant.number, "2020-46/A")
+        call_command("set_prefix", "lr", stdout=io.StringIO())
+        plant.refresh_from_db()
+        self.assertEqual((plant.number, plant.accession.number, plant.accession.prefix),
+                         ("LR2020-46/A", "LR2020-46", "LR"))
+        # Setting up is not a renumbering: nothing is noted against the plant.
+        self.assertEqual((plant.former_numbers, plant.events.count()), ("", 0))
+
+
+@override_settings(NUMBER_PREFIX="LR", NUMBERS_MAY_CHANGE=True)
+class RenumberingTests(TestCase):
+    """While a collection is first being entered, a number follows a corrected acquisition year."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.taxon = Taxon.objects.create(full_name="Carica papaya")
+        cls.boss = User.objects.create_superuser("boss", password="x")
+
+    def setUp(self):
+        Accession.objects.create(year=2024, serial=30, taxon=self.taxon)  # 2024 already has plants
+        self.accession = Accession.objects.create(year=2026, serial=12, taxon=self.taxon)
+        self.plants = [Plant.objects.create(accession=self.accession, label_exported_on=timezone.localdate())
+                       for _ in range(2)]
+
+    def correct_the_date(self, day="2024-05-01"):
+        from datetime import date
+        self.accession.date_acquired = date.fromisoformat(day)
+        self.accession.save()
+        for plant in self.plants:
+            plant.refresh_from_db()
+
+    def test_correcting_the_year_moves_the_number_to_that_year(self):
+        self.correct_the_date()
+        self.assertEqual(self.accession.number, "LR2024-31")  # the next free number in 2024
+        self.assertEqual(self.accession.renumbered_from, "LR2026-12")
+        self.assertEqual([plant.number for plant in self.plants], ["LR2024-31/A", "LR2024-31/B"])
+
+    def test_the_old_number_is_kept_in_the_history_and_still_finds_the_plant(self):
+        self.correct_the_date()
+        first = self.plants[0]
+        self.assertEqual(first.former_numbers, "LR2026-12/A")
+        event = first.events.get()
+        self.assertEqual((event.kind, event.note, event.date), ("renumbered", "Was LR2026-12/A.", timezone.localdate()))
+        self.assertIsNone(first.label_exported_on)  # its label shows the old number
+        self.client.force_login(self.boss)
+        for typed in ("LR2026-12/A", "2026-12/a", "LR2026-12A"):
+            found = self.client.get(reverse("plant_list"), {"q": typed}).context["page"].object_list
+            self.assertEqual(list(found), [first], typed)
+        self.assertContains(self.client.get(first.get_absolute_url()), "Was LR2026-12/A.")
+
+    def test_a_number_once_given_is_not_given_to_another_plant(self):
+        self.correct_the_date()
+        self.assertEqual(Accession.objects.create(year=2026, taxon=self.taxon).number, "LR2026-13")
+
+    def test_a_second_correction_is_also_remembered(self):
+        self.correct_the_date("2024-05-01")
+        self.correct_the_date("2023-02-02")
+        self.assertEqual(self.plants[0].number, "LR2023-1/A")
+        self.assertEqual(self.plants[0].former_numbers, "LR2026-12/A LR2024-31/A")
+
+    def test_only_a_changed_year_renumbers(self):
+        self.correct_the_date("2026-03-03")  # same year as the number
+        self.assertEqual(self.accession.number, "LR2026-12")
+        # An accession whose number was deliberately kept from an older year (an imported
+        # 2019-31, say) is not renumbered by an unrelated edit.
+        from datetime import date
+        kept = Accession.objects.create(year=2019, serial=31, taxon=self.taxon, date_acquired=date(2021, 1, 1))
+        kept.notes = "something else"
+        kept.save()
+        self.assertEqual((kept.number, kept.renumbered_from), ("LR2019-31", None))
+        self.assertFalse(Event.objects.filter(kind="renumbered").exists())
+
+    def test_once_the_collection_is_entered_numbers_stay(self):
+        with override_settings(NUMBERS_MAY_CHANGE=False):
+            self.correct_the_date()
+        self.assertEqual(self.accession.number, "LR2026-12")
+        self.assertEqual([plant.number for plant in self.plants], ["LR2026-12/A", "LR2026-12/B"])
+        self.assertFalse(Event.objects.exists())
+
+    def test_the_editing_screen_says_what_will_happen_and_locks_the_number_afterwards(self):
+        self.client.force_login(self.boss)
+        address = reverse("admin:collection_accession_change", args=[self.accession.pk])
+        page = self.client.get(address)
+        self.assertContains(page, "gives the accession a new number in that year")
+        self.assertIn("year", page.context["adminform"].form.fields)
+        with override_settings(NUMBERS_MAY_CHANGE=False):
+            page = self.client.get(address)
+            self.assertContains(page, "The number stays as it is")
+            for part in ("prefix", "year", "serial"):
+                self.assertNotIn(part, page.context["adminform"].form.fields)
+            plant_page = self.client.get(reverse("admin:collection_plant_change", args=[self.plants[0].pk]))
+            for part in ("accession", "suffix"):
+                self.assertNotIn(part, plant_page.context["adminform"].form.fields)
+
+    def test_saving_in_the_editing_screen_reports_the_new_number(self):
+        self.client.force_login(self.boss)
+        address = reverse("admin:collection_accession_change", args=[self.accession.pk])
+        form = self.client.get(address).context["adminform"].form
+        data = {name: ("" if value is None else value) for name, value in form.initial.items()}
+        data.update({"date_acquired": "2024-05-01", "extra": "{}", "taxon": str(self.taxon.pk)})
+        plants = self.client.get(address).context["inline_admin_formsets"][0].formset
+        data.update({f"{plants.prefix}-TOTAL_FORMS": 0, f"{plants.prefix}-INITIAL_FORMS": 0})
+        response = self.client.post(address, data, follow=True)
+        self.assertContains(response, "Renumbered LR2026-12 to LR2024-31.")
+        self.assertEqual(Plant.objects.get(pk=self.plants[0].pk).number, "LR2024-31/A")

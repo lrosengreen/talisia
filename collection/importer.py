@@ -17,7 +17,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 
 from . import choices
-from .models import Accession, Event, Family, Location, Plant, Source, Taxon
+from .models import Accession, Event, Family, Location, Plant, Source, Taxon, number_prefix
 from .names import clean_range, clean_text, parse_name
 
 # Spreadsheet header (lower case, letters only) -> what it holds. None means "ignore".
@@ -275,7 +275,7 @@ def _follows(previous, row):
 def assign_numbers(batches, import_year, report):
     """Give each batch a (year, serial). See DESIGN.md section 5 for the rules."""
     used = {}
-    for year, serial in Accession.objects.values_list("year", "serial"):
+    for year, serial in Accession.objects.filter(prefix=number_prefix()).values_list("year", "serial"):
         used.setdefault(year, set()).add(serial)
 
     numbers = [None] * len(batches)

@@ -1,4 +1,5 @@
-from django.contrib import admin
+from django.conf import settings
+from django.contrib import admin, messages
 
 from . import choices
 from .logins import LoginForm
@@ -109,10 +110,41 @@ class AccessionAdmin(admin.ModelAdmin):
     readonly_fields = ("number",)
     inlines = [PlantInline]
     fieldsets = [
-        (None, {"fields": ("number", ("year", "serial"), "taxon", "id_qualifier")}),
+        (None, {"fields": ("number", ("prefix", "year", "serial"), "taxon", "id_qualifier")}),
         ("Acquisition", {"fields": ("date_acquired", "source", "received_as", "parentage")}),
         ("Notes", {"fields": ("notes", "extra")}),
     ]
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        # A number does not change once given, except while the collection is first
+        # being entered (TALISIA_NUMBERS_MAY_CHANGE; see settings.py).
+        if obj and not settings.NUMBERS_MAY_CHANGE:
+            fields = (*fields, "prefix", "year", "serial")
+        return fields
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if obj and "date_acquired" in form.base_fields:
+            form.base_fields["date_acquired"].help_text = (
+                "Changing this to another year gives the accession a new number in that year."
+                if settings.NUMBERS_MAY_CHANGE else
+                "The number stays as it is, whatever this date says."
+            )
+        return form
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.renumbered_from:
+            messages.warning(request, (
+                f"Renumbered {obj.renumbered_from} to {obj.number}. Its plants need new labels; "
+                f"the old number still finds them."
+            ))
+        elif change and obj.date_acquired and obj.date_acquired.year != obj.year and "date_acquired" in form.changed_data:
+            messages.info(request, (
+                f"The acquisition date is in {obj.date_acquired.year}, but the number stays {obj.number}: "
+                f"numbers no longer change."
+            ))
 
     @admin.display(description="plants")
     def plant_count(self, obj):
@@ -132,16 +164,18 @@ class PlantAdmin(admin.ModelAdmin):
         InCollectionFilter, "location", "last_check_result", "accession__taxon__family__group",
     )
     search_fields = (
-        "number", "legacy_number",
+        "number", "legacy_number", "former_numbers",
         "accession__taxon__full_name", "accession__taxon__common_name",
         "accession__taxon__family__name",
     )
     list_select_related = ("accession__taxon", "location__parent")
     autocomplete_fields = ("accession", "location", "propagated_from")
-    readonly_fields = ("number", "id")
+    readonly_fields = ("number", "former_numbers", "id")
     inlines = [EventInline]
     fieldsets = [
-        (None, {"fields": ("number", ("accession", "suffix"), "legacy_number", "propagated_from")}),
+        (None, {"fields": (
+            "number", ("accession", "suffix"), "legacy_number", "former_numbers", "propagated_from",
+        )}),
         ("Where and how it is", {"fields": (
             "location", "status", ("loan_borrower", "loan_return_date"),
             ("last_checked", "last_check_result"),
@@ -163,6 +197,13 @@ class PlantAdmin(admin.ModelAdmin):
         if can_see_values(request):
             return fieldsets
         return [fs for fs in fieldsets if fs[0] != "Value"]
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        # Moving a plant to another accession, or changing its letter, changes its number.
+        if obj and not settings.NUMBERS_MAY_CHANGE:
+            fields = (*fields, "accession", "suffix")
+        return fields
 
 
 @admin.register(Event)

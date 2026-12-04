@@ -33,6 +33,10 @@ SORTS = {
 }
 
 
+# A plant number typed without the slash before its letters: LR2024-12A.
+NO_SLASH = re.compile(r"^([A-Za-z]*\d{4}-\d+)([A-Za-z]+)$")
+
+
 def filtered_plants(params):
     """The plants matching the search box and filters in a request."""
     plants = Plant.objects.select_related(
@@ -58,8 +62,10 @@ def filtered_plants(params):
         plants = plants.filter(last_check_result=params["check"])
 
     for word in params.get("q", "").split():
+        slashed = NO_SLASH.sub(r"\1/\2", word)  # 2024-12A typed without its slash means 2024-12/A
         plants = plants.filter(
-            Q(number__icontains=word)
+            Q(number__icontains=word) | Q(number__icontains=slashed)
+            | Q(former_numbers__icontains=word) | Q(former_numbers__icontains=slashed)
             | Q(legacy_number__iexact=word)
             | Q(accession__taxon__full_name__icontains=word)
             | Q(accession__taxon__common_name__icontains=word)
@@ -491,7 +497,9 @@ def _plants_numbered(number):
     wanted = {value for value in (number.strip(), plain, bare) if value}
     if not wanted:
         return []
-    match = Q(number__iexact=plain)
+    match = Q(number__iexact=plain) | Q(number__iexact=NO_SLASH.sub(r"\1/\2", plain))
+    if re.search(r"\d{4}-\d+", plain):  # a number Talisia itself gave, since replaced
+        match |= Q(former_numbers__icontains=plain)
     for value in wanted:
         match |= Q(legacy_number__iexact=value)
     return list(Plant.objects.filter(match).select_related("accession__taxon")[:5])

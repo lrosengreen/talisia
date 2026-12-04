@@ -9,7 +9,7 @@ import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,6 +18,11 @@ from . import choices
 
 def this_year():
     return timezone.localdate().year
+
+
+def number_prefix():
+    """The letters in front of new accession numbers on this computer. See settings.py."""
+    return settings.NUMBER_PREFIX
 
 
 # Letters for the plants within an accession. I and O are left out because they
@@ -173,7 +178,11 @@ class Accession(Record):
     serial = models.PositiveIntegerField(
         null=True, blank=True, help_text="Leave blank to get the next free number for the year."
     )
-    number = models.CharField(max_length=12, unique=True, editable=False)
+    prefix = models.CharField(
+        max_length=8, blank=True, default=number_prefix,
+        help_text="The letters in front of the number. They say whose plant it is.",
+    )
+    number = models.CharField(max_length=24, unique=True, editable=False)
     taxon = models.ForeignKey(Taxon, on_delete=models.PROTECT, related_name="accessions")
     id_qualifier = models.CharField(
         "ID qualifier", max_length=20, blank=True,
@@ -191,29 +200,53 @@ class Accession(Record):
     class Meta:
         ordering = ["year", "serial"]
         constraints = [
-            models.UniqueConstraint(fields=["year", "serial"], name="unique_accession_number")
+            models.UniqueConstraint(fields=["prefix", "year", "serial"], name="unique_accession_number")
         ]
+
+    # Set by save(): the number this accession had before, if saving changed it.
+    renumbered_from = None
 
     def __str__(self):
         return self.number
 
     @staticmethod
-    def next_serial(year):
-        highest = Accession.objects.filter(year=year).aggregate(m=models.Max("serial"))["m"]
-        return (highest or 0) + 1
-
-    def _plant_numbers(self):
-        return [f"{self.number}{plant_letters(s)}" for s in self.plants.values_list("suffix", flat=True)]
+    def next_serial(year, prefix=None):
+        """The next unused number for a year. A number that was ever given is not given again."""
+        prefix = number_prefix() if prefix is None else prefix
+        highest = Accession.objects.filter(prefix=prefix, year=year).aggregate(m=models.Max("serial"))["m"] or 0
+        start = f"{prefix}{year}-"
+        for former in Plant.objects.filter(former_numbers__contains=start).values_list("former_numbers", flat=True):
+            for number in former.split():
+                serial = number[len(start):].split("/")[0]
+                if number.startswith(start) and serial.isdigit():
+                    highest = max(highest, int(serial))
+        return highest + 1
 
     def save(self, *args, **kwargs):
+        before = None
+        if not self._state.adding:
+            before = Accession.objects.filter(pk=self.pk).values(
+                "date_acquired", "prefix", "year", "serial", "number"
+            ).first()
+        if (
+            before and settings.NUMBERS_MAY_CHANGE
+            and self.date_acquired and self.date_acquired != before["date_acquired"]
+            and self.date_acquired.year != self.year
+            and (self.prefix, self.year, self.serial) == (before["prefix"], before["year"], before["serial"])
+        ):
+            # The acquisition date has been corrected to another year while the collection
+            # is still being entered: the number moves to that year.
+            self.year, self.serial = self.date_acquired.year, None
         if self.serial is None:
-            self.serial = Accession.next_serial(self.year)
-        self.number = f"{self.year}-{self.serial}"
-        super().save(*args, **kwargs)
-        # Plants carry the accession number in their own, so keep them in step.
-        # Plants carry the accession number in their own, so keep them in step.
-        for plant in self.plants.exclude(number__in=self._plant_numbers()):
-            plant.save()
+            self.serial = Accession.next_serial(self.year, self.prefix)
+        self.number = f"{self.prefix}{self.year}-{self.serial}"
+        self.renumbered_from = before["number"] if before and before["number"] != self.number else None
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if self.renumbered_from:
+                # Plants carry the accession number in their own, so keep them in step.
+                for plant in self.plants.all():
+                    plant.save()
 
 
 class Plant(Record):
@@ -224,10 +257,14 @@ class Plant(Record):
         "position in accession", null=True, blank=True,
         help_text="1 is plant A, 2 is plant B, and so on. Leave blank for the next free letter.",
     )
-    number = models.CharField(max_length=16, unique=True, editable=False)
+    number = models.CharField(max_length=32, unique=True, editable=False)
     legacy_number = models.CharField(
         max_length=30, blank=True, db_index=True,
         help_text="The old number, exactly as written on the old label.",
+    )
+    former_numbers = models.CharField(
+        max_length=300, blank=True, editable=False,
+        help_text="Numbers this plant had in Talisia before it was renumbered. They still find it.",
     )
     propagated_from = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="propagations",
@@ -264,7 +301,7 @@ class Plant(Record):
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
-        # Not by `number`: as text, 2026-10A would come before 2026-9A.
+        # Not by `number`: as text, 2026-10/A would come before 2026-9/A.
         ordering = ["accession__year", "accession__serial", "suffix"]
         constraints = [
             models.UniqueConstraint(fields=["accession", "suffix"], name="unique_plant_suffix")
@@ -331,11 +368,22 @@ class Plant(Record):
         if self.suffix is None:
             highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
             self.suffix = (highest or 0) + 1
-        self.number = f"{self.accession.number}{plant_letters(self.suffix)}"
+        was = None
+        if not self._state.adding:
+            was = Plant.objects.filter(pk=self.pk).values_list("number", flat=True).first()
+        # Everything before the slash is the accession; the letters after it are this plant.
+        self.number = f"{self.accession.number}/{plant_letters(self.suffix)}"
+        renumbered = bool(was) and was != self.number
+        if renumbered:
+            self.former_numbers = " ".join([*self.former_numbers.split(), was])[-300:].lstrip()
+            self.label_exported_on = None  # the label shows the number, so a new one is needed
         if self.status != "on_loan":
             self.loan_borrower = ""
             self.loan_return_date = None
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if renumbered:
+                self.events.create(date=timezone.localdate(), kind="renumbered", note=f"Was {was}.")
 
 
 class Event(Record):

@@ -83,9 +83,14 @@ before answering yes.
     sudo -u talisia .venv/bin/pip install -r requirements.txt
     sudo -u talisia cp deploy/talisia.env.example talisia.env
 
-The copied file already holds the right settings for `talisia.org`, so there is nothing to
-change. Only if you are using a different domain name, edit the `TALISIA_HOSTS` line in
-`talisia.env` (for example with `nano talisia.env`).
+The copied file already holds the right address settings for `talisia.org`. Open it with
+`sudo -u talisia nano talisia.env` to:
+
+- give `TALISIA_NUMBER_PREFIX` the letters that go in front of your plant numbers, for
+  example `LR`, before any plant is entered;
+- put `yes` after `TALISIA_NUMBERS_MAY_CHANGE` while the collection is first being
+  entered (see "Plant numbers" in `README.md`);
+- change `TALISIA_HOSTS`, only if you are using a different domain name.
 
 ## 5. The database
 
@@ -207,6 +212,8 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Back up right now | Run the command `backup_database` as above |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
+| Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
+| Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 
 ## Not handled yet

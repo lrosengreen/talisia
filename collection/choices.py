@@ -70,6 +70,7 @@ EVENT_KINDS = [
     ("check", "Inventory check"),
     ("moved", "Moved"),
     ("relabelled", "Relabelled"),
+    ("renumbered", "Renumbered"),
     ("loaned", "Loaned"),
     ("returned", "Returned"),
     ("died", "Died"),

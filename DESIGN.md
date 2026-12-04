@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 14, 2026-12-04. Phases 1 and 3, most of phase 2, and photos are built; see §10. Working document; everything here is open to change.
+**Status:** draft 15, 2026-12-04. Phases 1 and 3, most of phase 2, and photos are built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -30,7 +30,7 @@ and testing use the author's own plant collection.
 | Users | Staff and student workers with logins; the public read-only, later |
 | First-version jobs | Catalogue and search, inventory checks, labels with QR codes |
 | Plant identity | Every plant gets a permanent UUID plus a readable accession number |
-| New number format | `2026-42` for the accession, `2026-42A`, `2026-42B`, … for each plant. No leading zeros |
+| New number format | `LR2026-42` for the accession, `LR2026-42/A`, `LR2026-42/B`, … for each plant: a prefix per collection, no leading zeros, a slash before the plant's letters |
 | Old numbers | Kept as a searchable legacy field, never discarded |
 | Taxonomy | Names checked against a local copy of Kew's World Checklist of Vascular Plants; every suggestion can be overridden |
 | Adding plants | One Add plant screen checks the name and creates the family, name, source and accession as needed |
@@ -143,8 +143,9 @@ was planted. A garden tree accessioned in 2027 is `2027-` and a serial even if i
 One individual pot, tree or clump. This is the thing a label is attached to.
 
 - `id` — UUID, permanent, encoded in the QR code
-- `accession`, `suffix` — displayed together as `2026-42A`; the suffix is stored as a
+- `accession`, `suffix` — displayed together as `LR2026-42/A`; the suffix is stored as a
   position (1, 2, 3 …) and shown as a letter
+- `former_numbers` — numbers the plant had in Talisia before a renumbering; still searchable
 - `legacy_number` — the old serial or `2019-042` style number
 - `propagated_from` — link to the parent plant, for divisions and cuttings
 - `location`
@@ -239,7 +240,7 @@ Each plant has two identifiers with different jobs:
 
 | Identifier | Example | Used for |
 |---|---|---|
-| Accession number | `2026-42A` | Humans: printed on the label, typed into search |
+| Accession number | `LR2026-42/A` | Humans: printed on the label, typed into search |
 | UUID | `0193a7c2-5d1e-…` | Machines: QR code, links, the phone app; never typed |
 | Legacy number | `2019-042`, `1187` | Finding plants by their old label |
 
@@ -254,12 +255,45 @@ written without padding: `2026-42`, not `2026-0042`. The plants within an access
 letters because a numeric suffix invites misreading: `.1` and `.10` look like the same
 decimal. The letters I and O are skipped, since after digits they read as 1 and 0, and
 after Z the sequence continues AA, AB, … Lists sort by year, serial and position, never by
-the number as text, so `2026-9A` comes before `2026-10A`.
+the number as text, so `2026-9/A` comes before `2026-10/A`.
+
+**Why a prefix.** A bare `2024-12` is read as a date (December 2024) by spreadsheets, and
+only for serials 1 to 12, so the damage is easy to miss. A few letters in front end that,
+and say whose plant it is when collections meet. The prefix is one line in `talisia.env`
+(`TALISIA_NUMBER_PREFIX=LR`); nothing about any institution is in the code. Each accession
+stores the prefix it was given, so a number survives a change of setting or a merging of
+collections, and serials count separately for each prefix. A prefix that spells a month
+(`MAR`, `DEC`) is refused, because it would bring the date problem back.
+
+**Why a slash.** Everything before it is the accession number and everything after it is
+the plant, with no exceptions: `LR2026-42` is an accession, `LR2026-42/A` is a plant, and
+`LR2026-42/AA` stays readable where `LR2026-42AA` would not. Talisia never puts a number
+in a file name or a web address, where a slash would be awkward. Search accepts a number
+typed without the prefix or without the slash.
+
+**Numbers do not change, except while a collection is being entered.** In normal use a
+number is permanent, and the editing screens lock its parts. During the first entry of a
+collection, records are still being corrected, and a plant entered as acquired in 2026
+may turn out to date from 2024. While `TALISIA_NUMBERS_MAY_CHANGE=yes` is in
+`talisia.env`:
+
+- Changing an accession's acquisition date to another year moves its number to that year,
+  with the next free serial there. Its plants keep their letters.
+- The parts of a number (prefix, year, serial, a plant's accession and letter) can also be
+  edited by hand.
+- Whenever a plant's number changes, the old one is kept on the plant and still finds it,
+  a *Renumbered* event goes into its history, and it is marked as needing a new label.
+- A number that was ever given is not given to another accession.
+- An edit that does not change the date never renumbers, so an accession that
+  deliberately keeps an older year (see below) is left alone.
+
+Remove the line when the collection is entered; from then on a corrected date changes the
+date only.
 
 **Renumbering existing plants.** Every plant gets a new-format number when it is imported, so
 the collection uses one scheme from the first day. Rules:
 
-- A legacy number that already has a year keeps it: `2019-31` becomes `2019-31A`.
+- A legacy number that already has a year keeps it: `2019-31` becomes `LR2019-31/A`.
 - A plant with a known acquisition date but a plain serial uses that date's year.
 - A plant with no date uses the year it enters Talisia, and its acquisition date stays blank.
 - Plants grouped into one batch share the accession number and get the letters A, B, C, …
@@ -279,7 +313,7 @@ QR code itself from a text field. Talisia therefore only has to export the right
 | `cultivar` | `'Dragon Scale'` | Alternative: the part to leave upright |
 | `common_name` | `dragon scale alocasia` | Yes |
 | `native_range` | `Borneo` | Yes |
-| `accession_number` | `2027-1B` | Yes |
+| `accession_number` | `LR2027-1/B` | Yes |
 | `qr_url` | `https://talisia.org/p/0193a7c2-…` | Yes, turned into the QR code by P-touch |
 
 One template serves every plant. The full name is exported both whole and split, so the
@@ -570,6 +604,13 @@ matching can run at any time afterwards.
 
 Not built: a deliberate *move* outside an inventory check still goes through the editing
 screens and leaves no event; the walk-through reloads the page after each tap.
+
+### Number format as built (2026-12-04)
+
+Numbers changed from `2026-42A` to `LR2026-42/A`, for the reasons in §5. Existing plants
+were rewritten once, by a migration, keeping year, serial and letter; that rewrite is not
+recorded as a renumbering because no label carried the old form. `manage.py set_prefix LR`
+gives a prefix to a collection that was entered before it had one.
 
 ### Photos and login protection as built (2026-12-04)
 
