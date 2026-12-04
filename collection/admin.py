@@ -65,7 +65,7 @@ class TaxonAdmin(admin.ModelAdmin):
             "common_name", "native_range", "california_native",
             "conservation_status", "care_notes", "is_public",
         )}),
-        ("Name checking", {"fields": ("name_status", "author", "rank", "wfo_id", "accepted_taxon")}),
+        ("Name checking", {"fields": ("name_status", "author", "rank", "powo_id", "accepted_taxon")}),
     ]
 
 

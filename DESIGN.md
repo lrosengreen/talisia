@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 11, 2026-12-03. Phases 1 and 3 are built; see §10. Working document; everything here is open to change.
+**Status:** draft 12, 2026-12-03. Phases 1 and 3 and most of phase 2 are built; see §10. Working document; everything here is open to change.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -30,9 +30,10 @@ and testing use the author's own plant collection.
 | Users | Staff and student workers with logins; the public read-only, later |
 | First-version jobs | Catalogue and search, inventory checks, labels with QR codes |
 | Plant identity | Every plant gets a permanent UUID plus a readable accession number |
-| New number format | `YYYY-NNNN` for the accession, `YYYY-NNNN.NN` for each plant |
+| New number format | `2026-42` for the accession, `2026-42A`, `2026-42B`, … for each plant. No leading zeros |
 | Old numbers | Kept as a searchable legacy field, never discarded |
-| Taxonomy | Names checked against a local copy of World Flora Online; manual override always allowed |
+| Taxonomy | Names checked against a local copy of Kew's World Checklist of Vascular Plants; every suggestion can be overridden |
+| Adding plants | One Add plant screen checks the name and creates the family, name, source and accession as needed |
 | Locations | Nested named places; outdoor plants carry GPS points |
 | Mapping | Map of outdoor plants and GPS capture from a phone, from the start |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
@@ -100,7 +101,7 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 `Alocasia baginda 'Dragon Scale'` are two rows.
 
 - `full_name` — the complete name as displayed, e.g. `Cattleya Lake Tahoe 'Blue Sky'`
-- `botanical_name` — the part that can be checked against the backbone, e.g. `Alocasia baginda`
+- `botanical_name` — the part that can be checked against the Kew checklist, e.g. `Alocasia baginda`
   (empty for pure cultivars and orchid grexes)
 - `cultivar` — cultivar, grex or trade name, e.g. `'Dragon Scale'`
 - `is_hybrid`
@@ -111,13 +112,13 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 - `california_native` — yes / no / unknown
 - `conservation_status` — free text for now, e.g. "IUCN EN", "CNPS 1B.2"
 - `care_notes` — culture advice that applies to every plant of this name
-- `wfo_id`, `name_status` (matched, synonym, unmatched, manual)
+- `powo_id` (Kew's identifier for the name), `name_status` (matched, synonym, unmatched, manual)
 - `accepted_taxon` (link to another Taxon when this one is a synonym)
 
 ### Accession
 One acquisition: a plant or batch that arrived together from one source.
 
-- `number` — `YYYY-NNNN`, serial restarts each year
+- `number` — year and serial, e.g. `2026-42`; the serial restarts each year
 - `taxon`
 - `id_qualifier` — doubt about the identification, e.g. `?`, `cf.`, `aff.`
 - `date_acquired`
@@ -136,13 +137,14 @@ A lookup table rather than free text so that a misspelling is fixed once. The sa
 sources with variants such as "Top Tropicals" and "TopTropicals".
 
 The year is the year the plant entered the collection *records*, not necessarily the year it
-was planted. A garden tree accessioned in 2027 is `2027-NNNN` even if it is 60 years old.
+was planted. A garden tree accessioned in 2027 is `2027-` and a serial even if it is 60 years old.
 
 ### Plant
 One individual pot, tree or clump. This is the thing a label is attached to.
 
 - `id` — UUID, permanent, encoded in the QR code
-- `accession`, `suffix` — displayed together as `2026-0042.01`
+- `accession`, `suffix` — displayed together as `2026-42A`; the suffix is stored as a
+  position (1, 2, 3 …) and shown as a letter
 - `legacy_number` — the old serial or `2019-042` style number
 - `propagated_from` — link to the parent plant, for divisions and cuttings
 - `location`
@@ -236,7 +238,7 @@ Each plant has two identifiers with different jobs:
 
 | Identifier | Example | Used for |
 |---|---|---|
-| Accession number | `2026-0042.01` | Humans: printed on the label, typed into search |
+| Accession number | `2026-42A` | Humans: printed on the label, typed into search |
 | UUID | `0193a7c2-5d1e-…` | Machines: QR code, links, the phone app; never typed |
 | Legacy number | `2019-042`, `1187` | Finding plants by their old label |
 
@@ -246,14 +248,21 @@ never has to change. Labels printed during the local phase
 keep working unchanged once the site is live, because the address is already final. While
 local, the app's own scanner reads the UUID out of the address.
 
+**Why letters, and no zeros.** An accession number is a label, not a quantity, so it is
+written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
+letters because a numeric suffix invites misreading: `.1` and `.10` look like the same
+decimal. The letters I and O are skipped, since after digits they read as 1 and 0, and
+after Z the sequence continues AA, AB, … Lists sort by year, serial and position, never by
+the number as text, so `2026-9A` comes before `2026-10A`.
+
 **Renumbering existing plants.** Every plant gets a new-format number when it is imported, so
 the collection uses one scheme from the first day. Rules:
 
-- A legacy number that already has a year keeps it: `2019-31` becomes `2019-0031.01`.
+- A legacy number that already has a year keeps it: `2019-31` becomes `2019-31A`.
 - A plant with a known acquisition date but a plain serial uses that date's year.
 - A plant with no date uses the year it enters Talisia, and its acquisition date stays blank.
-- Plants grouped into one batch share the accession number and get suffixes `.01`, `.02`, …
-- New numbers must not collide: if `2019-0031` is already taken by a converted legacy number,
+- Plants grouped into one batch share the accession number and get the letters A, B, C, …
+- New numbers must not collide: if `2019-31` is already taken by a converted legacy number,
   new 2019 serials are issued above the highest existing one.
 
 Pots keep their old labels until replaced. Searching for the old number always finds the plant.
@@ -269,7 +278,7 @@ QR code itself from a text field. Talisia therefore only has to export the right
 | `cultivar` | `'Dragon Scale'` | Alternative: the part to leave upright |
 | `common_name` | `dragon scale alocasia` | Yes |
 | `native_range` | `Borneo` | Yes |
-| `accession_number` | `2027-0001.02` | Yes |
+| `accession_number` | `2027-1B` | Yes |
 | `qr_url` | `https://talisia.org/p/0193a7c2-…` | Yes, turned into the QR code by P-touch |
 
 One template serves every plant. The full name is exported both whole and split, so the
@@ -287,19 +296,31 @@ long a URL its QR code can hold at a readable size on a 1-inch label.
 
 ## 6. Taxonomy
 
-- Download the World Flora Online plant list snapshot (a Darwin Core archive, published as
-  periodic releases) and load it into a separate local lookup database. It is large, well
-  over a million names, so it stays out of the main database.
-- When a name is entered or imported, look it up: exact match first, then fuzzy match for
-  spelling errors. Copy family, author, WFO ID and accepted-name status into Talisia's own
-  `Taxon` table.
-- Synonyms are flagged, not silently replaced. The manager decides whether to adopt the
-  accepted name.
-- Names the backbone cannot know (cultivars, `sp.`, unpublished hybrids) are allowed and
-  marked `unmatched` or `manual`.
+Names are checked against the **World Checklist of Vascular Plants** (WCVP), published by
+the Royal Botanic Gardens, Kew. It was chosen over World Flora Online because one file
+carries everything the collection records about a name: authors, family, whether the name
+is accepted or a synonym of another, and a short statement of the native range.
+
+- `manage.py build_names` downloads Kew's file (about 85 MB) and builds a separate lookup
+  file, `names.sqlite3` (about 240 MB, 1.45 million names). It stays out of the main
+  database and can be rebuilt at any time to pick up Kew's latest release.
+- A name is looked up exactly first, ignoring capitals and the hybrid sign, and then
+  loosely for spelling errors: similar names in the same genus, or in a genus spelled
+  nearly the same.
+- Family, author, native range and Kew's identifier are copied into Talisia's own `Taxon`
+  table as suggestions. Every one of them can be changed before saving.
+- The group is suggested from the family, using a short table of the families that are not
+  eudicots (`collection/family_groups.py`). A family already in the collection keeps the
+  group it was given.
+- Synonyms are flagged, not silently replaced. The person entering the plant decides
+  whether to adopt the accepted name.
+- Names the checklist cannot know (cultivars, `sp.`, unpublished hybrids, mosses and
+  liverworts) are allowed and marked `unmatched`.
 - Only names actually in the collection are stored in Talisia, a few hundred to a thousand rows.
 
-*To verify when we build this: current WFO download location, release schedule and file size.*
+Still to build: a review screen that runs the same check over every name already in the
+collection. For now a name imported from a spreadsheet is checked the next time a plant
+of that name is added.
 
 ## 7. Locations and mapping
 
@@ -471,7 +492,7 @@ option of offline support open without committing to it.
 |---|---|
 | 0 | This document; spreadsheet column mapping |
 | 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report |
-| 2 | Name matching against World Flora Online |
+| 2 | Name checking against Kew's World Checklist of Vascular Plants |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow |
 | 4 | Outdoor map, GPS capture and adding outdoor plants from the phone |
 | 5 | Public plant pages and catalogue, photos, hosting at talisia.org |
@@ -498,7 +519,21 @@ Differences from the design above, to be picked up later:
   accepted or rejected as a whole (`--no-batches`), not one by one.
 - **Notes are not parsed.** They are imported verbatim, as designed. `received_as`,
   `parentage` and `propagated_from` exist but start empty.
-- **`rank` and `author`** exist on Taxon but are filled only by name matching (phase 2).
+- **`rank` and `author`** exist on Taxon but are filled only by name checking (phase 2).
+
+### Phase 2 as built (2026-12-03)
+
+- **Name lookup** against the Kew checklist, as described in §6.
+- **Add plant**, one screen. Type a name and choose *Check name*; the form appears with
+  author, family, group and native range filled in, all editable. Saving creates the
+  family, the name, the source, the accession and as many plants as were asked for.
+- **Names already in the collection** are reused, and gaps in them (an imported name with
+  no author, say) are filled from Kew the next time a plant of that name is added.
+- **Divisions and cuttings** are added from the parent plant's page and join its accession;
+  seed-grown plants go through Add plant and get an accession of their own.
+
+Not built: the review screen for names already in the collection (§6), and the
+`accepted_taxon` link from a synonym to its accepted name.
 
 ### Phase 3 as built (2026-12-03)
 

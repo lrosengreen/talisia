@@ -8,20 +8,23 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import choices
-from .models import Family, Location, Plant
+from . import checklist, choices
+from .forms import AddPlantForm, AddToAccessionForm, suggestions, tidy_name
+from .models import Family, Location, Plant, Source
 
+# Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
+BY_NUMBER = ("accession__year", "accession__serial", "suffix")
 SORTS = {
-    "number": ("number",),
-    "name": ("accession__taxon__full_name", "number"),
-    "family": ("accession__taxon__family__name", "accession__taxon__full_name", "number"),
-    "location": ("location__name", "number"),
+    "number": BY_NUMBER,
+    "name": ("accession__taxon__full_name", *BY_NUMBER),
+    "family": ("accession__taxon__family__name", "accession__taxon__full_name", *BY_NUMBER),
+    "location": ("location__name", *BY_NUMBER),
 }
 
 
@@ -280,7 +283,7 @@ def check(request):
         here = living.filter(Q(location=location) | Q(location__parent=location))
     totals = here.aggregate(plants=Count("id"), checked=Count("id", filter=done))
     plants = here.select_related("accession__taxon", "location").order_by(
-        "accession__taxon__full_name", "number"
+        "accession__taxon__full_name", *BY_NUMBER
     )
     todo_only = bool(request.GET.get("todo"))
     if todo_only:
@@ -320,7 +323,7 @@ def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
     writer = csv.writer(text, lineterminator="\r\n")
     writer.writerow(LABEL_COLUMNS)
     plants = plants.select_related("accession__taxon", "location").order_by(
-        "location__name", "accession__taxon__full_name", "number"
+        "location__name", "accession__taxon__full_name", *BY_NUMBER
     )
     for plant in plants:
         taxon = plant.accession.taxon
@@ -412,3 +415,58 @@ def plant_relabel(request, pk):
     Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
     messages.success(request, f"{plant.number} will be in the next label file.")
     return _back(request, plant)
+
+
+# Adding plants
+
+@login_required
+@permission_required("collection.add_plant", raise_exception=True)
+def add_plant(request):
+    """One screen for a new plant: check the name, fill in the rest, and create every
+    record it needs (family, name, source, accession and the plants themselves)."""
+    with_values = request.user.has_perm("collection.view_values")
+    name = tidy_name(request.GET.get("name", ""))
+    form = found = None
+    if request.method == "POST":
+        form = AddPlantForm(request.POST, with_values=with_values)
+        if form.is_valid():
+            plants = form.save()
+            numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
+            messages.success(request, f"Added {numbers}: {plants[0].accession.taxon.full_name}.")
+            return redirect(plants[0])
+        name = request.POST.get("full_name", "")
+    elif name:
+        initial, found = suggestions(name)
+        form = AddPlantForm(initial=initial, with_values=with_values)
+    return render(request, "collection/add_plant.html", {
+        "name": name,
+        "form": form,
+        "found": found,
+        "checklist": checklist.version(),
+        "families": Family.objects.values_list("name", flat=True) if form else [],
+        "sources": Source.objects.values_list("name", flat=True) if form else [],
+    })
+
+
+@login_required
+def name_suggestions(request):
+    """Names starting with what has been typed, for the Add plant name box."""
+    return JsonResponse({"names": checklist.complete(request.GET.get("q", ""))})
+
+
+@login_required
+@permission_required("collection.add_plant", raise_exception=True)
+def add_to_accession(request, pk):
+    """Add divisions or cuttings of a plant: new plants in the same accession."""
+    parent = get_object_or_404(
+        Plant.objects.select_related("accession__taxon", "location__parent"), pk=pk
+    )
+    form = AddToAccessionForm(request.POST or None, initial={"location": parent.location_id})
+    if request.method == "POST" and form.is_valid():
+        plants = form.save(parent)
+        numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
+        messages.success(request, f"Added {numbers}, propagated from {parent.number}.")
+        return redirect(plants[0])
+    return render(request, "collection/add_to_accession.html", {
+        "parent": parent, "accession": parent.accession, "taxon": parent.accession.taxon, "form": form,
+    })

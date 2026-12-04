@@ -5,12 +5,14 @@ from pathlib import Path
 
 from django.contrib.auth.models import Permission, User
 from django.core.management import call_command
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from . import checklist
+from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
-from .models import Accession, Event, Family, Location, Plant, Taxon
+from .models import Accession, Event, Family, Location, Plant, Source, Taxon
 from .names import clean_name, clean_range, parse_name
 
 
@@ -69,18 +71,35 @@ class NumberTests(TestCase):
     def test_numbers_are_assigned_and_formatted(self):
         first = Accession.objects.create(year=2027, taxon=self.taxon)
         second = Accession.objects.create(year=2027, taxon=self.taxon)
-        self.assertEqual((first.number, second.number), ("2027-0001", "2027-0002"))
+        self.assertEqual((first.number, second.number), ("2027-1", "2027-2"))
         plants = [Plant.objects.create(accession=first) for _ in range(2)]
-        self.assertEqual([p.number for p in plants], ["2027-0001.01", "2027-0001.02"])
+        self.assertEqual([p.number for p in plants], ["2027-1A", "2027-1B"])
+
+    def test_plant_letters_skip_i_and_o_and_continue_past_z(self):
+        from .models import plant_letters
+        self.assertEqual([plant_letters(n) for n in (1, 8, 9, 14, 24, 25, 26, 48, 49)],
+                         ["A", "H", "J", "P", "Z", "AA", "AB", "AZ", "BA"])
+
+    def test_plants_sort_by_number_not_as_text(self):
+        for serial in (9, 10, 100):
+            Plant.objects.create(accession=Accession.objects.create(year=2027, serial=serial, taxon=self.taxon))
+        self.assertEqual([p.number for p in Plant.objects.all()], ["2027-9A", "2027-10A", "2027-100A"])
+
+    def test_plants_follow_a_renumbered_accession(self):
+        accession = Accession.objects.create(year=2027, serial=4, taxon=self.taxon)
+        plants = [Plant.objects.create(accession=accession) for _ in range(2)]
+        accession.serial = 42
+        accession.save()
+        self.assertEqual(sorted(Plant.objects.values_list("number", flat=True)), ["2027-42A", "2027-42B"])
 
     def test_serials_restart_each_year(self):
         Accession.objects.create(year=2026, serial=41, taxon=self.taxon)
-        self.assertEqual(Accession.objects.create(year=2026, taxon=self.taxon).number, "2026-0042")
-        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "2027-0001")
+        self.assertEqual(Accession.objects.create(year=2026, taxon=self.taxon).number, "2026-42")
+        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "2027-1")
 
     def test_new_accessions_start_in_the_current_year(self):
         year = timezone.localdate().year
-        self.assertEqual(Accession.objects.create(taxon=self.taxon).number, f"{year}-0001")
+        self.assertEqual(Accession.objects.create(taxon=self.taxon).number, f"{year}-1")
         self.client.force_login(User.objects.create_superuser("boss", password="x"))
         form = self.client.get(reverse("admin:collection_accession_add")).context["adminform"].form
         self.assertEqual(form["year"].value(), year)
@@ -128,7 +147,7 @@ class ImportTests(TestCase):
         self.assertEqual((report.plants, report.accessions), (5, 4))
 
         batch = Plant.objects.filter(legacy_number__in=["663", "664"]).order_by("number")
-        self.assertEqual([p.number for p in batch], ["2020-0001.01", "2020-0001.02"])
+        self.assertEqual([p.number for p in batch], ["2020-1A", "2020-1B"])
         self.assertEqual(batch[0].value, Decimal("13.10"))
 
         iris = Plant.objects.get(legacy_number="782")
@@ -152,13 +171,13 @@ class ImportTests(TestCase):
         number = lambda legacy: Plant.objects.get(legacy_number=legacy).number  # noqa: E731
 
         # Undated consecutive rows of one name form a batch in the import year.
-        self.assertEqual((number("1988"), number("1989")), ("2027-0001.01", "2027-0001.02"))
-        self.assertEqual(number("1991"), "2027-0002.01")
+        self.assertEqual((number("1988"), number("1989")), ("2027-1A", "2027-1B"))
+        self.assertEqual(number("1991"), "2027-2A")
         # Legacy numbers with a year keep it; serial-like years are not read as years.
-        self.assertEqual(number("2019-31"), "2019-0031.01")
-        self.assertEqual(number("2019-142"), "2019-0142.01")
+        self.assertEqual(number("2019-31"), "2019-31A")
+        self.assertEqual(number("2019-142"), "2019-142A")
         # A dated plant with a plain serial goes above the numbers already taken that year.
-        self.assertEqual(number("3003"), "2019-0143.01")
+        self.assertEqual(number("3003"), "2019-143A")
 
         room = Plant.objects.get(legacy_number="1988").location
         self.assertEqual(room.path, "Greenhouse > R1")
@@ -224,7 +243,7 @@ class PageTests(TestCase):
         # Living plants only: 7.95 + 13.10 + 13.10 + 80.00; the donated iris is left out.
         self.assertContains(self.client.get(reverse("value_report")), "$114.15")
         export = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
-        self.assertIn("2015-0001.01,2,Utricularia bisquamata", export)
+        self.assertIn("2015-1A,2,Utricularia bisquamata", export)
 
     def test_addresses(self):
         self.assertEqual(reverse("plant_list"), "/collection/")
@@ -411,7 +430,7 @@ class LabelTests(TestCase):
         plant = Plant.objects.get(legacy_number="663")
         self.assertEqual(rows[1], [
             "Welwitschia mirabilis", "Welwitschia mirabilis", "", "", "Namibia",
-            "2020-0001.01", f"https://talisia.org/p/{plant.pk}",
+            "2020-1A", f"https://talisia.org/p/{plant.pk}",
         ])
         self.assertEqual(len(rows), 3)
 
@@ -449,3 +468,230 @@ class LabelTests(TestCase):
         self.assertEqual(self.client.get(reverse("labels")).status_code, 403)
         self.assertEqual(self.client.post(reverse("labels"), {"action": "export"}).status_code, 403)
         self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
+
+
+# A few rows in the layout of Kew's names file, to stand in for the real checklist.
+KEW = """plant_name_id|taxon_rank|taxon_status|family|geographic_area|taxon_name|taxon_authors|accepted_plant_name_id|powo_id
+1|Genus|Accepted|Welwitschiaceae||Welwitschia|Hook.f.|1|
+2|Species|Accepted|Welwitschiaceae|SW. Angola to NW. & WC. Namibia|Welwitschia mirabilis|Hook.f.|2|383591-1
+3|Species|Synonym|Welwitschiaceae||Welwitschia bainesii|(Hook.f.) Carrière|2|383590-1
+4|Genus|Accepted|Araceae||Monstera|Adans.|4|
+5|Species|Accepted|Araceae|Mexico to Guatemala|Monstera deliciosa|Liebm.|5|87384-1
+6|Genus|Accepted|Rutaceae||Citrus|L.|6|
+7|Species|Artificial Hybrid|Rutaceae||Citrus × junos|Siebold ex Tanaka|7|771942-1
+8|Species|Unplaced|Araceae||Monstera ignota|Auct.||
+9|Species|Accepted|Sapindaceae|Panama to Venezuela and Peru|Talisia princeps|Oliv.|9|785333-1
+10|Genus|Accepted|Sapindaceae||Talisia|Aubl.|10|
+"""
+KEW_FOLDER = tempfile.mkdtemp()
+EMPTY_FOLDER = tempfile.mkdtemp()
+
+
+def build_sample_checklist():
+    source = Path(KEW_FOLDER) / "wcvp_names.csv"
+    source.write_text(KEW, encoding="utf-8")
+    checklist.build(source, "2026-12-03", target=Path(KEW_FOLDER) / "names.sqlite3")
+
+
+@override_settings(DATA_DIR=KEW_FOLDER)
+class ChecklistTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    def test_accepted_name_gives_author_family_and_range(self):
+        found = checklist.check("welwitschia  mirabilis")
+        self.assertEqual(found.kind, "accepted")
+        self.assertEqual(
+            (found.match.name, found.match.authors, found.match.family, found.match.native_range),
+            ("Welwitschia mirabilis", "Hook.f.", "Welwitschiaceae", "SW. Angola to NW. & WC. Namibia"),
+        )
+        self.assertIn("383591-1", found.match.powo_url)
+
+    def test_synonym_points_to_the_accepted_name(self):
+        found = checklist.check("Welwitschia bainesii")
+        self.assertEqual((found.kind, found.accepted.name), ("synonym", "Welwitschia mirabilis"))
+        self.assertEqual(found.source.native_range, "SW. Angola to NW. & WC. Namibia")
+
+    def test_hybrid_sign_however_typed(self):
+        for typed in ("Citrus x junos", "Citrus × junos", "Citrus junos"):
+            self.assertEqual(checklist.check(typed).match.name, "Citrus × junos", typed)
+
+    def test_misspellings_get_suggestions(self):
+        species = checklist.check("Welwitschia mirablis")
+        self.assertEqual((species.kind, [n.name for n in species.similar]), ("similar", ["Welwitschia mirabilis"]))
+        genus = checklist.check("Welwitchia mirabilis")
+        self.assertEqual([n.name for n in genus.similar], ["Welwitschia mirabilis"])
+        # A variety Kew does not list still leads to its species.
+        variety = checklist.check("Monstera deliciosa var. imaginaria")
+        self.assertEqual(variety.similar[0].name, "Monstera deliciosa")
+
+    def test_unknown_and_unplaced_names(self):
+        self.assertEqual(checklist.check("Sphagnum palustre").kind, "none")
+        self.assertEqual(checklist.check("Monstera ignota").kind, "unresolved")
+
+    def test_completion_and_version(self):
+        self.assertEqual(checklist.complete("welw"), ["Welwitschia mirabilis", "Welwitschia bainesii"])
+        self.assertEqual(checklist.complete("we"), [])
+        self.assertEqual(checklist.version(), "10 names, built 2026-12-03")
+
+    def test_groups_from_families(self):
+        self.assertEqual(group_for("Orchidaceae"), "monocot")
+        self.assertEqual(group_for("Welwitschiaceae"), "gnetophyte")
+        self.assertEqual(group_for("Polypodiaceae"), "fern")
+        self.assertEqual(group_for("Nymphaeaceae"), "magnoliid")
+        self.assertEqual(group_for("Sapindaceae", in_checklist=True), "eudicot")
+        self.assertEqual(group_for("Sapindaceae"), "")
+        self.assertEqual(group_for("Impatiens", in_checklist=True), "")
+
+
+@override_settings(DATA_DIR=KEW_FOLDER)
+class AddPlantTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant")
+        cls.manager = user_with("manager", "add_plant", "view_values")
+        cls.viewer = user_with("viewer")
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+        self.year = timezone.localdate().year
+
+    def entry(self, **changes):
+        """The form as the page fills it in for a name, with any changes typed over it."""
+        page = self.client.get(reverse("add_plant"), {"name": changes.pop("name")})
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        data.update(changes)
+        return data
+
+    def test_name_is_checked_and_details_filled_in(self):
+        page = self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis 'Big One'"})
+        self.assertContains(page, "an accepted name")
+        initial = page.context["form"].initial
+        self.assertEqual(initial["full_name"], "Welwitschia mirabilis 'Big One'")
+        self.assertEqual(
+            (initial["author"], initial["family"], initial["group"], initial["native_range"]),
+            ("Hook.f.", "Welwitschiaceae", "gnetophyte", "SW. Angola to NW. & WC. Namibia"),
+        )
+        self.assertEqual(initial["date_acquired"], timezone.localdate())
+
+    def test_synonyms_and_misspellings_are_pointed_out(self):
+        synonym = self.client.get(reverse("add_plant"), {"name": "Welwitschia bainesii"})
+        self.assertContains(synonym, "is a synonym")
+        self.assertContains(synonym, "?name=Welwitschia%20mirabilis")
+        self.assertEqual(synonym.context["form"].initial["native_range"], "SW. Angola to NW. & WC. Namibia")
+        typo = self.client.get(reverse("add_plant"), {"name": "Talisia princeps (?)"})
+        self.assertEqual(typo.context["form"].initial["id_qualifier"], "?")
+        typo = self.client.get(reverse("add_plant"), {"name": "Talisa princeps"})
+        self.assertContains(typo, "Did you mean")
+        self.assertContains(typo, "Talisia princeps")
+
+    def test_saving_creates_every_record_needed(self):
+        data = self.entry(
+            name="Talisia princeps", common_name="talisia", source="Rare Fruit Co.",
+            date_acquired="2025-06-01", count=3, location=str(self.bench.pk), received_as="seed",
+        )
+        response = self.client.post(reverse("add_plant"), data)
+        plants = list(Plant.objects.all())
+        self.assertRedirects(response, plants[0].get_absolute_url())
+        self.assertEqual([p.number for p in plants], ["2025-1A", "2025-1B", "2025-1C"])
+        self.assertEqual({p.location for p in plants}, {self.bench})
+
+        taxon = Taxon.objects.get()
+        self.assertEqual(
+            (taxon.full_name, taxon.botanical_name, taxon.author, taxon.common_name, taxon.native_range),
+            ("Talisia princeps", "Talisia princeps", "Oliv.", "talisia", "Panama to Venezuela and Peru"),
+        )
+        self.assertEqual((taxon.name_status, taxon.powo_id), ("matched", "785333-1"))
+        self.assertEqual((taxon.family.name, taxon.family.group), ("Sapindaceae", "eudicot"))
+        accession = Accession.objects.get()
+        self.assertEqual((accession.source.name, accession.received_as), ("Rare Fruit Co.", "seed"))
+        self.assertContains(self.client.get(plants[0].get_absolute_url()), "Plants of the World Online")
+
+    def test_a_known_name_and_source_are_reused_and_edits_apply(self):
+        self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", source="Rare Fruit Co."))
+        page = self.client.get(reverse("add_plant"), {"name": "talisia princeps"})
+        self.assertContains(page, "is already in Talisia, on 1 plant")
+        self.client.post(reverse("add_plant"), self.entry(
+            name="talisia princeps", source="rare fruit co.", common_name="pitomba", date_acquired=""))
+        self.assertEqual((Taxon.objects.count(), Family.objects.count(), Source.objects.count()), (1, 1, 1))
+        self.assertEqual(Taxon.objects.get().common_name, "pitomba")
+        self.assertEqual(
+            sorted(Plant.objects.values_list("number", flat=True)), [f"{self.year}-1A", f"{self.year}-2A"])
+        self.assertIsNone(Accession.objects.get(serial=2).date_acquired)
+
+    def test_gaps_in_an_imported_name_are_filled_from_kew(self):
+        family = Family.objects.create(name="Welwitschiaceae", group="gnetophyte")
+        Taxon.objects.create(full_name="Welwitschia mirabilis", botanical_name="Welwitschia mirabilis",
+                             family=family, native_range="Namib Desert")
+        page = self.client.get(reverse("add_plant"), {"name": "Welwitschia mirabilis"})
+        initial = page.context["form"].initial
+        # The collection's own wording is kept; only the missing author is added.
+        self.assertEqual((initial["native_range"], initial["author"]), ("Namib Desert", "Hook.f."))
+        self.client.post(reverse("add_plant"), self.entry(name="Welwitschia mirabilis"))
+        taxon = Taxon.objects.get()
+        self.assertEqual((taxon.author, taxon.native_range, taxon.powo_id, taxon.name_status),
+                         ("Hook.f.", "Namib Desert", "383591-1", "matched"))
+
+    def test_suggestions_can_be_overridden_and_cultivars_split(self):
+        self.client.post(reverse("add_plant"), self.entry(
+            name="Monstera deliciosa 'Thai Constellation'", family="Araceae", group="monocot",
+            native_range="garden origin", author=""))
+        taxon = Taxon.objects.get()
+        self.assertEqual((taxon.botanical_name, taxon.cultivar), ("Monstera deliciosa", "'Thai Constellation'"))
+        self.assertEqual((taxon.native_range, taxon.author), ("garden origin", ""))
+
+    def test_names_kew_does_not_know_are_entered_by_hand(self):
+        page = self.client.get(reverse("add_plant"), {"name": "Sphagnum palustre"})
+        self.assertContains(page, "is not in the Kew checklist")
+        self.client.post(reverse("add_plant"), self.entry(
+            name="Sphagnum palustre", family="sphagnaceae", group="bryophyte"))
+        taxon = Taxon.objects.get()
+        self.assertEqual((taxon.name_status, taxon.family.name, taxon.family.group),
+                         ("unmatched", "Sphagnaceae", "bryophyte"))
+        # A group needs a family to belong to.
+        bad = self.client.post(reverse("add_plant"), self.entry(name="Sphagnum fuscum", group="bryophyte"))
+        self.assertContains(bad, "Give the family")
+        self.assertEqual(Taxon.objects.count(), 1)
+
+    def test_values_only_for_those_allowed_to_see_them(self):
+        self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}), "Value of each")
+        self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", value="45.00"))
+        self.assertIsNone(Plant.objects.get().value)
+        self.client.force_login(self.manager)
+        self.client.post(reverse("add_plant"), self.entry(
+            name="Talisia princeps", value="45.00", value_basis="purchase", count=2))
+        self.assertEqual(Plant.objects.filter(value=Decimal("45.00"), value_basis="purchase").count(), 2)
+
+    def test_divisions_join_the_parents_accession(self):
+        self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", location=str(self.bench.pk)))
+        parent = Plant.objects.get()
+        page = self.client.get(reverse("add_to_accession", args=[parent.pk]))
+        self.assertEqual(page.context["form"].initial["location"], self.bench.pk)
+        self.client.post(reverse("add_to_accession", args=[parent.pk]), {"count": 2, "location": "", "notes": "rooted in water"})
+        new = Plant.objects.exclude(pk=parent.pk)
+        self.assertEqual([p.number for p in new], [f"{self.year}-1B", f"{self.year}-1C"])
+        self.assertEqual({p.propagated_from for p in new}, {parent})
+        self.assertEqual(Accession.objects.count(), 1)
+
+    def test_typing_suggestions_and_permissions(self):
+        names = self.client.get(reverse("name_suggestions"), {"q": "talis"}).json()["names"]
+        self.assertEqual(names, ["Talisia princeps"])
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(reverse("add_plant")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("add_plant"), {"full_name": "Talisia princeps", "count": 1}).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("plant_list")), "Add plant")
+
+    @override_settings(DATA_DIR=EMPTY_FOLDER)
+    def test_works_without_the_checklist(self):
+        self.assertContains(self.client.get(reverse("add_plant")), "Name checking is not set up")
+        self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", family="Sapindaceae"))
+        self.assertEqual(Taxon.objects.get().name_status, "unchecked")
+        self.assertEqual(Plant.objects.count(), 1)

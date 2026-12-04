@@ -3,11 +3,12 @@
 {% block title %}{{ plant.number }} · Talisia{% endblock %}
 {% block content %}
 <p class="muted"><a href="{% url 'plant_list' %}">← Plants</a></p>
-<h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</h1>
+<h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="muted" style="font-size:15px;font-weight:400">{{ taxon.author }}</span>{% endif %}</h1>
 <p>
   <strong>{{ plant.number }}</strong>
   <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
   {% if perms.collection.change_plant %}· <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit</a>{% endif %}
+  {% if perms.collection.add_plant and plant.in_collection %}· <a href="{% url 'add_to_accession' plant.pk %}">Add a division or cutting</a>{% endif %}
 </p>
 
 {% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" %}
@@ -46,6 +47,7 @@
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
   {% if taxon.native_range %}<dt>Where native</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
+  {% if taxon.powo_url %}<dt>Name</dt><dd>{{ taxon.get_name_status_display }} · <a href="{{ taxon.powo_url }}" target="_blank" rel="noopener">Plants of the World Online</a></dd>{% endif %}
   {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
   {% if taxon.conservation_status %}<dt>Conservation</dt><dd>{{ taxon.conservation_status }}</dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>

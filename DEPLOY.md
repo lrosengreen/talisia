@@ -112,6 +112,11 @@ Either way, finish with these three, from `/srv/talisia/app`:
 
 The last one should report no issues.
 
+Then build the name lookup file, which lets Add plant check names and fill in details.
+It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute or two:
+
+    sudo -u talisia .venv/bin/python manage.py build_names
+
 ## 6. Run it as a service
 
     cp deploy/talisia.service /etc/systemd/system/talisia.service
@@ -171,6 +176,7 @@ Talisia.
 | Run a Talisia command | `cd /srv/talisia/app && sudo -u talisia .venv/bin/python manage.py COMMAND` |
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Back up right now | Run the command `backup_database` as above |
+| Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
 
 ## Not handled yet
 

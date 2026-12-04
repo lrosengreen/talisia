@@ -20,6 +20,20 @@ def this_year():
     return timezone.localdate().year
 
 
+# Letters for the plants within an accession. I and O are left out because they
+# are too easily read as 1 and 0 after the digits of the accession number.
+PLANT_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def plant_letters(position):
+    """1 -> A, 2 -> B, ... 24 -> Z, 25 -> AA, 26 -> AB, ..."""
+    letters = ""
+    while position > 0:
+        position, index = divmod(position - 1, len(PLANT_LETTERS))
+        letters = PLANT_LETTERS[index] + letters
+    return letters
+
+
 class Record(models.Model):
     """Shared by every table: a UUID key and timestamps."""
 
@@ -51,7 +65,7 @@ class Taxon(Record):
     )
     botanical_name = models.CharField(
         max_length=200, blank=True,
-        help_text="The Latin part, checked against the name backbone and set in italics.",
+        help_text="The Latin part, checked against the Kew checklist and set in italics.",
     )
     cultivar = models.CharField(
         max_length=200, blank=True, help_text="Cultivar, grex or trade name."
@@ -72,7 +86,10 @@ class Taxon(Record):
     is_public = models.BooleanField(
         default=True, help_text="Untick to hide every plant of this name from public pages."
     )
-    wfo_id = models.CharField("WFO ID", max_length=30, blank=True)
+    powo_id = models.CharField(
+        "Kew ID", max_length=30, blank=True,
+        help_text="The name's identifier in Kew's Plants of the World Online.",
+    )
     name_status = models.CharField(
         max_length=20, choices=choices.NAME_STATUSES, default="unchecked"
     )
@@ -83,6 +100,13 @@ class Taxon(Record):
     class Meta:
         ordering = ["full_name"]
         verbose_name_plural = "taxa"
+
+    @property
+    def powo_url(self):
+        """This name's page at Kew's Plants of the World Online, if it is known there."""
+        if not self.powo_id:
+            return ""
+        return f"https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:{self.powo_id}"
 
     def __str__(self):
         return self.full_name
@@ -178,13 +202,17 @@ class Accession(Record):
         highest = Accession.objects.filter(year=year).aggregate(m=models.Max("serial"))["m"]
         return (highest or 0) + 1
 
+    def _plant_numbers(self):
+        return [f"{self.number}{plant_letters(s)}" for s in self.plants.values_list("suffix", flat=True)]
+
     def save(self, *args, **kwargs):
         if self.serial is None:
             self.serial = Accession.next_serial(self.year)
-        self.number = f"{self.year}-{self.serial:04d}"
+        self.number = f"{self.year}-{self.serial}"
         super().save(*args, **kwargs)
         # Plants carry the accession number in their own, so keep them in step.
-        for plant in self.plants.exclude(number__startswith=self.number + "."):
+        # Plants carry the accession number in their own, so keep them in step.
+        for plant in self.plants.exclude(number__in=self._plant_numbers()):
             plant.save()
 
 
@@ -193,7 +221,8 @@ class Plant(Record):
 
     accession = models.ForeignKey(Accession, on_delete=models.PROTECT, related_name="plants")
     suffix = models.PositiveSmallIntegerField(
-        null=True, blank=True, help_text="Leave blank to get the next free suffix."
+        "position in accession", null=True, blank=True,
+        help_text="1 is plant A, 2 is plant B, and so on. Leave blank for the next free letter.",
     )
     number = models.CharField(max_length=16, unique=True, editable=False)
     legacy_number = models.CharField(
@@ -235,7 +264,8 @@ class Plant(Record):
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
-        ordering = ["number"]
+        # Not by `number`: as text, 2026-10A would come before 2026-9A.
+        ordering = ["accession__year", "accession__serial", "suffix"]
         constraints = [
             models.UniqueConstraint(fields=["accession", "suffix"], name="unique_plant_suffix")
         ]
@@ -301,7 +331,7 @@ class Plant(Record):
         if self.suffix is None:
             highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
             self.suffix = (highest or 0) + 1
-        self.number = f"{self.accession.number}.{self.suffix:02d}"
+        self.number = f"{self.accession.number}{plant_letters(self.suffix)}"
         if self.status != "on_loan":
             self.loan_borrower = ""
             self.loan_return_date = None

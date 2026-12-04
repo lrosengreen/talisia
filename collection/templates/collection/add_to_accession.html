@@ -1,0 +1,24 @@
+{% extends "collection/base.html" %}
+{% block title %}Propagate {{ parent.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ parent.get_absolute_url }}">← {{ parent.number }}</a></p>
+<h1>Add a division or cutting</h1>
+<p>
+  New plants of {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %},
+  propagated from <strong>{{ parent.number }}</strong>. They are the same individual genetically, so they join
+  accession {{ accession.number }} and take its next letters.
+</p>
+<p class="muted">For plants grown from this plant's seed, use <a href="{% url 'add_plant' %}?name={{ taxon.full_name|urlencode }}">Add plant</a> instead: they get an accession of their own.</p>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="panel">
+    <div class="entry">
+      {% for field in form %}
+        {% if field.name == "notes" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="actions"><button class="act yes">Add to accession {{ accession.number }}</button></div>
+</form>
+{% endblock %}

@@ -4,7 +4,8 @@ A living plant collection inventory for small collections: a greenhouse of aroun
 thousand plants, plus plants growing outdoors. The design, and the reasons behind it, are
 in [DESIGN.md](DESIGN.md).
 
-Built so far: the data model, the editing interface, spreadsheet import, a searchable
+Built so far: the data model, the editing interface, an Add plant screen that checks names
+against Kew's plant checklist, spreadsheet import, a searchable
 plant list with CSV export, the collection value report, inventory checks from a phone,
 and label files for a Brother P-touch printer. It runs on a Mac for
 development; [DEPLOY.md](DEPLOY.md) explains how to put it on a server.
@@ -42,6 +43,21 @@ Importing into a database that already holds plants is refused unless `--replace
 because it would create duplicates. Updating existing plants from a re-imported file is not
 built yet.
 
+## Adding plants
+
+**Add plant** in the top bar is the way to enter a new plant. Type the scientific name,
+with any cultivar, and choose *Check name*. Talisia looks the name up in Kew's World
+Checklist of Vascular Plants and fills in the author, family, group and native range; all
+of them can be changed. Saving creates whatever is needed: the family, the name, the source
+and the accession, with as many plants as you asked for (`2026-42A`, `2026-42B`, …).
+
+Name checking needs a lookup file that is built once, and again whenever you want Kew's
+latest names. It downloads about 85 MB from Kew and takes a minute or two:
+
+    .venv/bin/python manage.py build_names
+
+Without that file Add plant still works; the details are simply typed by hand.
+
 ## Checking plants and printing labels
 
 **Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
@@ -72,6 +88,10 @@ and never see plant values.
 | `collection/choices.py` | Every drop-down list (statuses, groups, event kinds…) |
 | `collection/importer.py` | Spreadsheet import |
 | `collection/names.py` | Tidying and splitting scientific names |
+| `collection/checklist.py` | Looking names up in the Kew checklist |
+| `collection/family_groups.py` | Which group each plant family belongs to |
+| `collection/forms.py` | The Add plant form |
+| `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |
 | `collection/tests.py` | Automated checks |
