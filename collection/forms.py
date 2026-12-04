@@ -11,7 +11,7 @@ from .names import clean_range, clean_text, parse_name
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range")
 ACQUISITION_FIELDS = (
-    "id_qualifier", "date_acquired", "source", "received_as", "count", "location",
+    "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "legacy_number",
     "value", "value_basis", "notes",
 )
 BLANK = [("", "—")]
@@ -118,6 +118,10 @@ class AddPlantForm(forms.Form):
     location = forms.ModelChoiceField(
         Location.objects.select_related("parent"), required=False, empty_label="—"
     )
+    legacy_number = forms.CharField(
+        label="Old number", max_length=30, required=False,
+        help_text="The number on an earlier label, if the plant has one. It stays searchable.",
+    )
     value = forms.DecimalField(
         label="Value of each plant ($)", max_digits=10, decimal_places=2, min_value=0, required=False
     )
@@ -201,8 +205,10 @@ class AddPlantForm(forms.Form):
             Plant.objects.create(
                 accession=accession, location=data["location"], notes=data["notes"].strip(),
                 value=data.get("value"), value_basis=data.get("value_basis", ""),
+                # An old number belongs to one plant: the first, when several are added.
+                legacy_number=data["legacy_number"].strip() if position == 0 else "",
             )
-            for _ in range(data["count"])
+            for position in range(data["count"])
         ]
 
 

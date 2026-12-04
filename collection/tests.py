@@ -769,8 +769,8 @@ class LabelReaderTests(TestCase):
         self.assertContains(page, "an accepted name")
         initial = page.context["form"].initial
         self.assertEqual(
-            (initial["author"], initial["family"], initial["common_name"], initial["source"], initial["notes"]),
-            ("Oliv.", "Sapindaceae", "pitomba", "Rare Fruit Co.", "Label number #1187."),
+            (initial["author"], initial["family"], initial["common_name"], initial["source"], initial["legacy_number"]),
+            ("Oliv.", "Sapindaceae", "pitomba", "Rare Fruit Co.", "#1187"),
         )
         self.assertEqual(initial["date_acquired"].isoformat(), "2024-03-14")
         self.assertNotIn("value", initial)  # this user may not see values
@@ -801,6 +801,37 @@ class LabelReaderTests(TestCase):
         typed = self.client.get(reverse("add_plant"), {"name": "Monstera deliciosa"})
         self.assertNotContains(typed, "Read from the label")
         self.assertNotIn("source", typed.context["form"].initial)
+
+    def test_family_and_range_from_the_label_fill_gaps_only(self):
+        # Kew knows this name, so its family and range stand and the label's are not used.
+        known = self.read(scientific_name="Talisia princeps", family="Moraceae", native_range="Mexico")
+        initial = self.client.get(known["Location"]).context["form"].initial
+        self.assertEqual((initial["family"], initial["native_range"]), ("Sapindaceae", "Panama to Venezuela and Peru"))
+        # Kew does not know this one, so the label is all there is.
+        unknown = self.read(scientific_name="Sphagnum palustre", family="sphagnaceae", native_range="Northern Hemisphere")
+        initial = self.client.get(unknown["Location"]).context["form"].initial
+        self.assertEqual(
+            (initial["family"], initial["group"], initial["native_range"]),
+            ("Sphagnaceae", "bryophyte", "Northern Hemisphere"),
+        )
+
+    def test_old_number_is_kept_and_an_existing_plant_is_pointed_out(self):
+        taxon = Taxon.objects.create(full_name="Talisia princeps", botanical_name="Talisia princeps")
+        existing = Plant.objects.create(
+            accession=Accession.objects.create(year=2020, taxon=taxon), legacy_number="663")
+        response = self.read(scientific_name="Talisia princeps", number="LR663")
+        page = self.client.get(response["Location"])
+        self.assertContains(page, "This plant may already be in Talisia")
+        self.assertContains(page, existing.get_absolute_url())
+        # Added anyway, with a different number: the old number is stored on the plant.
+        fresh = self.read(scientific_name="Talisia princeps", number="LR700")
+        page = self.client.get(fresh["Location"])
+        self.assertNotContains(page, "This plant may already be in Talisia")
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        self.client.post(reverse("add_plant"), {**data, "count": 2})
+        added = Plant.objects.exclude(pk=existing.pk).order_by("suffix")
+        self.assertEqual([p.legacy_number for p in added], ["LR700", ""])
+        self.assertContains(self.client.get(reverse("plant_list"), {"q": "LR700"}), "1 plant<")
 
     def test_no_name_on_the_label(self):
         response = self.read(other_text="2x4 lumber")

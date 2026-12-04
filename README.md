@@ -62,8 +62,9 @@ Without that file Add plant still works; the details are simply typed by hand.
 
 Add plant can also start from a photo of a nursery tag or pot label. The photo is sent to
 Anthropic's Claude, which reads the name and anything else on the label (common name,
-nursery, price, date, a label number); the name then goes through the same Kew check. The
-photo is not kept. Each reading costs about a cent.
+family, where native, nursery, price, date, an old number); the name then goes through the
+same Kew check. If the label's number matches a plant already recorded, the page says so
+and links to it. The photo is not kept. Each reading costs about a cent.
 
 This needs an Anthropic API key, from <https://platform.claude.com>, in a file named
 `talisia.env` beside `manage.py`:

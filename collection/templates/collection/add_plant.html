@@ -18,9 +18,10 @@
   <h2>Or photograph the label</h2>
   <p class="muted">Take a picture of a nursery tag or pot label, and Talisia fills in the name and whatever else the label says.</p>
   <div class="actions">
-    <input type="file" name="photo" id="label-photo" accept="image/*" capture="environment" required aria-label="Photo of the label">
-    <button class="act yes" id="label-button">Read the label</button>
+    <span class="photo-button" id="label-button"><span id="label-button-text">Take or choose a photo</span><input type="file" name="photo" id="label-photo" accept="image/*" aria-label="Take or choose a photo of the label"></span>
+    <button class="act" id="label-send">Read the label</button>
   </div>
+  <p class="note" id="label-problem" hidden></p>
   <p class="muted" style="font-size:13px;margin-bottom:0">The photo is sent to Anthropic's Claude to be read. Talisia does not keep it.</p>
 </form>
 {% endif %}
@@ -32,6 +33,15 @@
   <strong>Read from the label.</strong> Check everything below against it before saving.
   {% if found.label.other_text %}<div class="muted">The label also says: {{ found.label.other_text }}</div>{% endif %}
 </div>
+{% if found.same_number %}
+<div class="panel found unsure">
+  <strong>This plant may already be in Talisia.</strong> The label's number, {{ found.label.number }}, matches:
+  <ul>
+    {% for plant in found.same_number %}<li><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> {% include "collection/_name.html" with taxon=plant.accession.taxon %}{% if plant.legacy_number %} <span class="muted">· old number {{ plant.legacy_number }}</span>{% endif %}{% if not plant.in_collection %} <span class="tag gone">{{ plant.get_status_display }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  If it is one of these, open it instead of adding it again.
+</div>
+{% endif %}
 {% endif %}
 {% if found.taxon %}
 <div class="panel found">
@@ -113,30 +123,41 @@
   var family = document.getElementById("id_family"), source = document.getElementById("id_source");
   if (family) family.setAttribute("list", "family-list");
   if (source) source.setAttribute("list", "source-list");
-  // Shrink a label photo in the browser before sending it, so it uploads quickly.
+  // Label photos: reading starts as soon as a photo is chosen. The photo is shrunk in the
+  // browser first so it uploads quickly; if that fails the original is sent instead.
   var labelForm = document.getElementById("label-form");
-  if (labelForm) labelForm.addEventListener("submit", function (event) {
-    var input = document.getElementById("label-photo"), button = document.getElementById("label-button");
-    var photo = input.files && input.files[0];
-    button.textContent = "Reading the label…";
-    if (!photo || !window.createImageBitmap || !window.DataTransfer) return;
-    event.preventDefault();
-    button.disabled = true;
-    createImageBitmap(photo, {imageOrientation: "from-image"}).then(function (image) {
-      var scale = Math.min(1, 1568 / Math.max(image.width, image.height));
-      var canvas = document.createElement("canvas");
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
-    }).then(function (blob) {
-      var files = new DataTransfer();
-      files.items.add(new File([blob], "label.jpg", {type: "image/jpeg"}));
-      input.files = files.files;
-    }).catch(function () {
-      // Shrinking failed; the original photo is sent and the server shrinks it.
-    }).then(function () { labelForm.submit(); });
-  });
+  if (labelForm) {
+    var photoInput = document.getElementById("label-photo");
+    var photoText = document.getElementById("label-button-text");
+    var photoProblem = document.getElementById("label-problem");
+    document.getElementById("label-send").hidden = true;  // only needed without scripts
+    photoInput.addEventListener("change", function () {
+      var photo = photoInput.files && photoInput.files[0];
+      if (!photo) return;
+      photoProblem.hidden = true;
+      photoText.textContent = "Reading the label…";
+      document.getElementById("label-button").classList.add("busy");
+      var send = function () { labelForm.submit(); };
+      if (!window.createImageBitmap || !window.DataTransfer) return send();
+      createImageBitmap(photo, {imageOrientation: "from-image"}).then(function (image) {
+        var scale = Math.min(1, 1568 / Math.max(image.width, image.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+      }).then(function (blob) {
+        var files = new DataTransfer();
+        files.items.add(new File([blob], "label.jpg", {type: "image/jpeg"}));
+        photoInput.files = files.files;
+      }).catch(function () {}).then(send);
+    });
+    // Coming back to this page with the Back button: make the button usable again.
+    window.addEventListener("pageshow", function () {
+      photoText.textContent = "Take or choose a photo";
+      document.getElementById("label-button").classList.remove("busy");
+    });
+  }
   if (!box || !window.fetch) return;
   box.addEventListener("input", function () {
     clearTimeout(timer);

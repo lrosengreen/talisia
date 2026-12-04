@@ -533,8 +533,11 @@ Differences from the design above, to be picked up later:
   seed-grown plants go through Add plant and get an accession of their own.
 - **Label photos.** Add plant can start from a photo of a nursery tag or pot label. The
   photo is shrunk in the browser, sent to Anthropic's Claude (`claude-opus-5-5`) and read
-  into a few fields: name, common name, source, price, date, label number. The name goes
-  through the Kew check like a typed one, and the person reviews everything before saving.
+  into a few fields: name, common name, family, native range, source, price, date and old
+  number. The name goes through the Kew check like a typed one; the label's family and range
+  are used only where the check found none. The old number is stored on the plant, and if a
+  plant with that number is already recorded the page points to it. The person reviews
+  everything before saving.
   The photo is not stored. This is the one feature that depends on an outside service at
   the moment of use; it needs an API key in `talisia.env`, costs about a cent a label, and
   is not offered when no key is set.

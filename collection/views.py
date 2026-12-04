@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -18,6 +19,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import checklist, choices, label_reader
+from .family_groups import group_for
 from .forms import AddPlantForm, AddToAccessionForm, suggestions, tidy_name
 from .models import Family, Location, Plant, Source
 
@@ -445,6 +447,7 @@ def add_plant(request):
         if label:
             _use_label(initial, label, with_values)
             found["label"] = label
+            found["same_number"] = _plants_numbered(label["number"])
         form = AddPlantForm(initial=initial, with_values=with_values)
     return render(request, "collection/add_plant.html", {
         "name": name,
@@ -458,9 +461,18 @@ def add_plant(request):
 
 
 def _use_label(initial, label, with_values):
-    """Put what was read from a label photo into the form, without overriding the name check."""
-    if label["common_name"] and not initial.get("common_name"):
-        initial["common_name"] = label["common_name"]
+    """Put what was read from a label photo into the form.
+
+    The name check has already filled in what it knows. The label only adds to that: its
+    family and native range are used where the check found none.
+    """
+    for name in ("common_name", "native_range"):
+        if label[name] and not initial.get(name):
+            initial[name] = label[name]
+    if label["family"] and not initial.get("family"):
+        initial["family"] = label["family"].capitalize()
+        known = Family.objects.filter(name__iexact=label["family"]).first()
+        initial["group"] = known.group if known and known.group else group_for(label["family"])
     if label["source"]:
         initial["source"] = label["source"]
     if label["acquired"]:
@@ -468,7 +480,20 @@ def _use_label(initial, label, with_values):
     if label["value"] and with_values:
         initial.update(value=Decimal(label["value"]), value_basis="purchase")
     if label["number"]:
-        initial["notes"] = f"Label number {label['number']}."
+        initial["legacy_number"] = label["number"]
+
+
+def _plants_numbered(number):
+    """Plants already recorded under the number on a label, however it was written there."""
+    plain = number.strip().lstrip("#").strip()
+    bare = re.sub(r"^[A-Za-z]+[ -]?", "", plain)  # LR663 -> 663
+    wanted = {value for value in (number.strip(), plain, bare) if value}
+    if not wanted:
+        return []
+    match = Q(number__iexact=plain)
+    for value in wanted:
+        match |= Q(legacy_number__iexact=value)
+    return list(Plant.objects.filter(match).select_related("accession__taxon")[:5])
 
 
 @login_required
@@ -500,6 +525,8 @@ def read_label(request):
     # spelling of the name, does not read the photo again. Used only by links marked label=1.
     request.session["label_reading"] = {
         "common_name": reading.common_name.strip(),
+        "family": reading.family.strip(),
+        "native_range": reading.native_range.strip(),
         "source": reading.source.strip(),
         "acquired": reading.acquired.isoformat() if reading.acquired else "",
         "value": str(reading.value) if reading.value is not None else "",

@@ -46,11 +46,13 @@ class LabelReading(BaseModel):
         "Empty if the label has no scientific name."
     ))
     common_name: str = Field(description="The common name, if the label gives one.")
+    family: str = Field(description="The plant family, if written on the label: a single word ending in -aceae.")
+    native_range: str = Field(description="Where the plant is native, if the label says: countries or regions, as written.")
     source: str = Field(description="The nursery, grower or garden named on the label, if any.")
     price: str = Field(description="The price as a plain number such as 14.95, without a currency sign.")
     date: str = Field(description="A date written on the label, as YYYY-MM-DD. Empty if absent or incomplete.")
     number: str = Field(description="An accession, catalogue or item number written on the label, exactly as written.")
-    other_text: str = Field(description="Any other words on the label, such as care notes or a place of origin, in one line.")
+    other_text: str = Field(description="Any other words on the label not reported above, such as care notes or codes, in one line.")
 
     @property
     def value(self):
