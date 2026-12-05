@@ -1,0 +1,13 @@
+{% extends "collection/base.html" %}
+{% block title %}No such plant · Talisia{% endblock %}
+{% block content %}
+<h1>No plant has this code</h1>
+<div class="panel found unsure">
+  <p style="margin-top:0">The label you scanned carries the code</p>
+  <p><code style="overflow-wrap:anywhere">{{ code }}</code></p>
+  <p style="margin-bottom:0">and no plant in this collection has it. The usual reasons: the label was printed from
+  a different copy of the collection, such as a test file, or the plant's record has been deleted.</p>
+</div>
+<p>If the label shows a plant number, find the plant by that instead:</p>
+{% include "collection/_find.html" %}
+{% endblock %}

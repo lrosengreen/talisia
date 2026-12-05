@@ -1,0 +1,7 @@
+{% extends "collection/base.html" %}
+{% block title %}Not found · Talisia{% endblock %}
+{% block content %}
+<h1>That page does not exist</h1>
+<p class="muted">The address may be mistyped, or the record it pointed to may have been deleted.</p>
+<p><a href="{% url 'plant_list' %}">Go to the list of plants</a></p>
+{% endblock %}

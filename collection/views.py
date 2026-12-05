@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -154,9 +155,18 @@ def plant_detail(request, pk):
     })
 
 
-def plant_by_qr(request, pk):
+@login_required
+def plant_by_qr(request, code):
     """The address printed in QR codes: /p/<uuid>. Staff only until public pages exist."""
-    return redirect("plant_detail", pk=pk)
+    try:
+        plant = Plant.objects.filter(pk=uuid.UUID(code.strip())).first()
+    except ValueError:
+        plant = None
+    if plant is None:
+        # Say what was scanned: a label printed from another copy of the collection has a
+        # perfectly good code that simply belongs to no plant here.
+        return render(request, "collection/no_such_plant.html", {"code": code}, status=404)
+    return redirect(plant)
 
 
 def _breakdown(plants, field):

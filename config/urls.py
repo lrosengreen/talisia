@@ -11,7 +11,10 @@ urlpatterns = [
     # front page can become something else later without browsers remembering.
     path("", RedirectView.as_view(pattern_name="plant_list")),
     # On every printed label, so it must stay short and never change.
-    path("p/<uuid:pk>", views.plant_by_qr, name="plant_by_qr"),
+    # The address in QR codes. Anything is accepted after /p/, so that a code typed in
+    # capitals, or scanned with a slash on the end, still finds its plant.
+    path("p/<str:code>", views.plant_by_qr, name="plant_by_qr"),
+    path("p/<str:code>/", views.plant_by_qr),
     path("collection/admin/", admin.site.urls),
     path("collection/", include("collection.urls")),
 ]

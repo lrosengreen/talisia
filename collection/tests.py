@@ -281,6 +281,34 @@ class PageTests(TestCase):
         self.client.force_login(self.worker)
         self.assertRedirects(self.client.get(f"/p/{plant.pk}"), plant.get_absolute_url())
 
+    def test_qr_address_is_forgiving_about_how_it_is_written(self):
+        plant = Plant.objects.first()
+        self.client.force_login(self.worker)
+        for written in (f"/p/{plant.pk}/", f"/p/{str(plant.pk).upper()}", f"/p/{plant.pk.hex}"):
+            self.assertRedirects(self.client.get(written), plant.get_absolute_url(), msg_prefix=written)
+
+    def test_qr_address_asks_for_a_login_and_then_goes_to_the_plant(self):
+        plant = Plant.objects.first()
+        response = self.client.get(f"/p/{plant.pk}")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(f"next=/p/{plant.pk}", response["Location"])
+
+    def test_a_code_that_belongs_to_no_plant_is_explained(self):
+        self.client.force_login(self.worker)
+        stranger = "c8944207-fccd-487d-911c-629d467f025e"
+        for written in (f"/p/{stranger}", "/p/not-a-code"):
+            response = self.client.get(written)
+            self.assertEqual(response.status_code, 404)
+            self.assertContains(response, "No plant has this code", status_code=404)
+            self.assertContains(response, written[3:], status_code=404)
+            self.assertContains(response, "printed from", status_code=404)
+
+    def test_a_page_that_does_not_exist_says_so_plainly(self):
+        self.client.force_login(self.worker)
+        response = self.client.get("/collection/plants/c8944207-fccd-487d-911c-629d467f025e/")
+        self.assertContains(response, "That page does not exist", status_code=404)
+        self.assertContains(self.client.get("/collection/nothing-here/"), "That page does not exist", status_code=404)
+
 
 class BackupTests(TransactionTestCase):  # the copy cannot run inside a transaction
     def test_backup_is_a_readable_copy_and_old_ones_are_pruned(self):

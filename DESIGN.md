@@ -726,6 +726,10 @@ than of one plant.
 - **The Extra box.** Saving a record in the editing screens with its `extra` box emptied
   failed with a server error. An empty box now means nothing, and the box is shown only
   for records that have something in it.
+- **The QR address** accepts a code in capitals or with a slash on the end. A code that
+  belongs to no plant here gets a page that shows the code and says why that happens,
+  most often a label printed from another copy of the collection, with a box to find
+  the plant by its number instead. Other missing pages get a plain "does not exist" page.
 - **Phones.** The header is two lines on a narrow screen, with the current page marked.
   Form fields use text large enough that iPhones do not zoom in, and date fields stay
   inside their box. The pages are checked in the iOS simulator as they are built.
