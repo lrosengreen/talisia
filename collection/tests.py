@@ -1616,13 +1616,14 @@ class MorePlantsForAnAccessionTests(TestCase):
         page = self.client.post(reverse("add_plant"), {"full_name": "Adenium boehmianum", "count": 1, "legacy_number": "80, 81"})
         self.assertContains(page, "That is 2 old numbers for 1 plant.")
 
-    def edit_records(self, *rows):
+    def edit_records(self, *rows, **main):
         """Save the accession in Edit records with new plant rows added at the bottom."""
         self.client.force_login(self.boss)
         address = reverse("admin:collection_accession_change", args=[self.accession.pk])
         page = self.client.get(address)
         data = {k: ("" if v is None else v) for k, v in page.context["adminform"].form.initial.items()}
-        data["extra"] = "{}"
+        data.pop("extra", None)
+        data.update(main)
         formset = page.context["inline_admin_formsets"][0].formset
         forms = list(formset.forms)
         data.update({f"{formset.prefix}-TOTAL_FORMS": len(forms) + len(rows), f"{formset.prefix}-INITIAL_FORMS": len(forms)})
@@ -1648,3 +1649,37 @@ class MorePlantsForAnAccessionTests(TestCase):
         self.edit_records()
         self.assertEqual(self.numbers(), ["2024-6/A", "2024-6/B"])
         self.assertFalse(Event.objects.exists())
+
+    def test_an_emptied_extra_box_does_not_stop_the_save(self):
+        # The box for imported leftovers shows "{}" when there are none. Clearing it, which
+        # is a natural thing to do, used to make the whole save fail with a server error.
+        Accession.objects.filter(pk=self.accession.pk).update(extra={"Pot size": "4 inch"})
+        response = self.edit_records({}, extra="")
+        self.assertContains(response, "was changed successfully")
+        self.accession.refresh_from_db()
+        self.assertEqual((self.accession.extra, len(self.numbers())), ({}, 3))
+
+    def test_the_same_holds_when_a_plant_is_edited(self):
+        self.client.force_login(self.boss)
+        Plant.objects.filter(pk=self.first.pk).update(extra={"Bench": "old 12"})
+        address = reverse("admin:collection_plant_change", args=[self.first.pk])
+        page = self.client.get(address)
+        self.assertIn("extra", page.context["adminform"].form.fields)
+        data = {k: ("" if v is None else v) for k, v in page.context["adminform"].form.initial.items()}
+        data.update({"extra": "", "notes": "repotted"})
+        events = page.context["inline_admin_formsets"][0].formset
+        data.update({f"{events.prefix}-TOTAL_FORMS": 0, f"{events.prefix}-INITIAL_FORMS": 0})
+        self.assertContains(self.client.post(address, data, follow=True), "was changed successfully")
+        self.first.refresh_from_db()
+        self.assertEqual((self.first.extra, self.first.notes), ({}, "repotted"))
+
+    def test_the_extra_box_is_only_shown_when_it_holds_something(self):
+        self.client.force_login(self.boss)
+        accession = reverse("admin:collection_accession_change", args=[self.accession.pk])
+        plant = reverse("admin:collection_plant_change", args=[self.first.pk])
+        for address in (accession, plant):
+            self.assertNotIn("extra", self.client.get(address).context["adminform"].form.fields)
+        Accession.objects.filter(pk=self.accession.pk).update(extra={"Pot size": "4 inch"})
+        Plant.objects.filter(pk=self.first.pk).update(extra={"Bench": "old 12"})
+        for address in (accession, plant):
+            self.assertIn("extra", self.client.get(address).context["adminform"].form.fields)

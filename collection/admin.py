@@ -17,6 +17,20 @@ admin.site.login_form = LoginForm
 VALUE_FIELDS = ("value", "value_basis")
 
 
+def without_empty_extra(fieldsets, obj):
+    """The fieldsets, leaving out the box of imported leftovers when there are none.
+
+    `extra` holds spreadsheet columns that had no field of their own. For a record made in
+    Talisia it is empty, and an empty box showing "{}" only invites being cleared.
+    """
+    if obj is not None and obj.extra:
+        return fieldsets
+    return [
+        (name, {**options, "fields": tuple(f for f in options["fields"] if f != "extra")})
+        for name, options in fieldsets
+    ]
+
+
 def can_see_values(request):
     return request.user.has_perm("collection.view_values")
 
@@ -124,6 +138,9 @@ class AccessionAdmin(admin.ModelAdmin):
         ("Notes", {"fields": ("notes", "extra")}),
     ]
 
+    def get_fieldsets(self, request, obj=None):
+        return without_empty_extra(super().get_fieldsets(request, obj), obj)
+
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
         # A number does not change once given, except while the collection is first
@@ -202,7 +219,7 @@ class PlantAdmin(admin.ModelAdmin):
         return obj.accession.taxon.full_name
 
     def get_fieldsets(self, request, obj=None):
-        fieldsets = super().get_fieldsets(request, obj)
+        fieldsets = without_empty_extra(super().get_fieldsets(request, obj), obj)
         if can_see_values(request):
             return fieldsets
         return [fs for fs in fieldsets if fs[0] != "Value"]

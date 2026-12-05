@@ -252,6 +252,8 @@ class Accession(Record):
         return highest + 1
 
     def save(self, *args, **kwargs):
+        if self.extra is None:
+            self.extra = {}  # an emptied box in the editing screens means "nothing", not an error
         before = None
         if not self._state.adding:
             before = Accession.objects.filter(pk=self.pk).values(
@@ -402,6 +404,8 @@ class Plant(Record):
             raise ValidationError({"loan_borrower": "A plant on loan needs a borrower."})
 
     def save(self, *args, **kwargs):
+        if self.extra is None:
+            self.extra = {}  # an emptied box in the editing screens means "nothing", not an error
         if self.suffix is None:
             highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
             self.suffix = (highest or 0) + 1
