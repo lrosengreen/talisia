@@ -111,7 +111,23 @@ html[data-theme="dark"] {
   --default-button-hover-bg: #2f6b45;
 }
 
-/* Django's small icons (the pencil, the eye, the calendar and clock, the sorting
-   and chooser arrows) are pictures with their blue and gold drawn in. The copies in
-   collection/static/admin/img/ are the same pictures in green and pink; they are
-   found first because `collection` is listed before the admin in INSTALLED_APPS. */
+/* Django's small icons (the pencil, the eye, the calendar and clock, the sorting and
+   chooser arrows) are pictures with their blue and gold drawn in. The files in
+   admin-icons/ are the same pictures in green and pink, put in their place here. Each
+   rule repeats one of Django's own with `body` in front, so that it wins wherever
+   Django's stylesheet is loaded; if Django renames one, its own colours simply return.
+   The pictures are copies, so they need a look when Django is upgraded. */
+
+body .changelink, body .inlinechangelink { background-image: url(admin-icons/icon-changelink.svg); }
+body .viewlink, body .inlineviewlink { background-image: url(admin-icons/icon-viewlink.svg); }
+body .hidelink { background-image: url(admin-icons/icon-hidelink.svg); }
+body table thead th.sorted .sortoptions a { background-image: url(admin-icons/sorting-icons.svg); }
+body .datetimeshortcuts .clock-icon { background-image: url(admin-icons/icon-clock.svg); }
+body .datetimeshortcuts .date-icon { background-image: url(admin-icons/icon-calendar.svg); }
+body .selector-add, body .selector-remove, body .selector-chooseall, body .selector-clearall,
+body .stacked .selector-add, body .stacked .selector-remove {
+  background-image: url(admin-icons/selector-icons.svg);
+}
+/* Beside a chooser the pencil and the eye are pictures in the page, not backgrounds. */
+body .related-widget-wrapper-link.change-related img { content: url(admin-icons/icon-changelink.svg); }
+body .related-widget-wrapper-link.view-related img { content: url(admin-icons/icon-viewlink.svg); }

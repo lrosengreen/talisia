@@ -765,8 +765,8 @@ than of one plant.
   screen. People who work in the collection bookmark `/collection/`.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
-  recoloured copies kept in `collection/static/admin/img/`, which need a look when
-  Django is upgraded.
+  recoloured copies kept in `collection/static/collection/admin-icons/` and put in
+  place by `admin.css`; they need a look when Django is upgraded.
 
 ### Not built yet
 
