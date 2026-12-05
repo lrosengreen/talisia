@@ -1,6 +1,8 @@
 # Talisia — Design Document
 
-**Status:** draft 15, 2026-12-04. Phases 1 and 3, most of phase 2, and photos are built; see §10. Working document; everything here is open to change.
+**Status:** draft 16, 2026-12-04. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+
+Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
@@ -15,8 +17,8 @@ and testing use the author's own plant collection.
    dependencies, one process, one database file.
 2. **Flexible.** The design will change as we explore. Schema changes must be cheap, and data
    that has no home yet must still be storable.
-3. **Local first.** Runs entirely on a Mac during development. No VPS or paid service until
-   we choose to go public.
+3. **Local first.** Runs entirely on a Mac for development, with no outside service needed.
+   The working copy is on one small server (§9); it would run the same on a laptop.
 4. **Data is portable.** Everything can be imported from and exported to CSV at any time.
 5. **Not a large-garden system.** One collection per installation. No multi-institution support, no herbarium module, no
    exchange/index seminum workflows unless a real need appears.
@@ -34,13 +36,14 @@ and testing use the author's own plant collection.
 | Old numbers | Kept as a searchable legacy field, never discarded |
 | Taxonomy | Names checked against a local copy of Kew's World Checklist of Vascular Plants; every suggestion can be overridden |
 | Adding plants | One Add plant screen checks the name and creates the family, name, source and accession as needed |
-| Locations | Nested named places; outdoor plants carry GPS points |
-| Mapping | Map of outdoor plants and GPS capture from a phone, from the start |
+| Locations | Nested named places, created by typing them where they are needed; outdoor plants will carry GPS points |
+| Mapping | Map of outdoor plants and GPS capture from a phone; planned, not built (phase 4) |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | Plant page from QR, browsable catalogue, photos — designed for, built later |
+| Public side | Plant page from QR and a browsable catalogue — designed for, built later. Until then every page needs a login |
+| Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
 | Phone app | Native Swift, after the web system is stable |
-| Hosting | Local macOS now; Linode or similar later, at talisia.org |
+| Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
 | Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain redirects to `/collection/` until it gets a page of its own |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
@@ -52,13 +55,15 @@ and testing use the author's own plant collection.
 | Collections | One collection per installation. No "which collection" field anywhere |
 | Renumbering | Every existing plant gets a new-format number at import; old labels keep working through legacy-number search |
 | Undated plants | Numbered with the year they enter Talisia; acquisition date stays blank |
-| Statuses | alive, dead, donated, removed, on loan. No "missing" status |
-| Worker permissions | Workers add and edit, mark plants dead, move plants, export labels; only managers delete, import, manage users and see values |
+| Permanence of numbers | A number never changes, except while a collection is first being entered, when it follows a corrected acquisition year (§5) |
+| Statuses | alive, dead, donated, removed. No "missing" status |
+| Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, export labels; only managers delete, import, manage users and see values |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
 | Sensitive plants | Public by default; a manager can hide individual plants or whole taxa |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
-| Label content | Scientific name, common name, where native, accession number, QR code; one template for all plants |
-| Loans | A plant on loan records a borrower (required) and a return date (optional) |
+| Label content | Scientific name, family, where native, plant number, date acquired, QR code; the file also carries common name, source, location and old number. One template for all plants |
+| Loans | Not recorded. Built at first and removed on 2026-12-04: too little use for the complexity |
+| Passwords | Repeated wrong passwords make that login, or that internet address, wait (§10) |
 | Provenance | No dedicated fields for now; wild-origin and collector detail goes in notes. To be revisited |
 | Groups | Ten: bryophyte, lycophyte, fern, conifer, cycad, ginkgophyte, gnetophyte, magnoliid, monocot, eudicot |
 
@@ -67,15 +72,16 @@ and testing use the author's own plant collection.
 | Role | Can do |
 |---|---|
 | Manager | Everything, including imports, user accounts, deleting records and seeing values |
-| Worker (staff, students) | Add and edit plants, record inventory checks, move plants, mark plants dead, export labels. Cannot delete, import, manage users or see values |
+| Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, mark plants dead, export labels. Cannot delete, import, manage users or see values |
 | Public (later) | Read-only plant pages and catalogue, no login |
 
-Start with Django's built-in users and two groups. Add finer permissions only when needed.
+Built with Django's own users and two groups, created by `manage.py setup_roles`. Finer permissions only when needed.
 
 ## 4. Data model
 
-Eight small tables. All use a UUID primary key so records can later be created on a phone and
-referenced from QR codes without renumbering.
+Eight small tables hold the collection. All use a UUID primary key so records can later be
+created on a phone and referenced from QR codes without renumbering. A ninth table, the list
+of wrong passwords (§10), has nothing to do with plants.
 
 ```
 Family ──< Taxon ──< Accession ──< Plant >── Location (nested)
@@ -101,9 +107,11 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 `Alocasia baginda 'Dragon Scale'` are two rows.
 
 - `full_name` — the complete name as displayed, e.g. `Cattleya Lake Tahoe 'Blue Sky'`
-- `botanical_name` — the part that can be checked against the Kew checklist, e.g. `Alocasia baginda`
-  (empty for pure cultivars and orchid grexes)
-- `cultivar` — cultivar, grex or trade name, e.g. `'Dragon Scale'`
+- `botanical_name` — the Latin part, which is what is checked against the Kew checklist, e.g.
+  `Alocasia baginda`. Only the genus for a name with no species, such as `Hoya 'Mathilde'`
+  or `Medinilla sp. 'Gregori Hambali'`
+- `cultivar` — everything after the Latin part: a cultivar, grex or trade name such as
+  `'Dragon Scale'`, or `sp. 'Gregori Hambali'`
 - `is_hybrid`
 - `family` (link), `author`, `rank`
 - `common_name`
@@ -112,13 +120,16 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 - `california_native` — yes / no / unknown
 - `conservation_status` — free text for now, e.g. "IUCN EN", "CNPS 1B.2"
 - `care_notes` — culture advice that applies to every plant of this name
-- `powo_id` (Kew's identifier for the name), `name_status` (matched, synonym, unmatched, manual)
-- `accepted_taxon` (link to another Taxon when this one is a synonym)
+- `powo_id` (Kew's identifier for the name), `name_status` (not yet checked, matched, genus
+  matched with no species given, synonym, no match found, set by hand)
+- `accepted_taxon` (link to another Taxon when this one is a synonym; the field exists but
+  nothing fills it yet)
 
 ### Accession
 One acquisition: a plant or batch that arrived together from one source.
 
-- `number` — year and serial, e.g. `2026-42`; the serial restarts each year
+- `prefix`, `year`, `serial` — the three parts of the number. The serial restarts each year
+- `number` — the three together, e.g. `LR2026-42`; stored, so it can be searched
 - `taxon`
 - `id_qualifier` — doubt about the identification, e.g. `?`, `cf.`, `aff.`
 - `date_acquired`
@@ -126,7 +137,8 @@ One acquisition: a plant or batch that arrived together from one source.
 - `received_as` — plant, seed, cutting, division, flask, bare root
 - `parentage` — cross or seed-parent details, e.g. `'Rogue Elephant' x self`
 - `notes` — also holds wild-origin and collector detail for now
-- `extra` (JSON)
+- `extra` (JSON) — imported spreadsheet columns that have no field of their own; shown in
+  the editing screens only when it holds something
 
 ### Source
 Who a plant came from: a nursery, garden, person, or the collection itself.
@@ -147,11 +159,10 @@ One individual pot, tree or clump. This is the thing a label is attached to.
   position (1, 2, 3 …) and shown as a letter
 - `former_numbers` — numbers the plant had in Talisia before a renumbering; still searchable
 - `legacy_number` — the old serial or `2019-042` style number
-- `propagated_from` — link to the parent plant, for divisions and cuttings
+- `propagated_from` — link to the parent plant, for divisions and cuttings; blank for plants
+  that simply arrived together
 - `location`
-- `status` — alive, dead, donated, removed, on loan
-- `loan_borrower`, `loan_return_date` — borrower is required while the status is on loan; the
-  return date is optional. Both are cleared when the plant comes back
+- `status` — alive, dead, donated, removed
 - `is_public` — on by default; off hides the plant from all public pages
 - `label_exported_on` — date its current label was last exported; blank means it needs a label
 - `value` — optional; one current dollar figure for this plant, overwritten when reassessed;
@@ -191,16 +202,25 @@ Grounds > Courtyard
 - `name`, `parent`, `kind` (site, building, room, bench, garden, bed, area)
 - `latitude`, `longitude` — optional centre point, used when a plant has no point of its own
 
+A location is made by typing its name where one is needed: `Greenhouse > Bench 3` makes
+Bench 3 inside Greenhouse, creating whichever is missing. Typing a name that exists already,
+in any capitals, uses the existing place. The kind is optional and set in the editing screens.
+
 ### Event
 One dated thing that happened to a plant. A single generic table rather than one table per
 kind of event, so new kinds can be added without schema changes.
 
-- `plant`, `date`, `user`, `kind`, `note`
-- Kinds to start: `check` (inventory check), `moved`, `relabelled`, `loaned`, `returned`, `died`, `note`
-- Later kinds: `repotted`, `propagated`, `flowering`, `pest`, `treatment`
+- `plant`, `date`, `user`, `kind`, `result` (for checks), `note`
+- Kinds now: `check` (inventory check), `moved`, `relabelled`, `renumbered`, `died`, `note`,
+  `test`, `repotted`, `flowered`
+- Possible later kinds: `propagated`, `pest`, `treatment`
+
+Talisia itself writes only `check` and `renumbered` events so far. The other kinds are
+entered by hand in the editing screens.
 
 An inventory check is an Event of kind `check` with a result (present, not found, dead,
-wrong location). Plant history, when we want it, uses the same table.
+wrong location). The same answer given twice for a plant on one day is recorded once.
+The history on a plant's page is this table.
 
 There is no "missing" status. A plant that is not found stays `alive` with a `not found`
 check on record; a list of plants whose latest check was `not found` lets a manager decide
@@ -214,11 +234,12 @@ See "Photos and login protection as built" in §10.
 
 - **`extra` JSON field** on Accession and Plant holds spreadsheet columns that do not have a
   proper field yet. Nothing is lost at import; a column can be promoted to a real field later.
-- **Choice lists** (status, provenance, event kind, location kind) live in one Python file and
-  are easy to extend.
+- **Choice lists** (status, group, event kind, location kind and the rest) live in one Python
+  file, `collection/choices.py`, and are easy to extend.
 - **Migrations** (built into Django) make adding, renaming or removing fields routine.
 - **Change history** on Accession and Plant (who changed what, when), using
-  `django-simple-history`, so edits by many hands can be reviewed and undone.
+  `django-simple-history`, so edits by many hands can be reviewed and undone. *Not built
+  yet.* The editing screens keep Django's own log of who saved what.
 
 ### Collection value
 
@@ -227,7 +248,7 @@ support, so value is a first-class part of the model rather than an afterthought
 
 - Each plant carries its own `value` and whether that figure is a purchase price or an
   assessment by the manager.
-- A **value report** totals living plants only, with breakdowns by room, family and group,
+- A **value report** totals living plants only, with breakdowns by location, family and group,
   and states how many plants have no value yet ("812 of 1,004 plants valued") so the total is
   never mistaken for complete.
 - Dead and removed plants keep their value on record, which also allows a "value lost this
@@ -246,9 +267,8 @@ Each plant has two identifiers with different jobs:
 
 **QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
 the site, apart from the working pages under `/collection/`, so that it stays short and
-never has to change. Labels printed during the local phase
-keep working unchanged once the site is live, because the address is already final. While
-local, the app's own scanner reads the UUID out of the address.
+never has to change. A phone's camera opens it like any link; it leads to the plant's page,
+which asks for a login until public pages exist.
 
 **Why letters, and no zeros.** An accession number is a label, not a quantity, so it is
 written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
@@ -330,12 +350,12 @@ botanical name are wanted. The export can be run for selected plants, a whole ro
 need a label** (`label_exported_on` is blank). Since every plant is renumbered at import, that
 list starts as the whole collection and shrinks as rooms are relabelled.
 
-The column order is fixed, because a P-touch template refers to columns by position. The
-file is UTF-8 by default, and the Labels page can switch it to UTF-16, Windows Western or
-Mac Roman if P-touch shows accents or the × sign wrongly.
+The file is UTF-8 by default, and the Labels page can switch it to UTF-16, Windows Western
+or Mac Roman if P-touch shows accents or the × sign wrongly.
 
-Still to confirm with a real printer: which encoding P-touch reads correctly, and how
-long a URL its QR code can hold at a readable size on a 1-inch label.
+Confirmed on 2026-12-04: P-touch Editor reads the UTF-8 file, with its header row, into a
+label layout. Still to confirm from a printed label: that the QR code scans at the size
+it prints on a 1-inch label.
 
 ## 6. Taxonomy
 
@@ -357,8 +377,11 @@ is accepted or a synonym of another, and a short statement of the native range.
   group it was given.
 - Synonyms are flagged, not silently replaced. The person entering the plant decides
   whether to adopt the accepted name.
-- Names the checklist cannot know (cultivars, `sp.`, unpublished hybrids, mosses and
-  liverworts) are allowed and marked `unmatched`.
+- A name with no species (`Medinilla sp. 'Gregori Hambali'`, `Hoya 'Mathilde'`, an orchid
+  grex) is looked up by its genus. The family and group are filled in; the author and
+  native range are not, because the genus's own do not describe the plant.
+- Names the checklist cannot know at all (mosses and liverworts, informal names) are
+  allowed and marked as having no match.
 - Only names actually in the collection are stored in Talisia, a few hundred to a thousand rows.
 
 Still to build: a review screen that runs the same check over every name already in the
@@ -366,6 +389,9 @@ collection. For now a name imported from a spreadsheet is checked the next time 
 of that name is added.
 
 ## 7. Locations and mapping
+
+*Built: named, nested locations. Not built: everything about coordinates and the map, which
+is phase 4.*
 
 - **Greenhouse plants:** located by named room and bench. No coordinates per pot.
 - **Outdoor plants:** each has a GPS point (WGS84 latitude and longitude stored as plain
@@ -382,12 +408,15 @@ of that name is added.
   legacy number. This makes a good phone "add plant" form part of the first usable version,
   not a later refinement.
 
-**Known catch:** phone browsers only give GPS access to pages served over HTTPS. Testing from
-a phone against the Mac during the local phase therefore needs a local HTTPS setup (for
-example Tailscale's free HTTPS, or a local certificate). On the Mac itself, `localhost` works
-without it.
+**Known catch:** phone browsers only give GPS access to pages served over HTTPS. The site at
+talisia.org has it. Testing from a phone against the Mac would need a local HTTPS setup; on
+the Mac itself, `localhost` works without one.
 
 ## 8. CSV import and export
+
+*Built: the plant list downloads as CSV, whatever search and filters are applied, and
+`manage.py import_csv` imports a spreadsheet into an empty collection, with a dry run. The
+points below are the fuller design; §10 lists what is still missing.*
 
 - **Export:** any list view (plants, accessions, taxa, locations, events) downloads as CSV,
   UTF-8, with the UUID and accession number in every row.
@@ -508,22 +537,26 @@ version control.
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | Python 3.12 or newer | The Mac's built-in Python is 3.9.6, too old; install a current one with Homebrew |
-| Framework | Django (current LTS release) | Models, migrations, logins and an admin interface out of the box |
+| Language | Python 3.12 or newer | In use: 3.13 on the Mac, 3.14 on the server |
+| Framework | Django 5.2 (the current LTS release) | Models, migrations, logins and an admin interface out of the box |
 | Database | SQLite | One file, no server, ample for this scale; Django can move to PostgreSQL later without rewriting |
 | Staff interface | Django admin first, custom pages where the admin is awkward | Fastest path to usable data entry |
-| Pages | Server-rendered Django templates, mobile-friendly | No separate front-end build |
-| Maps | Leaflet + OpenStreetMap | Free, no account, no GIS server |
+| Pages | Server-rendered Django templates, laid out for phones first | No separate front-end build; a few lines of script where they help |
+| Name lookup | A separate SQLite file built from Kew's checklist | Rebuilt at will; never mixed with the collection's own data |
+| Photos | Pillow; files in a folder beside the database | Reduced on arrival, so storage stays small |
+| Label reading | Anthropic's API, optional | The only outside service used at the moment of use; off unless a key is set |
+| Maps | Leaflet + OpenStreetMap (planned) | Free, no account, no GIS server |
 | Labels and QR codes | CSV export only | Brother P-touch software lays out the label and draws the QR code |
 | API | Added when the Swift app starts | JSON over the same models; not built before it is needed |
 
 **Running locally:** one command (`python manage.py runserver`), data in a single
 `talisia.sqlite3` file. `manage.py backup_database` saves a safe copy of it.
 
-**Going online:** the same code on a small VPS behind Caddy (automatic HTTPS) with
-gunicorn; WhiteNoise serves the stylesheets. SQLite remains a reasonable choice there at
-this scale, with a nightly copy made by `manage.py backup_database`. The steps are in
-`DEPLOY.md`.
+**Online:** the same code runs at talisia.org on a small Linode server (Ubuntu 26.04) behind
+Caddy (automatic HTTPS) with gunicorn; WhiteNoise serves the stylesheets. SQLite remains a
+reasonable choice there at this scale, with a nightly copy made by `manage.py
+backup_database`. Settings that differ between the Mac and the server are a few lines in
+`talisia.env`. The steps are in `DEPLOY.md`; `deploy/update.sh` brings the server up to date.
 
 **Swift app:** talks to the JSON API. Since connectivity is good, it can be a thin online
 client: scan QR, show plant, record a check, capture GPS, take a photo. UUID keys keep the
@@ -531,17 +564,19 @@ option of offline support open without committing to it.
 
 ## 10. Phases
 
-| Phase | Delivers |
-|---|---|
-| 0 | This document; spreadsheet column mapping |
-| 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report |
-| 2 | Name checking against Kew's World Checklist of Vascular Plants |
-| 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow |
-| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone |
-| 5 | Public plant pages and catalogue, photos, hosting at talisia.org |
-| 6 | Swift iPhone app |
+| Phase | Delivers | State |
+|---|---|---|
+| 0 | This document; spreadsheet column mapping | Done |
+| 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report | Built |
+| 2 | Name checking against Kew's World Checklist of Vascular Plants | Built, except a review of names already recorded |
+| 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
+| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not started |
+| 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; public pages not started |
+| 6 | Swift iPhone app | Not started |
 
-Phases 1–4 are the first usable version and run entirely on the Mac.
+Phases 1 to 3 are in use at talisia.org, where the collection is being entered plant by
+plant through Add plant. The notes below record each piece as it was built; a summary of
+what is still missing closes the section.
 
 ### Phase 1 as built (2026-12-02)
 
@@ -572,8 +607,9 @@ Differences from the design above, to be picked up later:
   family, the name, the source, the accession and as many plants as were asked for.
 - **Names already in the collection** are reused, and gaps in them (an imported name with
   no author, say) are filled from Kew the next time a plant of that name is added.
-- **Divisions and cuttings** are added from the parent plant's page and join its accession;
-  seed-grown plants go through Add plant and get an accession of their own.
+- **Divisions and cuttings** are added from the parent plant's page and join its accession
+  (now *Add plants to this accession*; see the refinements below). Seed-grown plants go
+  through Add plant and get an accession of their own.
 - **Label photos.** Add plant can start from a photo of a nursery tag or pot label. The
   photo is shrunk in the browser, sent to Anthropic's Claude (`claude-opus-5-5`) and read
   into a few fields: name, common name, family, native range, source, price, date and old
@@ -609,7 +645,6 @@ matching can run at any time afterwards.
   file without marking anything.
 - **Permissions.** Recording a check needs permission to add events; labels need
   permission to change plants. The Worker group has both.
-
 - **Repeated presses.** The same answer for a plant on the same day, with no note, is
   recorded once; pressing *Here* three times leaves one entry in its history.
 - **New locations** are typed where they are needed: on the Check page, in Add plant, and
@@ -628,7 +663,6 @@ screens and leaves no event; the walk-through reloads the page after each tap.
   row added with *Add another Plant* becomes a plant even when nothing is typed in it.
 - **An old number for each plant.** Where several plants are added at once, old numbers
   are given with commas between and go to the plants in order.
-
 - **Names with no species.** A word that stands in for a species (`sp.`, `species`,
   `spp.`, `hybrid`, `unknown`, `indet.`) ends the Latin part of a name, so `Medinilla sp.
   'Gregori Hambali'` has `Medinilla` as its Latin part and the rest after it. When only
@@ -680,6 +714,38 @@ for the public pages.
 
 Not built: choosing which photo represents a plant in lists, and photos of a name rather
 than of one plant.
+
+### Smaller changes (2026-12-04)
+
+- **Label file.** Family, date acquired, source, location and old number were added to the
+  columns, and the number's column was named `plant_number` (§5). A label layout has been
+  made in P-touch against this file, so the column names are now fixed.
+- **Loans removed.** The *on loan* status, the borrower and return date, and the *loaned*
+  and *returned* event kinds are gone. The migration turns a plant on loan back to alive
+  with a note of who had it, and turns loan events into notes, so nothing recorded is lost.
+- **The Extra box.** Saving a record in the editing screens with its `extra` box emptied
+  failed with a server error. An empty box now means nothing, and the box is shown only
+  for records that have something in it.
+- **Phones.** The header is two lines on a narrow screen, with the current page marked.
+  Form fields use text large enough that iPhones do not zoom in, and date fields stay
+  inside their box. The pages are checked in the iOS simulator as they are built.
+
+### Not built yet
+
+Gathered from the notes above, roughly in the order they are likely to matter:
+
+- **A review of names already recorded** against the Kew checklist (§6), and the link from
+  a synonym to its accepted name.
+- **Moving a plant outside an inventory check** with an event to show for it; today that is
+  an edit in the editing screens that leaves no history.
+- **Change history** of edits to accessions and plants.
+- **Import as a screen**, with column mapping, and **re-import that updates** existing
+  plants instead of refusing (§8). CSV export exists for the plant list only.
+- **Password reset by email.** The server sends no mail; a manager resets passwords.
+- **The map and GPS** (phase 4), **public pages** (phase 5) and the **Swift app** with its
+  API (phase 6).
+- **For photos:** a chosen picture to represent a plant in lists, and bulk import of
+  existing pictures.
 
 ## 11. Open questions
 

@@ -203,8 +203,7 @@ class PlantAdmin(admin.ModelAdmin):
             "number", ("accession", "suffix"), "legacy_number", "former_numbers", "propagated_from",
         )}),
         ("Where and how it is", {"fields": (
-            "location", "status", ("loan_borrower", "loan_return_date"),
-            ("last_checked", "last_check_result"),
+            "location", "status", ("last_checked", "last_check_result"),
         )}),
         ("Value", {"fields": VALUE_FIELDS}),
         ("Map position", {"classes": ("collapse",), "fields": (

@@ -18,13 +18,12 @@ GROUPS = [
 
 STATUSES = [
     ("alive", "Alive"),
-    ("on_loan", "On loan"),
     ("dead", "Dead"),
     ("donated", "Donated"),
     ("removed", "Removed"),
 ]
 # Statuses that count as "in the collection": shown by default and totalled in reports.
-IN_COLLECTION = ("alive", "on_loan")
+IN_COLLECTION = ("alive",)
 
 VALUE_BASES = [
     ("purchase", "Purchase price"),
@@ -72,8 +71,6 @@ EVENT_KINDS = [
     ("moved", "Moved"),
     ("relabelled", "Relabelled"),
     ("renumbered", "Renumbered"),
-    ("loaned", "Loaned"),
-    ("returned", "Returned"),
     ("died", "Died"),
     ("note", "Note"),
     ("test", "Test"),

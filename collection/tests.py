@@ -110,13 +110,6 @@ class NumberTests(TestCase):
         form = self.client.get(reverse("admin:collection_accession_add")).context["adminform"].form
         self.assertEqual(form["year"].value(), year)
 
-    def test_loan_details_cleared_on_return(self):
-        accession = Accession.objects.create(year=2027, taxon=self.taxon)
-        plant = Plant.objects.create(accession=accession, status="on_loan", loan_borrower="Teaching lab")
-        plant.status = "alive"
-        plant.save()
-        self.assertEqual(plant.loan_borrower, "")
-
 
 PERSONAL = (
     "Acession,ScientificName,CommonName,Family,Group,WhereNative,DateAcquired,AcquiredFrom,Value,Notes,Status\r\n"

@@ -310,8 +310,6 @@ class Plant(Record):
         help_text="Current dollar value. Staff only.",
     )
     value_basis = models.CharField(max_length=20, choices=choices.VALUE_BASES, blank=True)
-    loan_borrower = models.CharField(max_length=200, blank=True)
-    loan_return_date = models.DateField(null=True, blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     gps_accuracy_m = models.DecimalField(
@@ -399,10 +397,6 @@ class Plant(Record):
             date=self.last_checked, user=user, kind="check", result=result, note=" ".join(notes)
         )
 
-    def clean(self):
-        if self.status == "on_loan" and not self.loan_borrower:
-            raise ValidationError({"loan_borrower": "A plant on loan needs a borrower."})
-
     def save(self, *args, **kwargs):
         if self.extra is None:
             self.extra = {}  # an emptied box in the editing screens means "nothing", not an error
@@ -418,9 +412,6 @@ class Plant(Record):
         if renumbered:
             self.former_numbers = " ".join([*self.former_numbers.split(), was])[-300:].lstrip()
             self.label_exported_on = None  # the label shows the number, so a new one is needed
-        if self.status != "on_loan":
-            self.loan_borrower = ""
-            self.loan_return_date = None
         with transaction.atomic():
             super().save(*args, **kwargs)
             if renumbered:

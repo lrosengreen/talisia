@@ -69,9 +69,6 @@
   {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
   {% if taxon.conservation_status %}<dt>Conservation</dt><dd>{{ taxon.conservation_status }}</dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
-  {% if plant.status == "on_loan" %}
-    <dt>On loan to</dt><dd>{{ plant.loan_borrower }}{% if plant.loan_return_date %}, due back {{ plant.loan_return_date }}{% endif %}</dd>
-  {% endif %}
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
   <dt>Acquired</dt><dd>{{ accession.date_acquired|default:"date unknown" }}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
