@@ -44,7 +44,7 @@ and testing use the author's own plant collection.
 | Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
 | Phone app | Native Swift, after the web system is stable |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
-| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain redirects to `/collection/` until it gets a page of its own |
+| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain is a public page with a picture, which does not link or redirect to the collection, so a visitor is never led to the login screen |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
 | Batches | The import groups same-name, same-date, same-source rows into one accession, subject to review |

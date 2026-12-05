@@ -162,8 +162,9 @@ Edit the domain names in `deploy/Caddyfile` first if yours differ.
     cp deploy/Caddyfile /etc/caddy/Caddyfile
     systemctl reload caddy
 
-Open <https://talisia.org> in a browser. The first visit can take up to a minute while
-Caddy obtains the certificate. If it does not work, look at `journalctl -u caddy -n 50`;
+Open <https://talisia.org/collection/> in a browser; that is the address to bookmark, since
+the front page at <https://talisia.org> is public and does not link to the collection. The
+first visit can take up to a minute while Caddy obtains the certificate. If it does not work, look at `journalctl -u caddy -n 50`;
 the usual cause is that the DNS records do not point at the server yet.
 
 ## 8. Backups

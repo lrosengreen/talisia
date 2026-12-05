@@ -1,0 +1,117 @@
+/* Talisia's colours for the editing screens and the login page, in place of
+   Django's blue and gold: the green of the plant pages, and the pink of the leaf.
+   Loaded after Django's own stylesheets, so these values win. */
+
+html[data-theme="light"], :root {
+  --primary: #3d7a54;
+  --secondary: #2f6b45;
+  --accent: #f5c3d4;
+  --primary-fg: #fff;
+
+  --body-fg: #1d241f;
+  --body-bg: #fff;
+  --body-quiet-color: #66706a;
+  --body-medium-color: #444b46;
+  --body-loud-color: #000;
+
+  --header-color: #e6f0e8;
+  --header-branding-color: var(--accent);
+  --header-bg: var(--secondary);
+  --header-link-color: var(--primary-fg);
+
+  --breadcrumbs-fg: #cfe3d5;
+  --breadcrumbs-link-fg: #fff;
+  --breadcrumbs-bg: #24553a;
+
+  --link-fg: #2f6b45;
+  --link-hover-color: #1c4a2e;
+  --link-selected-fg: #2f6b45;
+
+  --hairline-color: #e8ebe5;
+  --border-color: #cfd5cc;
+
+  --darkened-bg: #f5f7f3;
+  --selected-bg: #e6f0e8;
+  --selected-row: #fce7ee;
+
+  --button-fg: #fff;
+  --button-bg: var(--secondary);
+  --button-hover-bg: #24553a;
+  --default-button-bg: #24553a;
+  --default-button-hover-bg: var(--secondary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #2c5a3d;
+    --secondary: #24553a;
+    --accent: #f1afc5;
+    --primary-fg: #f7f7f7;
+
+    --body-fg: #e6ebe6;
+    --body-bg: #151916;
+    --body-quiet-color: #9aa69e;
+    --body-medium-color: #c9d1cb;
+    --body-loud-color: #fff;
+
+    --header-color: #e6f0e8;
+    --breadcrumbs-fg: #b5cdbd;
+    --breadcrumbs-link-fg: #e0e0e0;
+    --breadcrumbs-bg: #1c3a28;
+
+    --link-fg: #7fc496;
+    --link-hover-color: #a8dbb8;
+    --link-selected-fg: #7fc496;
+
+    --hairline-color: #262d28;
+    --border-color: #313a34;
+
+    --darkened-bg: #1d231f;
+    --selected-bg: #24332a;
+    --selected-row: #3d2731;
+
+    --button-bg: #2f6b45;
+    --button-hover-bg: #3d7a54;
+    --default-button-bg: #3d7a54;
+    --default-button-hover-bg: #2f6b45;
+  }
+}
+
+html[data-theme="dark"] {
+  --primary: #2c5a3d;
+  --secondary: #24553a;
+  --accent: #f1afc5;
+  --primary-fg: #f7f7f7;
+
+  --body-fg: #e6ebe6;
+  --body-bg: #151916;
+  --body-quiet-color: #9aa69e;
+  --body-medium-color: #c9d1cb;
+  --body-loud-color: #fff;
+
+  --header-color: #e6f0e8;
+  --breadcrumbs-fg: #b5cdbd;
+  --breadcrumbs-link-fg: #e0e0e0;
+  --breadcrumbs-bg: #1c3a28;
+
+  --link-fg: #7fc496;
+  --link-hover-color: #a8dbb8;
+  --link-selected-fg: #7fc496;
+
+  --hairline-color: #262d28;
+  --border-color: #313a34;
+
+  --darkened-bg: #1d231f;
+  --selected-bg: #24332a;
+  --selected-row: #3d2731;
+
+  --button-bg: #2f6b45;
+  --button-hover-bg: #3d7a54;
+  --default-button-bg: #3d7a54;
+  --default-button-hover-bg: #2f6b45;
+}
+
+/* Django's small icons (the pencil, the eye, the calendar and clock, the sorting
+   and chooser arrows) are pictures with their blue and gold drawn in. The copies in
+   collection/static/admin/img/ are the same pictures in green and pink; they are
+   found first because `collection` is listed before the admin in INSTALLED_APPS. */

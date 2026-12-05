@@ -1,0 +1,48 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talisia: Living plant collection management for teaching and research</title>
+<meta name="description" content="Living plant collection management for teaching and research.">
+<link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
+{# The public front page. Deliberately says nothing about logging in, and links nowhere. #}
+<style>
+  :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --accent: #2f6b45; --pink: #b4557b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151916; --text: #e6ebe6; --muted: #9aa69e; --accent: #7fc496; --pink: #f1afc5; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  figure { margin: 0; min-height: 0; }
+  figure img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
+  .words { align-self: center; padding: 32px clamp(24px, 6vw, 80px); }
+  .words img { width: 56px; height: 56px; display: block; margin-bottom: 12px; }
+  h1 { font-size: clamp(34px, 5vw, 52px); font-weight: 650; letter-spacing: -.01em; margin: 0 0 8px; color: var(--accent); }
+  p { margin: 0 0 12px; max-width: 22em; }
+  .tagline { font-size: 18px; text-wrap: balance; }
+  .rule { width: 48px; height: 3px; border-radius: 2px; background: var(--pink); margin: 20px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  @media (max-width: 700px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; }
+    .words { align-self: start; padding: 24px; }
+  }
+</style>
+</head>
+<body>
+<figure><img src="{% static 'collection/talisia-princeps.webp' %}" width="1067" height="1474"
+  alt="A young tree in a forest, holding a flush of soft pink new leaves above its dark green older ones."></figure>
+<div class="words">
+  <img src="{% static 'collection/leaf.svg' %}" alt="">
+  <h1>Talisia</h1>
+  <p class="tagline">Living plant collection management for teaching and research</p>
+  <div class="rule"></div>
+  <p class="muted"><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</p>
+</div>
+</body>
+</html>

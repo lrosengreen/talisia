@@ -271,10 +271,22 @@ class PageTests(TestCase):
         # A single plant's page counts as part of Plants.
         self.assertContains(self.client.get(Plant.objects.first().get_absolute_url()), plants, html=True)
 
-    def test_bare_address_leads_to_the_collection(self):
+    def test_bare_address_is_a_public_page_that_leads_nowhere(self):
         response = self.client.get("/")
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/collection/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Living plant collection management for teaching and research")
+        self.assertContains(response, "<em>Talisia princeps</em> Oliv.")
+        self.assertContains(response, "Barro Colorado Island, Panama")
+        # Nothing on it points at the collection or the login screen.
+        self.assertNotContains(response, "<a ")
+        self.assertNotContains(response, 'href="/collection')
+        self.assertNotContains(response, "login")
+        # The same page for someone who is logged in: it never redirects.
+        self.client.force_login(self.worker)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_login_and_editing_screens_wear_talisia_colours(self):
+        self.assertContains(self.client.get(reverse("admin:login")), "collection/admin.css")
 
     def test_qr_address_leads_to_plant(self):
         plant = Plant.objects.first()

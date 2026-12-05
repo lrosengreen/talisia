@@ -1,8 +1,12 @@
 {% extends "admin/base.html" %}
 {% load static %}
-{# Django's own header for the editing screens, with the Talisia leaf added. #}
+{# Django's own header for the editing screens, with the Talisia leaf and colours added. #}
 
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'collection/admin.css' %}">
+{% endblock %}
 
 {% block extrahead %}{{ block.super }}
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
