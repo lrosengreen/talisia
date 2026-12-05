@@ -7,7 +7,7 @@
 <p>
   <strong>{{ plant.number }}</strong>
   <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
-  {% if perms.collection.change_plant %}· <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit</a>{% endif %}
+  {% if perms.collection.change_plant %}· <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
   {% if perms.collection.add_plant %}· <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
 </p>
 

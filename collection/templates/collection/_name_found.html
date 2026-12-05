@@ -1,0 +1,47 @@
+{# What the name check found: shown above the form on Add plant and on Edit. #}
+{% if found.taxon %}
+<div class="panel found">
+  <strong>{% include "collection/_name.html" with taxon=found.taxon %}</strong> is already in Talisia{% if found.plants %}, on {{ found.plants }} plant{{ found.plants|pluralize }}{% endif %}.
+  Its details are filled in below, with any gaps filled from Kew. Changing them here changes them for every plant of this name.
+</div>
+{% endif %}
+{% if found.genus_only and found.check.kind == "accepted" %}
+<div class="panel found">
+  The genus <strong><i>{{ found.check.match.name }}</i></strong> is in the Kew checklist, in {{ found.check.match.family }}.
+  This name gives no species, so only the family and group are filled in below. The rest is yours to add.
+</div>
+{% elif found.check.kind == "accepted" %}
+<div class="panel found">
+  Found in the Kew checklist: <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong>, an accepted name.
+  {% if found.check.match.powo_url %}<a href="{{ found.check.match.powo_url }}" target="_blank" rel="noopener">See it at Kew</a>{% endif %}
+</div>
+{% elif found.check.kind == "synonym" %}
+<div class="panel found unsure">
+  <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong> is a synonym of
+  <strong><i>{{ found.check.accepted.name }}</i> {{ found.check.accepted.authors }}</strong>, the name Kew accepts.<br>
+  <a href="?name={{ found.check.accepted.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}">Use the accepted name</a>
+  <div class="muted">The family and native range below are those of the accepted name.</div>
+</div>
+{% elif found.check.kind == "unresolved" %}
+<div class="panel found unsure">
+  Kew lists <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong> but has not placed it ({{ found.check.match.status|lower }}), so check the details below.
+</div>
+{% elif found.check.kind == "similar" %}
+<div class="panel found unsure">
+  <strong>{{ found.parsed.botanical_name }}</strong> is not in the Kew checklist. Did you mean:
+  <ul>
+    {% for similar in found.check.similar %}
+    <li><a href="?name={{ similar.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}"><i>{{ similar.name }}</i></a> {{ similar.authors }}{% if not similar.stands %} <span class="muted">({{ similar.status|lower }})</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  If the name is right as typed, fill in the details below by hand.
+</div>
+{% elif found.checked and not found.taxon %}
+<div class="panel found unsure">
+  <strong>{{ found.parsed.botanical_name }}</strong> is not in the Kew checklist, which covers vascular plants only. Fill in the details by hand.
+</div>
+{% elif found and checklist and not found.taxon %}
+<div class="panel found unsure">This name has no Latin part to look up, so fill in the details by hand.</div>
+{% elif found and not found.taxon %}
+<div class="panel found unsure">Name checking is not set up on this computer, so fill in the details by hand.</div>
+{% endif %}

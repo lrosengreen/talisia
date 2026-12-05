@@ -1,6 +1,8 @@
-"""The Add plant form: one screen that creates whatever records a new plant needs."""
+"""The forms of the plant pages: Add plant, which creates whatever records a new plant
+needs, and Edit, which changes them from one screen."""
 
 from django import forms
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -146,6 +148,36 @@ def chosen_location(data):
     return Location.named(data.get("new_location", "")) or data["location"]
 
 
+def family_named(name, group):
+    """The family typed in a form, created if it is new, with its group brought up to date."""
+    if not name:
+        return None
+    family = Family.objects.filter(name__iexact=name).first()
+    if family is None:
+        return Family.objects.create(name=name, group=group)
+    if group and family.group != group:
+        family.group = group
+        family.save()
+    return family
+
+
+def source_named(name):
+    """The source typed in a form, created if it is new. None for a blank."""
+    name = clean_text(name)
+    if not name:
+        return None
+    return Source.objects.filter(name__iexact=name).first() or Source.objects.create(name=name)
+
+
+def new_taxon(full_name, **details):
+    """A name not yet in the collection, split into its Latin and cultivar parts."""
+    parsed = parse_name(full_name)
+    return Taxon.objects.create(
+        full_name=parsed["full_name"], botanical_name=parsed["botanical_name"],
+        cultivar=parsed["cultivar"], is_hybrid=parsed["is_hybrid"], **details,
+    )
+
+
 class AddPlantForm(forms.Form):
     # The name
     full_name = forms.CharField(label="Scientific name", max_length=200)
@@ -215,14 +247,7 @@ class AddPlantForm(forms.Form):
     def save(self):
         """Create the plants, and the name, family, source and accession they need."""
         data = self.cleaned_data
-        family = None
-        if data["family"]:
-            family = Family.objects.filter(name__iexact=data["family"]).first()
-            if family is None:
-                family = Family.objects.create(name=data["family"], group=data["group"])
-            elif data["group"] and family.group != data["group"]:
-                family.group = data["group"]
-                family.save()
+        family = family_named(data["family"], data["group"])
 
         details = {
             "author": clean_text(data["author"]),
@@ -231,11 +256,9 @@ class AddPlantForm(forms.Form):
         }
         taxon = Taxon.objects.filter(full_name__iexact=data["full_name"]).first()
         if taxon is None:
-            parsed = parse_name(data["full_name"])
-            taxon = Taxon.objects.create(
-                full_name=parsed["full_name"], botanical_name=parsed["botanical_name"],
-                cultivar=parsed["cultivar"], is_hybrid=parsed["is_hybrid"], family=family,
-                powo_id=data["powo_id"], name_status=data["name_status"] or "unchecked", **details,
+            taxon = new_taxon(
+                data["full_name"], family=family, powo_id=data["powo_id"],
+                name_status=data["name_status"] or "unchecked", **details,
             )
         else:
             # A name already in use: what was typed here corrects it; blanks change nothing.
@@ -249,11 +272,7 @@ class AddPlantForm(forms.Form):
                 taxon.name_status = data["name_status"] or taxon.name_status
             taxon.save()
 
-        source = None
-        if clean_text(data["source"]):
-            name = clean_text(data["source"])
-            source = Source.objects.filter(name__iexact=name).first() or Source.objects.create(name=name)
-
+        source = source_named(data["source"])
         location = chosen_location(data)
         acquired = data["date_acquired"]
         accession = Accession.objects.create(
@@ -319,3 +338,214 @@ class AddToAccessionForm(forms.Form):
             )
             for position in range(data["count"])
         ]
+
+
+class EditPlantForm(forms.Form):
+    """Everything usually changed about one plant, on one screen.
+
+    A plant's details live in three records. Its name is shared by every plant of that
+    name, its acquisition by the other plants of its accession, and the rest is its own.
+    The form shows all three together and saves each change where it belongs.
+
+    A changed name does not rename the old one for everybody. It moves this accession
+    (or, if asked, every accession of the old name) to the new name, which is looked
+    up first in the same way as on Add plant.
+    """
+
+    # The name
+    full_name = forms.CharField(label="Scientific name", max_length=200)
+    author = forms.CharField(label="Author", max_length=200, required=False)
+    family = forms.CharField(max_length=100, required=False)
+    group = forms.ChoiceField(choices=BLANK + choices.GROUPS, required=False)
+    common_name = forms.CharField(max_length=200, required=False)
+    native_range = forms.CharField(label="Where native", max_length=300, required=False)
+    powo_id = forms.CharField(required=False, widget=forms.HiddenInput)
+    name_status = forms.CharField(required=False, widget=forms.HiddenInput)
+    # The name whose details the name fields were last filled in for.
+    checked_name = forms.CharField(required=False, widget=forms.HiddenInput)
+    rename_scope = forms.ChoiceField(choices=[("accession", ""), ("all", "")], required=False)
+
+    # The acquisition
+    id_qualifier = forms.CharField(
+        label="Doubt about the name", max_length=20, required=False,
+        help_text="Leave blank if the name is certain. Otherwise ?, cf. or aff.",
+    )
+    date_acquired = forms.DateField(
+        required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Leave blank if unknown.",
+    )
+    source = forms.CharField(label="Acquired from", max_length=200, required=False)
+    received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
+    parentage = forms.CharField(max_length=300, required=False)
+
+    # The plant
+    location = forms.ModelChoiceField(
+        Location.objects.select_related("parent"), required=False, empty_label="—"
+    )
+    new_location = NewLocationField()
+    legacy_number = forms.CharField(
+        label="Old number", max_length=30, required=False,
+        help_text="The number on an earlier label, if there is one. It stays searchable.",
+    )
+    status = forms.ChoiceField(choices=choices.STATUSES)
+    value = forms.DecimalField(label="Value ($)", max_digits=10, decimal_places=2, min_value=0, required=False)
+    value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+
+    NAME = NAME_FIELDS
+    ACQUISITION = ("id_qualifier", "date_acquired", "source", "received_as", "parentage")
+    PLANT = ("location", "new_location", "legacy_number", "status", "value", "value_basis", "notes")
+
+    def __init__(self, *args, plant, with_values=False, new_locations=False,
+                 may_name=True, may_acquire=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.plant = plant
+        self.may_name, self.may_acquire = may_name, may_acquire
+        self.fields["location"].label_from_instance = lambda place: place.path
+        if settings.NUMBERS_MAY_CHANGE:
+            self.fields["date_acquired"].help_text = (
+                "Leave blank if unknown. A date in another year moves the plant's number to that year."
+            )
+        unwanted = []
+        if not with_values:
+            unwanted += ["value", "value_basis"]
+        if not new_locations:
+            unwanted += ["new_location"]
+        if not may_name:  # the name belongs to every plant that has it
+            unwanted += [*self.NAME, "powo_id", "name_status", "checked_name", "rename_scope"]
+        if not may_acquire:
+            unwanted += self.ACQUISITION
+        for name in unwanted:
+            del self.fields[name]
+
+    @staticmethod
+    def values_of(plant):
+        """What the form shows for a plant as it stands."""
+        accession, taxon = plant.accession, plant.accession.taxon
+        return {
+            "full_name": taxon.full_name, "author": taxon.author,
+            "family": taxon.family.name if taxon.family else "",
+            "group": taxon.family.group if taxon.family else "",
+            "common_name": taxon.common_name, "native_range": taxon.native_range,
+            "powo_id": taxon.powo_id, "name_status": taxon.name_status, "checked_name": taxon.full_name,
+            "rename_scope": "accession",
+            "id_qualifier": accession.id_qualifier, "date_acquired": accession.date_acquired,
+            "source": accession.source.name if accession.source else "",
+            "received_as": accession.received_as, "parentage": accession.parentage,
+            "location": plant.location_id, "legacy_number": plant.legacy_number, "status": plant.status,
+            "value": plant.value, "value_basis": plant.value_basis, "notes": plant.notes,
+        }
+
+    def _some(self, names):
+        return [self[name] for name in names if name in self.fields]
+
+    def name_fields(self):
+        return self._some(self.NAME)
+
+    def acquisition_fields(self):
+        return self._some(self.ACQUISITION)
+
+    def plant_fields(self):
+        return self._some(self.PLANT)
+
+    def clean_full_name(self):
+        return parse_name(tidy_name(self.cleaned_data["full_name"]))["full_name"]
+
+    def clean_family(self):
+        return clean_text(self.cleaned_data["family"]).capitalize()
+
+    def clean_legacy_number(self):
+        return self.cleaned_data["legacy_number"].strip()
+
+    def clean(self):
+        data = super().clean()
+        if data.get("group") and not data.get("family"):
+            self.add_error("family", "Give the family that this group belongs to.")
+        return data
+
+    @transaction.atomic
+    def save(self, user=None):
+        """Save every change where it belongs. Returns what the person should be told."""
+        data = self.cleaned_data
+        plant = self.plant
+        accession, taxon = plant.accession, plant.accession.taxon
+        told = []
+        today = timezone.localdate()
+
+        if self.may_name:
+            target = taxon
+            typed = data["full_name"]
+            if typed.lower() != taxon.full_name.lower():
+                target = Taxon.objects.filter(full_name__iexact=typed).first()
+                if target is None:
+                    target = new_taxon(typed, powo_id=data["powo_id"], name_status=data["name_status"] or "unchecked")
+                others = list(taxon.accessions.exclude(pk=accession.pk)) if data.get("rename_scope") == "all" else []
+                for other in others:
+                    other.taxon = target
+                    other.save()
+                accession.taxon = target
+                # The printed labels show the old name.
+                Plant.objects.filter(accession__in=[accession, *others]).update(label_exported_on=None)
+                moved = Plant.objects.filter(accession__in=[accession, *others]).count()
+                told.append(
+                    f"The name is now {target.full_name}"
+                    + (f" for {moved} plants" if moved > 1 else "")
+                    + ". New labels are needed."
+                )
+                if not taxon.accessions.exclude(pk=accession.pk).exists():
+                    told.append(f"No plant is called {taxon.full_name} any more, so that name was removed.")
+                    accession.save()  # off the old name before it goes
+                    taxon.delete()
+            elif typed != taxon.full_name:
+                # Only the capitals differ: a correction to the spelling of the same name.
+                parsed = parse_name(typed)
+                target.full_name, target.botanical_name = parsed["full_name"], parsed["botanical_name"]
+                target.cultivar, target.is_hybrid = parsed["cultivar"], parsed["is_hybrid"]
+            target.author = clean_text(data["author"])
+            target.common_name = clean_text(data["common_name"])
+            target.native_range = clean_range(data["native_range"])
+            target.family = family_named(data["family"], data["group"])
+            if data["powo_id"] and not target.powo_id:
+                target.powo_id = data["powo_id"]
+                target.name_status = data["name_status"] or target.name_status
+            target.save()
+
+        if self.may_acquire:
+            accession.id_qualifier = data["id_qualifier"].strip()
+            accession.date_acquired = data["date_acquired"]
+            accession.source = source_named(data["source"])
+            accession.received_as = data["received_as"]
+            accession.parentage = clean_text(data["parentage"])
+        accession.save()
+        if accession.renumbered_from:
+            told.append(f"{accession.renumbered_from} is now {accession.number}, to match its date. New labels are needed.")
+
+        # Saving the accession may have renumbered its plants, so start from what is stored.
+        plant = Plant.objects.select_related("accession__taxon", "location__parent").get(pk=plant.pk)
+        was_at, was_status = plant.location, plant.status
+        plant.location = chosen_location(data)
+        plant.legacy_number = data["legacy_number"]
+        plant.status = data["status"]
+        if "value" in self.fields:
+            plant.value, plant.value_basis = data["value"], data["value_basis"]
+        plant.notes = data["notes"].strip()
+        plant.save()
+        if plant.location != was_at:
+            plant.events.create(date=today, user=user, kind="moved", note=moved_note(was_at, plant.location))
+        if plant.status != was_status:
+            labels = dict(choices.STATUSES)
+            plant.events.create(
+                date=today, user=user, kind="died" if plant.status == "dead" else "note",
+                note=f"Status changed from {labels[was_status].lower()} to {labels[plant.status].lower()}.",
+            )
+        self.plant = plant
+        return told
+
+
+def moved_note(was, now):
+    """The history line for a plant whose recorded location was changed."""
+    if was is None:
+        return f"Placed in {now.path}."
+    if now is None:
+        return f"Location cleared; was {was.path}."
+    return f"Moved from {was.path} to {now.path}."

@@ -1,0 +1,120 @@
+{% extends "collection/base.html" %}
+{% block title %}Edit {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<h1>Edit {{ plant.number }} <span class="muted" style="font-size:15px;font-weight:400">{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</span></h1>
+
+<form method="post" id="edit-form">
+  {% csrf_token %}
+  {# First in the form, so that Enter in any box saves and does not press Check name. #}
+  <button tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Save</button>
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+  {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
+
+  {% if new_name %}
+  <div class="panel found unsure" id="renaming">
+    <strong>Saving changes the name</strong> from
+    {% include "collection/_name.html" with taxon=taxon %} to
+    <strong>{% include "collection/_name.html" with taxon=new_taxon %}</strong>.
+    Check its details below. Nothing is changed until you choose Save, and the labels will then need printing again.
+    {% if other_plants %}
+    <div style="margin-top:10px">
+      <label style="display:block;padding:4px 0"><input type="radio" name="rename_scope" value="accession" style="width:auto"{% if form.rename_scope.value != "all" %} checked{% endif %}>
+        Only accession {{ accession.number }}{% if siblings %} ({{ siblings|length|add:1 }} plants){% endif %}: this plant was misidentified</label>
+      <label style="display:block;padding:4px 0"><input type="radio" name="rename_scope" value="all" style="width:auto"{% if form.rename_scope.value == "all" %} checked{% endif %}>
+        All {{ name_plants }} plants called {{ taxon.full_name }}: the old name was a mistake</label>
+    </div>
+    {% elif siblings %}
+    <div class="muted">This also renames {% for sibling in siblings %}{{ sibling.number }}{% if not forloop.last %}, {% endif %}{% endfor %}, in the same accession.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% include "collection/_name_found.html" %}
+
+  {% if form.name_fields %}
+  <div class="panel">
+    <h2>The name</h2>
+    {% if not new_name and name_plants > 1 %}
+    <p class="muted" style="margin-top:0">Shared by the {{ name_plants }} plants called {{ taxon.full_name }}. A change to these details changes it for all of them.</p>
+    {% endif %}
+    <div class="entry">
+      <div class="full">
+        <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+        <div class="actions">
+          <span style="flex:1 1 240px">{{ form.full_name }}</span>
+          <button class="act" name="check_name" value="1" formnovalidate>Check name</button>
+        </div>
+        {% for error in form.full_name.errors %}<div class="error">{{ error }}</div>{% endfor %}
+        <div class="help">To give the plant a different name, type it and choose Check name. Talisia looks it up and fills in its details{% if not new_name %}; for the name as it is, Check name fills any gaps below from Kew{% endif %}.</div>
+      </div>
+      {% for field in form.name_fields %}{% if field.name != "full_name" %}{% include "collection/_field.html" %}{% endif %}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if form.acquisition_fields %}
+  <div class="panel">
+    <h2>The acquisition <span class="muted" style="font-weight:400">{{ accession.number }}</span></h2>
+    {% if siblings %}
+    <p class="muted" style="margin-top:0">Shared with {% for sibling in siblings %}{{ sibling.number }}{% if not forloop.last %}, {% endif %}{% endfor %}, which arrived with this plant. A change here changes it for {% if siblings|length == 1 %}both{% else %}all of them{% endif %}.</p>
+    {% endif %}
+    <div class="entry">
+      {% for field in form.acquisition_fields %}{% include "collection/_field.html" %}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="panel">
+    <h2>This plant <span class="muted" style="font-weight:400">{{ plant.number }}</span></h2>
+    <div class="entry">
+      {% for field in form.plant_fields %}
+        {% if field.name == "notes" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
+  <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
+  <datalist id="name-list"></datalist>
+  <div class="actions">
+    <button class="act yes">Save</button>
+    <a href="{{ plant.get_absolute_url }}" style="padding:10px 8px">Cancel</a>
+  </div>
+</form>
+
+<p class="muted" style="margin-top:24px;font-size:13px">
+  A move or a change of status made here is added to the plant's history.
+  {% if user.is_staff %}The rarely needed details are in <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit records</a>.{% endif %}
+</p>
+
+<script>
+// Suggestions while typing: names from the checklist, and the families and sources already
+// in use. The page works without this.
+(function () {
+  var box = document.getElementById("id_full_name"), list = document.getElementById("name-list"), timer;
+  var family = document.getElementById("id_family"), source = document.getElementById("id_source");
+  if (family) family.setAttribute("list", "family-list");
+  if (source) source.setAttribute("list", "source-list");
+  if (!box || !window.fetch) return;
+  box.setAttribute("list", "name-list");
+  box.setAttribute("autocomplete", "off");
+  box.addEventListener("input", function () {
+    clearTimeout(timer);
+    if (box.value.trim().length < 3) return;
+    timer = setTimeout(function () {
+      fetch("{% url 'name_suggestions' %}?q=" + encodeURIComponent(box.value))
+        .then(function (reply) { return reply.json(); })
+        .then(function (data) {
+          list.innerHTML = "";
+          data.names.forEach(function (name) {
+            var option = document.createElement("option");
+            option.value = name;
+            list.appendChild(option);
+          });
+        })
+        .catch(function () {});
+    }, 200);
+  });
+})();
+</script>
+{% endblock %}

@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 16, 2026-12-04. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 17, 2026-12-05. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -737,15 +737,46 @@ than of one plant.
   Form fields use text large enough that iPhones do not zoom in, and date fields stay
   inside their box. The pages are checked in the iOS simulator as they are built.
 
+### Editing, the front page and colours as built (2026-12-05)
+
+- **One screen to edit a plant.** A plant's details live in three records, and each had
+  its own editing screen. *Edit* on a plant's page now shows all three together: the
+  name, the acquisition and the plant itself, with one Save. Each part says who else it
+  belongs to ("shared by the 5 plants called…", "shared with LR2024-6/B"), because a
+  change to a name or an acquisition is a change for every plant that has it.
+  - *A changed name* is looked up before it is saved, in the same way as on Add plant, so
+    that the details saved with it are its own. Saving then moves the accession to the
+    new name rather than renaming the old one for everybody. When other accessions have
+    the old name, the page asks which is meant: this plant was misidentified (only this
+    accession), or the old name was a mistake (all of them). A name left with no plants
+    is removed. The plants' labels are marked as needing printing again.
+  - *Check name* on a name as it stands fills the gaps in its details from Kew.
+  - *A move or a change of status* made here adds a line to the plant's history, so
+    moving a plant no longer needs an inventory check to leave a trace.
+  - A blank box clears what was there. Values are shown only to those who may see them.
+    The editing screens remain for the rarely needed fields.
+- **Filling gaps from the list.** When the plant list is filtered on what plants lack
+  (other than photos), each row has a box for it and one Save covers the page. Blank rows
+  are left alone. A date or source filled in for one plant fills it in for its accession,
+  and a family, common name or native range for every plant of the name. A box that
+  cannot be understood is reported and the rest are saved.
+- **The front page.** The bare domain shows a photo of *Talisia princeps*, the name and a
+  tag line. It links nowhere and never redirects, so a visitor is not led to the login
+  screen. People who work in the collection bookmark `/collection/`.
+- **Colours.** The editing screens and the login page use the green of the plant pages
+  and the pink of the leaf in place of Django's blue and gold. The small icons are
+  recoloured copies kept in `collection/static/admin/img/`, which need a look when
+  Django is upgraded.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
 
 - **A review of names already recorded** against the Kew checklist (§6), and the link from
   a synonym to its accepted name.
-- **Moving a plant outside an inventory check** with an event to show for it; today that is
-  an edit in the editing screens that leaves no history.
-- **Change history** of edits to accessions and plants.
+- **Change history** of edits to accessions and plants. A move or a change of status made
+  on the Edit page is in the plant's history; other edits are not recorded, and an edit
+  made in the editing screens leaves only Django's own log.
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for the plant list only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.

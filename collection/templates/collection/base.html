@@ -22,6 +22,7 @@
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   }
   a { color: var(--accent); text-decoration: none; }
+  input, select, textarea, progress { accent-color: var(--accent); }
   a:hover { text-decoration: underline; }
   header.site {
     display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
@@ -83,6 +84,8 @@
   tr.done td { background: var(--accent-soft); }
   td.rowacts { white-space: nowrap; text-align: right; }
   td.rowacts button.act { padding: 8px 12px; }
+  td.fill { padding-top: 4px; padding-bottom: 4px; }
+  td.fill input, td.fill select { max-width: 14em; }
   progress { width: 100%; height: 10px; accent-color: var(--accent); }
   .entry { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }
   .entry label { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
@@ -135,7 +138,7 @@
   <a class="brand" href="{% url 'plant_list' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a>
   {% with here=request.resolver_match.url_name %}
   <nav>
-    <a href="{% url 'plant_list' %}"{% if here == 'plant_list' or here == 'plant_detail' or here == 'photo' %} aria-current="page"{% endif %}>Plants</a>
+    <a href="{% url 'plant_list' %}"{% if here == 'plant_list' or here == 'plant_detail' or here == 'photo' or here == 'edit_plant' %} aria-current="page"{% endif %}>Plants</a>
     {% if perms.collection.add_plant %}<a href="{% url 'add_plant' %}"{% if here == 'add_plant' or here == 'add_to_accession' %} aria-current="page"{% endif %}>Add plant</a>{% endif %}
     {% if user.is_authenticated %}<a href="{% url 'check' %}"{% if here == 'check' %} aria-current="page"{% endif %}>Check</a>{% endif %}
     {% if perms.collection.change_plant %}<a href="{% url 'labels' %}"{% if here == 'labels' %} aria-current="page"{% endif %}>Labels</a>{% endif %}

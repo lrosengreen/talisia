@@ -1769,3 +1769,340 @@ class MissingDetailsTests(TestCase):
     def test_the_value_report_links_to_the_plants_with_no_value(self):
         self.client.force_login(self.manager)
         self.assertContains(self.client.get(reverse("value_report")), "?missing=value")
+
+
+@override_settings(DATA_DIR=KEW_FOLDER, NUMBER_PREFIX="LR")
+class EditPlantTests(TestCase):
+    """One screen changes a plant's name, its acquisition and the plant itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import date
+        cls.araceae = Family.objects.create(name="Araceae", group="monocot")
+        cls.wrong = Taxon.objects.create(
+            full_name="Monstera delicosa", botanical_name="Monstera delicosa", family=cls.araceae,
+            common_name="cheese plant",
+        )
+        cls.bench = Location.objects.create(name="Bench 1")
+        cls.shelf = Location.objects.create(name="Shelf 2")
+        cls.nursery = Source.objects.create(name="A nursery")
+        first = Accession.objects.create(
+            year=2027, taxon=cls.wrong, date_acquired=date(2027, 3, 4), source=cls.nursery
+        )
+        cls.plant = Plant.objects.create(
+            accession=first, location=cls.bench, value=Decimal("20.00"), label_exported_on=date(2027, 4, 1)
+        )
+        cls.sibling = Plant.objects.create(accession=first, label_exported_on=date(2027, 4, 1))
+        cls.other = Plant.objects.create(
+            accession=Accession.objects.create(year=2027, taxon=cls.wrong), label_exported_on=date(2027, 4, 1)
+        )
+        everything = ("change_plant", "change_accession", "change_taxon", "add_location")
+        cls.manager = user_with("manager", "view_values", *everything)
+        cls.worker = user_with("worker", *everything)
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.manager)
+        self.url = reverse("edit_plant", args=[self.plant.pk])
+
+    def values(self, **changes):
+        """What the page would send back if only these boxes were changed."""
+        form = self.client.get(self.url).context["form"]
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        sent.update(changes)
+        return sent
+
+    def save(self, **changes):
+        return self.client.post(self.url, self.values(**changes), follow=True)
+
+    def test_the_plant_page_leads_to_it_and_it_shows_the_plant_as_it_is(self):
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, f'<a href="{self.url}">Edit</a>', html=True)
+        page = self.client.get(self.url)
+        form = page.context["form"]
+        self.assertEqual(form.initial["full_name"], "Monstera delicosa")
+        self.assertEqual(form.initial["source"], "A nursery")
+        self.assertEqual(form.initial["location"], self.bench.pk)
+        # It says what is shared with other plants.
+        self.assertContains(page, "Shared by the 3 plants called Monstera delicosa")
+        self.assertContains(page, f"Shared with {self.sibling.number}")
+
+    def test_one_save_puts_each_change_where_it_belongs(self):
+        from datetime import date
+        page = self.save(
+            common_name="Swiss cheese plant", native_range="Mexico", date_acquired="2027-05-06",
+            source="Another nursery", received_as="cutting", location=self.shelf.pk, status="dead",
+            value="35", value_basis="assessed", legacy_number=" 77 ", notes="Lower leaves yellow.",
+        )
+        self.assertRedirects(page, self.plant.get_absolute_url())
+        self.assertContains(page, f"Saved {self.plant.number}.")
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual(
+            (plant.location, plant.status, plant.value, plant.value_basis, plant.legacy_number, plant.notes),
+            (self.shelf, "dead", Decimal("35"), "assessed", "77", "Lower leaves yellow."),
+        )
+        accession = plant.accession
+        self.assertEqual((accession.date_acquired, accession.received_as), (date(2027, 5, 6), "cutting"))
+        self.assertEqual(accession.source.name, "Another nursery")
+        self.assertEqual(Source.objects.count(), 2)
+        taxon = accession.taxon
+        self.assertEqual((taxon.pk, taxon.common_name, taxon.native_range), (self.wrong.pk, "Swiss cheese plant", "Mexico"))
+        # The move and the death are in the plant's history, under the person's name.
+        notes = {event.kind: (event.note, event.user) for event in plant.events.all()}
+        self.assertEqual(notes["moved"], ("Moved from Bench 1 to Shelf 2.", self.manager))
+        self.assertEqual(notes["died"], ("Status changed from alive to dead.", self.manager))
+
+    def test_saving_with_nothing_changed_changes_nothing(self):
+        before = Plant.objects.filter(pk=self.plant.pk).values().first()
+        self.save()
+        after = Plant.objects.filter(pk=self.plant.pk).values().first()
+        before.pop("updated"), after.pop("updated")
+        self.assertEqual(before, after)
+        self.assertEqual(Event.objects.count(), 0)
+        self.assertEqual(Taxon.objects.get(pk=self.wrong.pk).common_name, "cheese plant")
+
+    def test_a_blank_box_clears_what_was_there(self):
+        self.save(common_name="", source="", location="", family="", group="")
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertIsNone(plant.location)
+        self.assertIsNone(plant.accession.source)
+        self.assertEqual(plant.accession.taxon.common_name, "")
+        self.assertIsNone(plant.accession.taxon.family)
+        self.assertEqual(plant.events.get().note, "Location cleared; was Bench 1.")
+
+    def test_a_new_place_can_be_typed(self):
+        self.save(new_location="Greenhouse > Bench 9")
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual(plant.location.path, "Greenhouse > Bench 9")
+
+    def test_those_who_may_not_see_values_cannot_change_them(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(self.url)
+        self.assertNotIn("value", page.context["form"].fields)
+        self.assertNotContains(page, "20.00")
+        self.save(notes="Repotted.", value="1")
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual((plant.notes, plant.value), ("Repotted.", Decimal("20.00")))
+
+    def test_it_needs_permission(self):
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"status": "dead"}).status_code, 403)
+        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), self.url)
+        # Someone who may change plants but not names or accessions gets the plant's own boxes only.
+        self.client.force_login(user_with("mover", "change_plant"))
+        form = self.client.get(self.url).context["form"]
+        self.assertEqual(set(form.fields), {"location", "legacy_number", "status", "notes"})
+        self.client.post(self.url, {"status": "alive", "location": self.shelf.pk, "full_name": "Welwitschia mirabilis"})
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual((plant.location, plant.accession.taxon), (self.shelf, self.wrong))
+
+    def test_a_mistake_in_a_box_is_shown_and_nothing_is_saved(self):
+        page = self.client.post(self.url, self.values(value="lots", notes="x"))
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("value", page.context["form"].errors)
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).notes, "")
+
+    # Changing the name
+
+    def test_a_new_name_is_looked_up_before_it_is_saved(self):
+        page = self.client.post(self.url, self.values(full_name="Monstera deliciosa", notes="typed too"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Saving changes the name")
+        self.assertContains(page, "an accepted name")
+        form = page.context["form"]
+        # The new name's own details, not those of the name it replaces; the rest as typed.
+        self.assertEqual(form.initial["author"], "Liebm.")
+        self.assertEqual(form.initial["native_range"], "Mexico to Guatemala")
+        self.assertEqual(form.initial["common_name"], "")
+        self.assertEqual(form.initial["checked_name"], "Monstera deliciosa")
+        self.assertEqual(form.initial["notes"], "typed too")
+        # Other accessions have the old name, so the page asks how far the change goes.
+        self.assertContains(page, 'name="rename_scope"', count=2)
+        # Nothing has been changed yet.
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).accession.taxon, self.wrong)
+        self.assertEqual(Taxon.objects.count(), 1)
+
+    def checked(self, name, url=None, **changes):
+        """The boxes as they stand after Check name, ready to be saved."""
+        url = url or self.url
+        shown = self.client.get(url).context["form"]
+        sent = {field: "" if shown.initial.get(field) is None else shown.initial[field] for field in shown.fields}
+        form = self.client.post(url, {**sent, "full_name": name, "check_name": "1"}).context["form"]
+        sent = {field: "" if form.initial.get(field) is None else form.initial[field] for field in form.fields}
+        sent.update(changes)
+        return sent
+
+    def test_a_changed_name_moves_this_accession_only(self):
+        page = self.client.post(self.url, self.checked("Monstera deliciosa"), follow=True)
+        self.assertRedirects(page, self.plant.get_absolute_url())
+        self.assertContains(page, "The name is now Monstera deliciosa for 2 plants. New labels are needed.")
+        right = Taxon.objects.get(full_name="Monstera deliciosa")
+        self.assertEqual((right.author, right.powo_id, right.name_status, right.family), ("Liebm.", "87384-1", "matched", self.araceae))
+        for plant in (self.plant, self.sibling):
+            plant = Plant.objects.get(pk=plant.pk)
+            self.assertEqual(plant.accession.taxon, right)
+            self.assertIsNone(plant.label_exported_on)
+        # The other accession keeps the old name, and its label.
+        other = Plant.objects.get(pk=self.other.pk)
+        self.assertEqual(other.accession.taxon, self.wrong)
+        self.assertIsNotNone(other.label_exported_on)
+        self.assertEqual(Taxon.objects.get(pk=self.wrong.pk).common_name, "cheese plant")
+
+    def test_a_mistaken_name_can_be_put_right_for_every_plant_that_has_it(self):
+        page = self.client.post(self.url, self.checked("Monstera deliciosa", rename_scope="all"), follow=True)
+        self.assertContains(page, "The name is now Monstera deliciosa for 3 plants.")
+        self.assertContains(page, "No plant is called Monstera delicosa any more, so that name was removed.")
+        right = Taxon.objects.get()
+        self.assertEqual(right.full_name, "Monstera deliciosa")
+        self.assertEqual(Plant.objects.filter(accession__taxon=right, label_exported_on__isnull=True).count(), 3)
+
+    def test_a_name_already_in_the_collection_is_used_not_copied(self):
+        known = Taxon.objects.create(full_name="Welwitschia mirabilis", botanical_name="Welwitschia mirabilis", common_name="tree tumbo")
+        sent = self.checked("welwitschia mirabilis")
+        self.assertEqual(sent["common_name"], "tree tumbo")
+        self.client.post(self.url, sent)
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).accession.taxon, known)
+        self.assertEqual(Taxon.objects.count(), 2)
+        self.assertEqual(Taxon.objects.get(pk=known.pk).author, "Hook.f.")  # the gap filled from Kew
+
+    def test_the_only_accession_of_a_name_takes_the_old_name_with_it(self):
+        url = reverse("edit_plant", args=[self.other.pk])
+        Accession.objects.filter(pk=self.plant.accession_id).update(
+            taxon=Taxon.objects.create(full_name="Talisia princeps", botanical_name="Talisia princeps")
+        )
+        # No other accession has the old name now, so there is nothing to choose.
+        asked = self.client.post(url, {"full_name": "Monstera deliciosa", "status": "alive"})
+        self.assertContains(asked, "Saving changes the name")
+        self.assertNotContains(asked, 'name="rename_scope"')
+        page = self.client.post(url, self.checked("Monstera deliciosa", url=url), follow=True)
+        self.assertContains(page, "No plant is called Monstera delicosa any more, so that name was removed.")
+        self.assertFalse(Taxon.objects.filter(pk=self.wrong.pk).exists())
+        self.assertEqual(Plant.objects.get(pk=self.other.pk).accession.taxon.full_name, "Monstera deliciosa")
+
+    def test_check_name_on_the_name_as_it_is_fills_gaps_and_saves_nothing(self):
+        page = self.client.post(self.url, self.values(full_name="Monstera delicosa", check_name="1", notes="kept"))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "Saving changes the name")
+        self.assertContains(page, "Did you mean")
+        self.assertEqual(page.context["form"].initial["notes"], "kept")
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).notes, "")
+
+    def test_a_link_from_the_name_check_offers_that_name(self):
+        page = self.client.get(self.url, {"name": "Monstera deliciosa"})
+        self.assertContains(page, "Saving changes the name")
+        self.assertEqual(page.context["form"].initial["full_name"], "Monstera deliciosa")
+        self.assertEqual(page.context["form"].initial["location"], self.bench.pk)
+
+    def test_only_the_capitals_of_a_name_can_be_corrected_in_place(self):
+        Taxon.objects.filter(pk=self.wrong.pk).update(full_name="Monstera 'thai constellation'", botanical_name="Monstera", cultivar="'thai constellation'")
+        self.save(full_name="Monstera 'Thai Constellation'")
+        taxon = Taxon.objects.get()
+        self.assertEqual((taxon.pk, taxon.full_name, taxon.cultivar), (self.wrong.pk, "Monstera 'Thai Constellation'", "'Thai Constellation'"))
+
+    @override_settings(NUMBERS_MAY_CHANGE=True)
+    def test_a_corrected_year_renumbers_while_numbers_may_change(self):
+        page = self.save(date_acquired="2025-03-04", notes="After the renumbering.")
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual(plant.number, "LR2025-1/A")
+        self.assertEqual(plant.former_numbers, "LR2027-1/A")
+        self.assertEqual(plant.notes, "After the renumbering.")
+        self.assertEqual(Plant.objects.get(pk=self.sibling.pk).former_numbers, "LR2027-1/B")
+        self.assertContains(page, "LR2027-1 is now LR2025-1, to match its date.")
+        self.assertRedirects(page, plant.get_absolute_url())
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class FillGapsTests(TestCase):
+    """A plant list that shows what plants are missing lets it be filled in on the spot."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.bare = Taxon.objects.create(full_name="Unknown fern")
+        accession = Accession.objects.create(year=2027, taxon=cls.bare)
+        cls.first = Plant.objects.create(accession=accession)
+        cls.second = Plant.objects.create(accession=accession)
+        cls.third = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=Taxon.objects.create(full_name="Unknown moss")))
+        cls.bench = Location.objects.create(name="Bench 1")
+        everything = ("change_plant", "change_accession", "change_taxon")
+        cls.manager = user_with("manager", "view_values", *everything)
+        cls.worker = user_with("worker", *everything)
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.manager)
+
+    def fill(self, gap, boxes, **more):
+        sent = {f"fill-{plant.pk}": value for plant, value in boxes.items()}
+        back = reverse("plant_list") + f"?missing={gap}"
+        return self.client.post(reverse("fill_missing"), {"gap": gap, "next": back, **sent, **more}, follow=True)
+
+    def test_the_list_offers_a_box_for_each_plant(self):
+        page = self.client.get(reverse("plant_list"), {"missing": "value"})
+        self.assertContains(page, "Fill them in here.")
+        self.assertContains(page, f'name="fill-{self.first.pk}"')
+        self.assertContains(page, "Save what I filled in")
+        # Not without the filter, and not for a gap that has no box to type in.
+        self.assertNotContains(self.client.get(reverse("plant_list")), "Fill them in here.")
+        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "photo"}), "Fill them in here.")
+
+    def test_values(self):
+        page = self.fill("value", {self.first: "$1,250.5", self.second: "", self.third: "a lot"}, basis="assessed")
+        self.assertRedirects(page, reverse("plant_list") + "?missing=value")
+        first = Plant.objects.get(pk=self.first.pk)
+        self.assertEqual((first.value, first.value_basis), (Decimal("1250.50"), "assessed"))
+        self.assertIsNone(Plant.objects.get(pk=self.second.pk).value)
+        self.assertIsNone(Plant.objects.get(pk=self.third.pk).value)
+        self.assertContains(page, "Filled in the value of 1 plant.")
+        self.assertContains(page, f"{self.third.number}: “a lot” is not an amount.")
+        # The ones still missing are still listed.
+        self.assertEqual(list(page.context["page"].object_list), [self.second, self.third])
+
+    def test_locations_with_a_line_in_the_history(self):
+        self.fill("location", {self.first: str(self.bench.pk), self.third: "nowhere"})
+        first = Plant.objects.get(pk=self.first.pk)
+        self.assertEqual(first.location, self.bench)
+        self.assertEqual(first.events.get().note, "Placed in Bench 1.")
+        self.assertIsNone(Plant.objects.get(pk=self.third.pk).location)
+
+    def test_a_date_filled_in_for_one_plant_is_filled_in_for_its_accession(self):
+        from datetime import date
+        page = self.fill("date", {self.first: "2027-02-03", self.second: "2027-09-09", self.third: "soon"})
+        self.assertEqual(Accession.objects.get(pk=self.first.accession_id).date_acquired, date(2027, 2, 3))
+        self.assertContains(page, f"{self.second.number}: left as it is, because that was filled in already.")
+        self.assertContains(page, f"{self.third.number}: “soon” is not a date.")
+
+    @override_settings(NUMBERS_MAY_CHANGE=True)
+    def test_a_date_in_another_year_renumbers_while_numbers_may_change(self):
+        page = self.fill("date", {self.third: "2019-02-03"})
+        self.assertEqual(Plant.objects.get(pk=self.third.pk).number, "LR2019-1/A")
+        self.assertContains(page, "LR2027-2 is now LR2019-1, to match its date.")
+
+    def test_sources_families_and_the_details_of_a_name(self):
+        Source.objects.create(name="A Nursery")
+        self.fill("source", {self.first: "a nursery", self.third: "Seed swap"})
+        self.assertEqual(Accession.objects.get(pk=self.first.accession_id).source.name, "A Nursery")
+        self.assertEqual(Source.objects.count(), 2)
+        self.fill("family", {self.first: "polypodiaceae"})
+        family = Taxon.objects.get(pk=self.bare.pk).family
+        self.assertEqual((family.name, family.group), ("Polypodiaceae", "fern"))
+        self.fill("common_name", {self.second: "  mystery   fern "})
+        self.fill("native_range", {self.second: "Chile _ Peru"})
+        taxon = Taxon.objects.get(pk=self.bare.pk)
+        self.assertEqual((taxon.common_name, taxon.native_range), ("mystery fern", "Chile – Peru"))
+
+    def test_it_needs_permission(self):
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "value"}), "Fill them in here.")
+        self.assertContains(self.client.get(reverse("plant_list"), {"missing": "location"}), "Fill them in here.")
+        self.assertEqual(self.fill("value", {self.first: "5"}).status_code, 403)
+        self.client.force_login(self.viewer)
+        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "location"}), "Fill them in here.")
+        self.assertEqual(self.fill("location", {self.first: str(self.bench.pk)}).status_code, 403)
+        self.assertIsNone(Plant.objects.get(pk=self.first.pk).value)
+        self.assertIsNone(Plant.objects.get(pk=self.first.pk).location)

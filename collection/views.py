@@ -3,12 +3,12 @@ import io
 import re
 import uuid
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -21,8 +21,12 @@ from django.views.decorators.http import require_POST
 
 from . import checklist, choices, label_reader, photos
 from .family_groups import group_for
-from .forms import AddPlantForm, AddToAccessionForm, suggestions, tidy_name
-from .models import Family, Location, Photo, Plant, Source
+from .forms import (
+    NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, moved_note, source_named, suggestions,
+    tidy_name,
+)
+from .models import Family, Location, Photo, Plant, Source, Taxon
+from .names import clean_range, clean_text, parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
 BY_NUMBER = ("accession__year", "accession__serial", "suffix")
@@ -50,6 +54,26 @@ MISSING = {
     "native_range": ("No native range", Q(accession__taxon__native_range="")),
     "photo": ("No photo", Q(photos__isnull=True)),
 }
+
+
+# The gaps that can be filled in on the plant list itself: the heading of the column of
+# boxes, the record the detail belongs to, and the permission needed to change it.
+FILLS = {
+    "location": {"heading": "Location", "belongs": "plant", "needs": "collection.change_plant"},
+    "value": {"heading": "Value ($)", "belongs": "plant", "needs": "collection.view_values"},
+    "date": {"heading": "Date acquired", "belongs": "accession", "needs": "collection.change_accession"},
+    "source": {"heading": "Acquired from", "belongs": "accession", "needs": "collection.change_accession"},
+    "family": {"heading": "Family", "belongs": "name", "needs": "collection.change_taxon"},
+    "common_name": {"heading": "Common name", "belongs": "name", "needs": "collection.change_taxon"},
+    "native_range": {"heading": "Where native", "belongs": "name", "needs": "collection.change_taxon"},
+}
+
+
+def fillable(user):
+    """The gaps this person may fill in on the plant list."""
+    if not user.has_perm("collection.change_plant"):
+        return []
+    return [gap for gap, fill in FILLS.items() if user.has_perm(fill["needs"])]
 
 
 def missing_choices(with_values):
@@ -111,8 +135,13 @@ def plant_list(request):
         if len(matches) == 1:
             return redirect(matches[0])
     page = Paginator(plants, 50).get_page(request.GET.get("page"))
+    gap = request.GET.get("missing", "")
+    fill = FILLS[gap] if gap in fillable(request.user) and page.paginator.count else None
     return render(request, "collection/plant_list.html", {
         "page": page,
+        "fill": fill and {"gap": gap, **fill},
+        "sources": Source.objects.values_list("name", flat=True) if gap == "source" else [],
+        "value_bases": choices.VALUE_BASES,
         "total": page.paginator.count,
         "params": request.GET,
         "statuses": choices.STATUSES,
@@ -235,6 +264,105 @@ def value_report(request):
             for row in lost
         ],
     })
+
+
+# Filling in gaps on the plant list
+
+class NotFilled(Exception):
+    """Why one box of the plant list could not be saved."""
+
+
+def _fill(plant, gap, typed, request):
+    """Put one typed detail where it belongs. Returns a line to tell the person, or ""."""
+    accession, taxon = plant.accession, plant.accession.taxon
+    if not Plant.objects.filter(MISSING[gap][1], pk=plant.pk).exists():
+        # Filled in since the page was shown, usually through a plant it shares the detail with.
+        raise NotFilled("left as it is, because that was filled in already")
+    if gap == "location":
+        place = _location(typed)
+        if place is None:
+            raise NotFilled("that location is not in the list")
+        plant.location = place
+        plant.save()
+        plant.events.create(
+            date=timezone.localdate(), user=request.user, kind="moved", note=moved_note(None, place)
+        )
+    elif gap == "value":
+        try:
+            value = Decimal(typed.replace("$", "").replace(",", "").strip())
+        except InvalidOperation:
+            raise NotFilled(f"“{typed}” is not an amount")
+        if not value.is_finite() or value < 0 or value >= Decimal("100000000"):
+            raise NotFilled(f"“{typed}” is not an amount")
+        plant.value = value.quantize(Decimal("0.01"))
+        basis = request.POST.get("basis", "")
+        if basis in dict(choices.VALUE_BASES) and not plant.value_basis:
+            plant.value_basis = basis
+        plant.save()
+    elif gap == "date":
+        try:
+            accession.date_acquired = date.fromisoformat(typed)
+        except ValueError:
+            raise NotFilled(f"“{typed}” is not a date")
+        accession.save()
+        if accession.renumbered_from:
+            return f"{accession.renumbered_from} is now {accession.number}, to match its date. New labels are needed."
+    elif gap == "source":
+        if len(clean_text(typed)) > 200:
+            raise NotFilled("that is too long")
+        accession.source = source_named(typed)
+        accession.save()
+    else:
+        text = clean_range(typed) if gap == "native_range" else clean_text(typed)
+        limit = 100 if gap == "family" else Taxon._meta.get_field(gap).max_length
+        if len(text) > limit:
+            raise NotFilled("that is too long")
+        if gap == "family":
+            known = Family.objects.filter(name__iexact=text).first()
+            taxon.family = known or Family.objects.create(name=text.capitalize(), group=group_for(text))
+        else:
+            setattr(taxon, gap, text)
+        taxon.save()
+    return ""
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+@require_POST
+def fill_missing(request):
+    """Save the boxes filled in on a plant list that shows what plants are missing."""
+    gap = request.POST.get("gap", "")
+    if gap not in fillable(request.user):
+        raise PermissionDenied
+    typed = {}
+    for key, value in request.POST.items():
+        if key.startswith("fill-") and value.strip():
+            try:
+                typed[uuid.UUID(key[5:])] = value.strip()
+            except ValueError:
+                pass
+    plants = Plant.objects.select_related("accession__taxon__family", "location").filter(pk__in=typed)
+    filled, told, problems = 0, [], []
+    for plant in plants.order_by(*BY_NUMBER):
+        try:
+            with transaction.atomic():
+                line = _fill(plant, gap, typed[plant.pk], request)
+        except NotFilled as problem:
+            problems.append(f"{plant.number}: {problem}.")
+        else:
+            filled += 1
+            if line:
+                told.append(line)
+    if filled:
+        what = FILLS[gap]["heading"].lower().replace(" ($)", "")
+        messages.success(request, f"Filled in the {what} of {filled} plant{'' if filled == 1 else 's'}.")
+    elif not problems:
+        messages.info(request, "Nothing was filled in.")
+    for line in told:
+        messages.info(request, line)
+    for problem in problems:
+        messages.error(request, problem)
+    return _back(request, reverse("plant_list"))
 
 
 # Inventory checks
@@ -481,6 +609,84 @@ def plant_relabel(request, pk):
     Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
     messages.success(request, f"{plant.number} will be in the next label file.")
     return _back(request, plant)
+
+
+# Editing a plant
+
+def _checked_name(data, typed):
+    """Fill the name fields of a form's values with what is known about a name.
+
+    Returns what was found, for the page to show. The same lookup as on Add plant.
+    """
+    initial, found = suggestions(typed)
+    for name in (*NAME_FIELDS, "powo_id", "name_status"):
+        data[name] = initial.get(name) or ""
+    data["checked_name"] = data["full_name"]
+    if found["parsed"]["qualifier"]:
+        data["id_qualifier"] = found["parsed"]["qualifier"]
+    return found
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+def edit_plant(request, pk):
+    """One screen for everything usually changed about a plant: its name, its acquisition
+    and the plant itself, each saved to the record it belongs to."""
+    plant = get_object_or_404(
+        Plant.objects.select_related("accession__taxon__family", "accession__source", "location__parent"), pk=pk
+    )
+    accession, taxon = plant.accession, plant.accession.taxon
+    options = {
+        "plant": plant,
+        "with_values": request.user.has_perm("collection.view_values"),
+        "new_locations": request.user.has_perm("collection.add_location"),
+        "may_name": request.user.has_perm("collection.change_taxon"),
+        "may_acquire": request.user.has_perm("collection.change_accession"),
+    }
+    found, new_name, form = None, "", None
+    if request.method == "POST":
+        data = request.POST.copy()
+        typed = parse_name(tidy_name(data.get("full_name", "")))["full_name"] if options["may_name"] else ""
+        renaming = bool(typed) and typed.lower() != taxon.full_name.lower()
+        unchecked = renaming and data.get("checked_name", "").strip().lower() != typed.lower()
+        if typed and ("check_name" in data or unchecked):
+            # A new name is looked up before it is saved, so that the details saved with it
+            # are its own and not those of the name it replaces.
+            found = _checked_name(data, typed)
+            form = EditPlantForm(initial=data.dict(), **options)
+        else:
+            form = EditPlantForm(data, **options)
+            if form.is_valid():
+                told = form.save(request.user)
+                messages.success(request, f"Saved {form.plant.number}.")
+                for line in told:
+                    messages.info(request, line)
+                return redirect(form.plant)
+    elif request.GET.get("name") and options["may_name"]:
+        # A link from the name check: "Use the accepted name", or a similar spelling.
+        data = {**EditPlantForm.values_of(plant)}
+        found = _checked_name(data, tidy_name(request.GET["name"]))
+        form = EditPlantForm(initial=data, **options)
+    else:
+        form = EditPlantForm(initial=EditPlantForm.values_of(plant), **options)
+
+    if options["may_name"] and not form.is_bound:
+        proposed = form.initial.get("full_name", "")
+        if proposed.lower() != taxon.full_name.lower():
+            new_name = proposed
+    siblings = list(accession.plants.exclude(pk=plant.pk))
+    return render(request, "collection/edit_plant.html", {
+        "plant": plant, "accession": accession, "taxon": taxon,
+        "form": form, "found": found,
+        "new_name": new_name,
+        "new_taxon": parse_name(new_name) if new_name else None,
+        "siblings": siblings,
+        "name_plants": Plant.objects.filter(accession__taxon=taxon).count(),
+        "other_plants": Plant.objects.filter(accession__taxon=taxon).exclude(accession=accession).count(),
+        "checklist": checklist.version(),
+        "families": Family.objects.values_list("name", flat=True),
+        "sources": Source.objects.values_list("name", flat=True),
+    })
 
 
 # Adding plants
