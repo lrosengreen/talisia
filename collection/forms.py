@@ -115,6 +115,32 @@ class NewLocationField(forms.CharField):
         return value
 
 
+class OldNumbersField(forms.CharField):
+    """The numbers on earlier labels: one for a single plant, or several with commas between."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("label", "Old number")
+        kwargs.setdefault("max_length", 600)
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("help_text", (
+            "The number on an earlier label, if there is one. It stays searchable. "
+            "For several plants, give one each with commas between: 663, 664."
+        ))
+        super().__init__(**kwargs)
+
+
+def old_numbers(form, count):
+    """The old numbers typed in a form, one per plant in order, padded with blanks."""
+    numbers = [part.strip() for part in form.cleaned_data.get("legacy_number", "").split(",")]
+    numbers = [number for number in numbers if number]
+    if len(numbers) > count:
+        plants = "1 plant" if count == 1 else f"{count} plants"
+        form.add_error("legacy_number", f"That is {len(numbers)} old numbers for {plants}.")
+    if any(len(number) > 30 for number in numbers):
+        form.add_error("legacy_number", "An old number can be at most 30 characters.")
+    return numbers + [""] * (count - len(numbers))
+
+
 def chosen_location(data):
     """The location a form asked for: the new one typed, if any, else the one picked."""
     return Location.named(data.get("new_location", "")) or data["location"]
@@ -150,10 +176,7 @@ class AddPlantForm(forms.Form):
         Location.objects.select_related("parent"), required=False, empty_label="—"
     )
     new_location = NewLocationField()
-    legacy_number = forms.CharField(
-        label="Old number", max_length=30, required=False,
-        help_text="The number on an earlier label, if the plant has one. It stays searchable.",
-    )
+    legacy_number = OldNumbersField()
     value = forms.DecimalField(
         label="Value of each plant ($)", max_digits=10, decimal_places=2, min_value=0, required=False
     )
@@ -184,6 +207,8 @@ class AddPlantForm(forms.Form):
         data = super().clean()
         if data.get("group") and not data.get("family"):
             self.add_error("family", "Give the family that this group belongs to.")
+        if data.get("count"):
+            self.old_numbers = old_numbers(self, data["count"])
         return data
 
     @transaction.atomic
@@ -240,21 +265,34 @@ class AddPlantForm(forms.Form):
             Plant.objects.create(
                 accession=accession, location=location, notes=data["notes"].strip(),
                 value=data.get("value"), value_basis=data.get("value_basis", ""),
-                # An old number belongs to one plant: the first, when several are added.
-                legacy_number=data["legacy_number"].strip() if position == 0 else "",
+                legacy_number=self.old_numbers[position],
             )
             for position in range(data["count"])
         ]
 
 
 class AddToAccessionForm(forms.Form):
-    """More plants for an accession that already exists: divisions or cuttings of a plant."""
+    """More plants for an accession that already exists.
+
+    Either plants that arrived with the others and were found or counted later, or
+    divisions and cuttings taken from one of them.
+    """
+
+    ORIGINS = [
+        ("same", "arrived with this plant (same acquisition)"),
+        ("propagated", "are divisions or cuttings of this plant"),
+    ]
 
     count = forms.IntegerField(label="How many new plants", min_value=1, max_value=200, initial=1)
+    origin = forms.ChoiceField(
+        label="The new plants", choices=BLANK + ORIGINS,
+        help_text="Either way they join this accession and take its next letters.",
+    )
     location = forms.ModelChoiceField(
         Location.objects.select_related("parent"), required=False, empty_label="—"
     )
     new_location = NewLocationField()
+    legacy_number = OldNumbersField()
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, new_locations=False, **kwargs):
@@ -263,14 +301,21 @@ class AddToAccessionForm(forms.Form):
         if not new_locations:
             del self.fields["new_location"]
 
+    def clean(self):
+        data = super().clean()
+        if data.get("count"):
+            self.old_numbers = old_numbers(self, data["count"])
+        return data
+
     @transaction.atomic
     def save(self, parent):
         data = self.cleaned_data
         location = chosen_location(data)
         return [
             Plant.objects.create(
-                accession=parent.accession, propagated_from=parent,
-                location=location, notes=data["notes"].strip(),
+                accession=parent.accession,
+                propagated_from=parent if data["origin"] == "propagated" else None,
+                location=location, notes=data["notes"].strip(), legacy_number=self.old_numbers[position],
             )
-            for _ in range(data["count"])
+            for position in range(data["count"])
         ]

@@ -51,6 +51,14 @@ Checklist of Vascular Plants and fills in the author, family, group and native r
 of them can be changed. Saving creates whatever is needed: the family, the name, the source
 and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
 
+### More plants for an accession
+
+When more plants of an accession turn up, or one is divided, open any plant of that
+accession and choose **Add plants to this accession**. The new plants take the next
+letters (`/C`, `/D`, …). The form asks whether they arrived with the others or are
+divisions or cuttings of that plant. Old numbers can be given for each, with commas
+between: `665, 666`.
+
 ### Names without a species
 
 Not every plant has a full species name. For `Medinilla sp. 'Gregori Hambali'`, `Hoya

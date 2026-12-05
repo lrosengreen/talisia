@@ -1,3 +1,4 @@
+from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
 
@@ -88,8 +89,16 @@ class LocationAdmin(admin.ModelAdmin):
     autocomplete_fields = ("parent",)
 
 
+class PlantRowForm(forms.ModelForm):
+    def has_changed(self):
+        # A row added with "Add another Plant" is a new plant even when nothing is typed
+        # in it. Left to itself, the editing screen quietly drops such a row.
+        return self.instance._state.adding or super().has_changed()
+
+
 class PlantInline(admin.TabularInline):
     model = Plant
+    form = PlantRowForm
     extra = 0
     fields = ("number", "legacy_number", "location", "status", "value", "notes")
     readonly_fields = ("number",)

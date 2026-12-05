@@ -22,3 +22,7 @@ photos/
 
 # Photos of real plant labels, used to test the label reader. Personal data, not source.
 example_labels/
+
+# Brother P-touch label layouts. They can carry the data they were connected to.
+*.lbx
+*.lbxs

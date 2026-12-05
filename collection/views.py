@@ -635,7 +635,8 @@ def name_suggestions(request):
 @login_required
 @permission_required("collection.add_plant", raise_exception=True)
 def add_to_accession(request, pk):
-    """Add divisions or cuttings of a plant: new plants in the same accession."""
+    """More plants for the accession a plant belongs to: ones that arrived with it and
+    were found later, or divisions and cuttings taken from it."""
     parent = get_object_or_404(
         Plant.objects.select_related("accession__taxon", "location__parent"), pk=pk
     )
@@ -646,10 +647,14 @@ def add_to_accession(request, pk):
     if request.method == "POST" and form.is_valid():
         plants = form.save(parent)
         numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
-        messages.success(request, f"Added {numbers}, propagated from {parent.number}.")
+        if form.cleaned_data["origin"] == "propagated":
+            messages.success(request, f"Added {numbers}, propagated from {parent.number}.")
+        else:
+            messages.success(request, f"Added {numbers} to accession {parent.accession.number}.")
         return redirect(plants[0])
     return render(request, "collection/add_to_accession.html", {
         "parent": parent, "accession": parent.accession, "taxon": parent.accession.taxon, "form": form,
+        "existing": parent.accession.plants.count(),
     })
 
 

@@ -621,6 +621,14 @@ screens and leaves no event; the walk-through reloads the page after each tap.
 
 ### Add plant refinements as built (2026-12-04)
 
+- **More plants for an accession.** *Add plants to this accession* on a plant's page adds
+  plants to the accession it belongs to, taking the next letters. The form asks whether
+  they arrived with the others and were found or counted later, or are divisions or
+  cuttings of this plant; only the second records a parent. In the editing screens, a
+  row added with *Add another Plant* becomes a plant even when nothing is typed in it.
+- **An old number for each plant.** Where several plants are added at once, old numbers
+  are given with commas between and go to the plants in order.
+
 - **Names with no species.** A word that stands in for a species (`sp.`, `species`,
   `spp.`, `hybrid`, `unknown`, `indet.`) ends the Latin part of a name, so `Medinilla sp.
   'Gregori Hambali'` has `Medinilla` as its Latin part and the rest after it. When only

@@ -697,7 +697,9 @@ class AddPlantTests(TestCase):
         parent = Plant.objects.get()
         page = self.client.get(reverse("add_to_accession", args=[parent.pk]))
         self.assertEqual(page.context["form"].initial["location"], self.bench.pk)
-        self.client.post(reverse("add_to_accession", args=[parent.pk]), {"count": 2, "location": "", "notes": "rooted in water"})
+        self.client.post(reverse("add_to_accession", args=[parent.pk]), {
+            "count": 2, "origin": "propagated", "location": "", "notes": "rooted in water",
+        })
         new = Plant.objects.exclude(pk=parent.pk)
         self.assertEqual([p.number for p in new], [f"{self.year}-1/B", f"{self.year}-1/C"])
         self.assertEqual({p.propagated_from for p in new}, {parent})
@@ -1366,7 +1368,9 @@ class NewLocationTests(TestCase):
         places = {plant.location.path for plant in Plant.objects.exclude(pk=self.plant.pk)}
         self.assertEqual(places, {"Greenhouse > Bench 9"})
         # A division can go to a new place too.
-        self.client.post(reverse("add_to_accession", args=[self.plant.pk]), {"count": 1, "new_location": "Window sill"})
+        self.client.post(reverse("add_to_accession", args=[self.plant.pk]), {
+            "count": 1, "origin": "propagated", "new_location": "Window sill",
+        })
         self.assertEqual(Plant.objects.get(propagated_from=self.plant).location.path, "Window sill")
 
     def test_a_name_that_is_too_long_is_refused_before_anything_is_saved(self):
@@ -1557,3 +1561,90 @@ class AddPlantConvenienceTests(TestCase):
         self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}), 'id="plant-photos"')
         self.add(photos=[camera_photo()])
         self.assertEqual((Plant.objects.count(), Photo.objects.count()), (1, 0))
+
+
+class MorePlantsForAnAccessionTests(TestCase):
+    """Two plants were entered; two more that arrived with them turn up later."""
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Adenium obesum", botanical_name="Adenium obesum")
+        cls.accession = Accession.objects.create(year=2024, serial=6, taxon=taxon)
+        cls.first, cls.second = [Plant.objects.create(accession=cls.accession) for _ in range(2)]
+        cls.adder = user_with("adder", "add_plant")
+        cls.boss = User.objects.create_superuser("boss", password="x")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+        self.address = reverse("add_to_accession", args=[self.first.pk])
+
+    def numbers(self):
+        return list(self.accession.plants.values_list("number", flat=True))
+
+    def test_the_plant_page_leads_to_it(self):
+        self.assertContains(self.client.get(self.first.get_absolute_url()), "Add plants to this accession")
+        page = self.client.get(self.address)
+        self.assertContains(page, "Add plants to accession 2024-6")
+        self.assertContains(page, "has 2 plants so far")
+
+    def test_plants_that_arrived_with_the_others_join_without_a_parent(self):
+        response = self.client.post(self.address, {"count": 2, "origin": "same", "legacy_number": "665, 666"}, follow=True)
+        self.assertContains(response, "Added 2024-6/C to 2024-6/D to accession 2024-6.")
+        self.assertEqual(self.numbers(), ["2024-6/A", "2024-6/B", "2024-6/C", "2024-6/D"])
+        new = Plant.objects.filter(suffix__gt=2).order_by("suffix")
+        self.assertEqual([(plant.legacy_number, plant.propagated_from) for plant in new], [("665", None), ("666", None)])
+        self.assertEqual(Accession.objects.count(), 1)
+
+    def test_divisions_are_linked_to_the_plant_they_came_from(self):
+        response = self.client.post(self.address, {"count": 1, "origin": "propagated"}, follow=True)
+        self.assertContains(response, "propagated from 2024-6/A")
+        self.assertEqual(Plant.objects.get(number="2024-6/C").propagated_from, self.first)
+
+    def test_it_asks_which_and_counts_the_old_numbers(self):
+        self.assertContains(self.client.post(self.address, {"count": 1}), "This field is required.")
+        page = self.client.post(self.address, {"count": 2, "origin": "same", "legacy_number": "665, 666, 667"})
+        self.assertContains(page, "That is 3 old numbers for 2 plants.")
+        self.assertEqual(len(self.numbers()), 2)
+        # Fewer numbers than plants is fine: the rest have none.
+        self.client.post(self.address, {"count": 2, "origin": "same", "legacy_number": "665"})
+        self.assertEqual(sorted(Plant.objects.values_list("legacy_number", flat=True)), ["", "", "", "665"])
+
+    def test_add_plant_also_takes_an_old_number_for_each_plant(self):
+        self.client.post(reverse("add_plant"), {"full_name": "Adenium arabicum", "count": 3, "legacy_number": "70, 71"})
+        new = Plant.objects.filter(accession__taxon__full_name="Adenium arabicum").order_by("suffix")
+        self.assertEqual([plant.legacy_number for plant in new], ["70", "71", ""])
+        page = self.client.post(reverse("add_plant"), {"full_name": "Adenium boehmianum", "count": 1, "legacy_number": "80, 81"})
+        self.assertContains(page, "That is 2 old numbers for 1 plant.")
+
+    def edit_records(self, *rows):
+        """Save the accession in Edit records with new plant rows added at the bottom."""
+        self.client.force_login(self.boss)
+        address = reverse("admin:collection_accession_change", args=[self.accession.pk])
+        page = self.client.get(address)
+        data = {k: ("" if v is None else v) for k, v in page.context["adminform"].form.initial.items()}
+        data["extra"] = "{}"
+        formset = page.context["inline_admin_formsets"][0].formset
+        forms = list(formset.forms)
+        data.update({f"{formset.prefix}-TOTAL_FORMS": len(forms) + len(rows), f"{formset.prefix}-INITIAL_FORMS": len(forms)})
+        for index, form in enumerate(forms):
+            for name in form.fields:
+                value = form.initial.get(name, "")
+                data[f"{formset.prefix}-{index}-{name}"] = "" if value is None else value
+            data[f"{formset.prefix}-{index}-id"] = str(form.instance.pk)
+            data[f"{formset.prefix}-{index}-accession"] = str(self.accession.pk)
+        for index, row in enumerate(rows, start=len(forms)):
+            blank = {"legacy_number": "", "location": "", "status": "alive", "value": "", "notes": "",
+                     "id": "", "accession": str(self.accession.pk)}
+            data.update({f"{formset.prefix}-{index}-{name}": value for name, value in {**blank, **row}.items()})
+        return self.client.post(address, data, follow=True)
+
+    def test_rows_added_in_edit_records_become_plants_even_when_left_blank(self):
+        response = self.edit_records({}, {"legacy_number": "666"})
+        self.assertContains(response, "was changed successfully")
+        self.assertEqual(self.numbers(), ["2024-6/A", "2024-6/B", "2024-6/C", "2024-6/D"])
+        self.assertEqual(Plant.objects.get(number="2024-6/D").legacy_number, "666")
+
+    def test_saving_in_edit_records_without_adding_changes_nothing(self):
+        self.edit_records()
+        self.assertEqual(self.numbers(), ["2024-6/A", "2024-6/B"])
+        self.assertFalse(Event.objects.exists())

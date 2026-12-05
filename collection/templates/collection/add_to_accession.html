@@ -1,17 +1,21 @@
 {% extends "collection/base.html" %}
-{% block title %}Propagate {{ parent.number }} · Talisia{% endblock %}
+{% block title %}Add to {{ accession.number }} · Talisia{% endblock %}
 {% block content %}
 <p class="muted"><a href="{{ parent.get_absolute_url }}">← {{ parent.number }}</a></p>
-<h1>Add a division or cutting</h1>
+<h1>Add plants to accession {{ accession.number }}</h1>
 <p>
-  New plants of {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %},
-  propagated from <strong>{{ parent.number }}</strong>. They are the same individual genetically, so they join
-  accession {{ accession.number }} and take its next letters.
+  More plants of {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}.
+  Accession {{ accession.number }} has {{ existing }} plant{{ existing|pluralize }} so far; the new ones take the next letters.
 </p>
-<p class="muted">For plants grown from this plant's seed, use <a href="{% url 'add_plant' %}?name={{ taxon.full_name|urlencode }}">Add plant</a> instead: they get an accession of their own.</p>
+<p class="muted">
+  Use this for plants that arrived with {{ parent.number }} and were found or counted later, and for divisions and
+  cuttings taken from it. For plants grown from its seed, or bought separately, use
+  <a href="{% url 'add_plant' %}?name={{ taxon.full_name|urlencode }}">Add plant</a> instead: they get an accession of their own.
+</p>
 
 <form method="post">
   {% csrf_token %}
+  {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
   <div class="panel">
     <div class="entry">
       {% for field in form %}
