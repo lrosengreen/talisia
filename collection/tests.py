@@ -444,13 +444,16 @@ class LabelTests(TestCase):
         rows = self.rows(self.client.get(reverse("labels"), {"download": self.today.isoformat()}))
         self.assertEqual(rows[0], [
             "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
-            "accession_number", "qr_url",
+            "plant_number", "qr_url", "family", "date_acquired", "source", "location", "old_number",
         ])
         plant = Plant.objects.get(legacy_number="663")
         self.assertEqual(rows[1], [
             "Welwitschia mirabilis", "Welwitschia mirabilis", "", "", "Namibia",
             "2020-1/A", f"https://talisia.org/p/{plant.pk}",
+            "Welwitschiaceae", "10/29/2020", "Desert Seed Co.", "Bench 1", "663",
         ])
+        # Every row has every column, so nothing shifts when a value is missing.
+        self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
         self.assertEqual(len(rows), 3)
 
     def test_everywhere_skips_plants_that_left_and_undo_restores(self):

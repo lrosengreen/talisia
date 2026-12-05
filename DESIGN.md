@@ -313,8 +313,16 @@ QR code itself from a text field. Talisia therefore only has to export the right
 | `cultivar` | `'Dragon Scale'` | Alternative: the part to leave upright |
 | `common_name` | `dragon scale alocasia` | Yes |
 | `native_range` | `Borneo` | Yes |
-| `accession_number` | `LR2027-1/B` | Yes |
+| `plant_number` | `LR2027-1/B` | Yes |
 | `qr_url` | `https://talisia.org/p/0193a7c2-…` | Yes, turned into the QR code by P-touch |
+| `family` | `Araceae` | Yes |
+| `date_acquired` | `10/29/2020` | Yes; month/day/year, as on the labels already in use |
+| `source` | `California Carnivores` | If wanted |
+| `location` | `Greenhouse > Bench 3` | No; for sorting the printed labels |
+| `old_number` | `663` | No; for finding the pot a new label belongs to |
+
+The first row of the file holds the column names. New columns are only ever added at the
+end, and none is renamed, so a template keeps working.
 
 One template serves every plant. The full name is exported both whole and split, so the
 template can use either: the single field for simplicity, or the two parts if italics for the

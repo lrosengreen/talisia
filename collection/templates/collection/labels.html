@@ -52,7 +52,8 @@
 {% endif %}
 
 <h2>The file</h2>
-<p>Columns, always in this order: {% for column in columns %}<code>{{ column }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+<p>The first row names the columns: {% for column in columns %}<code>{{ column }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+<p class="muted">A label does not have to use them all. <code>scientific_name</code> is the whole name; <code>botanical_name</code> and <code>cultivar</code> are the same name in two parts, for a label that puts only the Latin part in italics. <code>old_number</code> is there to find the pot a new label belongs to.</p>
 <p class="muted">To print labels for any other set of plants, filter the <a href="{% url 'plant_list' %}">plant list</a> and choose "Label file for these". That does not change which plants need a label.</p>
 <form class="actions" method="get">
   <label for="encoding" class="muted">Text encoding</label>

@@ -326,11 +326,12 @@ def check(request):
 
 # Labels
 
-# The order of these columns is fixed: a P-touch label template refers to them by
-# position, so adding or moving one would break templates already made.
+# The first row of the file holds these names, and a P-touch label template refers to
+# the columns by them. Once templates exist, add new columns at the end and never rename
+# or reorder, or the templates stop finding their data.
 LABEL_COLUMNS = [
     "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
-    "accession_number", "qr_url",
+    "plant_number", "qr_url", "family", "date_acquired", "source", "location", "old_number",
 ]
 LABEL_ENCODINGS = [
     ("utf-8-sig", "UTF-8"),
@@ -347,14 +348,21 @@ def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
     text = io.StringIO(newline="")
     writer = csv.writer(text, lineterminator="\r\n")
     writer.writerow(LABEL_COLUMNS)
-    plants = plants.select_related("accession__taxon", "location").order_by(
-        "location__name", "accession__taxon__full_name", *BY_NUMBER
-    )
+    plants = plants.select_related(
+        "accession__taxon__family", "accession__source", "location__parent"
+    ).order_by("location__name", "accession__taxon__full_name", *BY_NUMBER)
     for plant in plants:
-        taxon = plant.accession.taxon
+        accession = plant.accession
+        taxon = accession.taxon
         writer.writerow([
             plant.label_name, taxon.botanical_name, taxon.cultivar, taxon.common_name,
             taxon.native_range, plant.number, plant.qr_url,
+            taxon.family.name if taxon.family else "",
+            # Month/day/year, as on the labels already in the collection.
+            accession.date_acquired.strftime("%m/%d/%Y") if accession.date_acquired else "",
+            accession.source.name if accession.source else "",
+            plant.location.path if plant.location else "",
+            plant.legacy_number,
         ])
     response = HttpResponse(text.getvalue().encode(encoding, errors="replace"), content_type="text/csv")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'

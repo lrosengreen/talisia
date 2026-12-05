@@ -134,8 +134,14 @@ and removing locations is done under *Edit records → Locations*.
 
 **Labels** makes a CSV file for the plants that still need a label. In Brother P-touch
 Editor, connect that file as the database for a label template and place its columns on
-the label; give the `qr_url` column to a QR code object. The columns never change order, so
-a template keeps working.
+the label; give the `qr_url` column to a QR code object. The first row of the file holds
+the column names, and they never change, so a template keeps working. Besides the name,
+number and QR address, each row has the family, date acquired, source, location and old
+number.
+
+There are two ways to choose the plants. **Labels** takes the plants that have never had a
+label, everywhere or in one location, and remembers that they were exported. For any other
+group, search or filter the **Plants** list and choose *Label file for these*.
 
 ## Logins for other people
 
