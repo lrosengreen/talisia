@@ -611,6 +611,23 @@ matching can run at any time afterwards.
 Not built: a deliberate *move* outside an inventory check still goes through the editing
 screens and leaves no event; the walk-through reloads the page after each tap.
 
+### Add plant refinements as built (2026-12-04)
+
+- **Names with no species.** A word that stands in for a species (`sp.`, `species`,
+  `spp.`, `hybrid`, `unknown`, `indet.`) ends the Latin part of a name, so `Medinilla sp.
+  'Gregori Hambali'` has `Medinilla` as its Latin part and the rest after it. When only
+  the genus is found in the checklist and the name says more than the genus, as also for
+  `Hoya 'Mathilde'`, the family and group are filled in, the name's status is *Genus
+  matched, no species given*, and author and native range are left blank rather than
+  taken from the genus. "species" is written `sp.`. Names recorded before this were split
+  again by a migration.
+- **The location carries over.** Add plant offers the location of the plant this person
+  added last, for two hours, with a line saying where it came from. It is remembered in
+  the login session, so it is per person and per device. Saving without a location shows
+  a reminder pointing to *It is somewhere else*.
+- **Photos in the form.** Pictures chosen in Add plant are reduced in the browser and
+  saved with the plant when the form is saved; with several plants they go on the first.
+
 ### Number format as built (2026-12-04)
 
 Numbers changed from `2026-42A` to `LR2026-42/A`, for the reasons in §5. Existing plants

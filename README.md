@@ -51,6 +51,22 @@ Checklist of Vascular Plants and fills in the author, family, group and native r
 of them can be changed. Saving creates whatever is needed: the family, the name, the source
 and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
 
+### Names without a species
+
+Not every plant has a full species name. For `Medinilla sp. 'Gregori Hambali'`, `Hoya
+'Mathilde'` or `Paphiopedilum Maudiae`, Talisia looks up the genus alone and fills in the
+family and group; the author and native range are left for you, because the genus's own
+do not describe the plant. "species" or "sp" typed after a genus is written `sp.`, and
+`spp.`, `hybrid` and `unknown` are understood the same way. On labels the genus is the
+part in italics.
+
+### Location and photos while adding
+
+The Location field starts as the place you put the last plant you added, for two hours
+after adding it, and says so underneath. Saving a plant with no location shows a reminder.
+**Add photos of the plant** in the same form takes pictures that are saved with the plant;
+when several plants are added at once they go on the first.
+
 ### Plant numbers
 
 A number such as `LR2026-42/A` has four parts: a prefix for the collection, the year the

@@ -1384,3 +1384,173 @@ class NewLocationTests(TestCase):
         self.assertContains(response, "nothing recorded")
         self.client.post(reverse("add_plant"), {"full_name": "Carica papaya", "count": 1, "new_location": "Shed"})
         self.assertEqual(Location.objects.count(), 0)
+
+
+class NamesWithoutSpeciesTests(TestCase):
+    """Plants known only to genus, and garden names hung on a genus."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant", "change_plant")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+
+    def test_sp_is_not_taken_for_a_species(self):
+        for typed, full, latin, rest in [
+            ("Medinilla species 'Gregori Hambali'", "Medinilla sp. 'Gregori Hambali'", "Medinilla", "sp. 'Gregori Hambali'"),
+            ("Medinilla sp 'Gregori Hambali'", "Medinilla sp. 'Gregori Hambali'", "Medinilla", "sp. 'Gregori Hambali'"),
+            ("Medinilla sp.", "Medinilla sp.", "Medinilla", "sp."),
+            ("Begonia sp. U614", "Begonia sp. U614", "Begonia", "sp. U614"),
+            ("Tillandsia sp. nov.", "Tillandsia sp. nov.", "Tillandsia", "sp. nov."),
+            ("Hoya sp. aff. carnosa", "Hoya sp. aff. carnosa", "Hoya", "sp. aff. carnosa"),
+            ("Phalaenopsis hybrid", "Phalaenopsis hybrid", "Phalaenopsis", "hybrid"),
+            ("Medinilla spp", "Medinilla spp.", "Medinilla", "spp."),
+            # The species is known here; only what follows it is not Latin.
+            ("Hydrangea paniculata hybrid", "Hydrangea paniculata hybrid", "Hydrangea paniculata", "hybrid"),
+            # Ordinary names are untouched, including ones that merely start like "sp".
+            ("Hoya carnosa", "Hoya carnosa", "Hoya carnosa", ""),
+            ("Medinilla speciosa", "Medinilla speciosa", "Medinilla speciosa", ""),
+            ("Impatiens niamniamensis 'Here's Hybrid'", "Impatiens niamniamensis 'Here's Hybrid'",
+             "Impatiens niamniamensis", "'Here's Hybrid'"),
+        ]:
+            parsed = parse_name(typed)
+            self.assertEqual((parsed["full_name"], parsed["botanical_name"], parsed["cultivar"]), (full, latin, rest), typed)
+
+    def test_the_genus_gives_the_family_and_nothing_is_made_up(self):
+        page = self.client.get(reverse("add_plant"), {"name": "talisia species 'Gregori Hambali'"})
+        self.assertContains(page, "This name gives no species")
+        self.assertNotContains(page, "Did you mean")
+        initial = page.context["form"].initial
+        self.assertEqual(initial["full_name"], "Talisia sp. 'Gregori Hambali'")
+        self.assertEqual((initial["family"], initial["group"], initial["name_status"]), ("Sapindaceae", "eudicot", "genus"))
+        # The genus's author and range do not describe this plant.
+        self.assertEqual((initial.get("author"), initial.get("native_range"), initial.get("powo_id")), ("", "", ""))
+
+    def test_saved_with_the_genus_as_its_latin_part(self):
+        page = self.client.get(reverse("add_plant"), {"name": "Monstera 'Thai Constellation'"})
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        self.client.post(reverse("add_plant"), data)
+        taxon = Taxon.objects.get()
+        self.assertEqual(
+            (taxon.full_name, taxon.botanical_name, taxon.cultivar, taxon.name_status, taxon.family.name),
+            ("Monstera 'Thai Constellation'", "Monstera", "'Thai Constellation'", "genus", "Araceae"),
+        )
+        # On a label the genus is the part in italics.
+        rows = self.client.get(reverse("plant_list"), {"format": "labels"}).content.decode("utf-8-sig").splitlines()
+        self.assertIn("Monstera 'Thai Constellation',Monstera,'Thai Constellation'", rows[1])
+
+    def test_a_genus_alone_or_a_full_species_is_as_before(self):
+        genus = self.client.get(reverse("add_plant"), {"name": "Talisia"}).context["form"].initial
+        self.assertEqual((genus["author"], genus["name_status"]), ("Aubl.", "matched"))
+        species = self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}).context["form"].initial
+        self.assertEqual((species["author"], species["name_status"]), ("Oliv.", "matched"))
+
+    def test_names_already_recorded_are_split_again(self):
+        import importlib
+        from django.apps import apps
+        family = Family.objects.create(name="Melastomataceae")
+        stale = Taxon.objects.create(
+            full_name="Medinilla species 'Gregori Hambali'", botanical_name="Medinilla species",
+            cultivar="'Gregori Hambali'", family=family, common_name="kept",
+        )
+        # Two spellings of one name: the second cannot take the same tidied name.
+        Taxon.objects.create(full_name="Begonia sp. U614", botanical_name="Begonia sp.", cultivar="U614")
+        twin = Taxon.objects.create(full_name="Begonia species U614", botanical_name="Begonia species", cultivar="U614")
+        fine = Taxon.objects.create(full_name="Hoya carnosa", botanical_name="Hoya carnosa")
+        importlib.import_module("collection.migrations.0008_name_without_species").reparse(apps, None)
+        stale.refresh_from_db(); twin.refresh_from_db(); fine.refresh_from_db()
+        self.assertEqual(
+            (stale.full_name, stale.botanical_name, stale.cultivar, stale.common_name, stale.family),
+            ("Medinilla sp. 'Gregori Hambali'", "Medinilla", "sp. 'Gregori Hambali'", "kept", family),
+        )
+        self.assertEqual((twin.full_name, twin.botanical_name, twin.cultivar), ("Begonia species U614", "Begonia", "sp. U614"))
+        self.assertEqual((fine.full_name, fine.botanical_name), ("Hoya carnosa", "Hoya carnosa"))
+
+
+class AddPlantConvenienceTests(TestCase):
+    """The location is carried over from the plant added before, and photos can be added at once."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant", "add_photo")
+        cls.plain = user_with("plain", "add_plant")
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(MEDIA_ROOT=folder.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.client.force_login(self.adder)
+
+    def form(self, name="Talisia princeps"):
+        return self.client.get(reverse("add_plant"), {"name": name}).context["form"]
+
+    def add(self, **more):
+        return self.client.post(reverse("add_plant"), {"full_name": "Talisia princeps", "count": 1, **more}, follow=True)
+
+    def test_the_next_plant_is_offered_the_same_location(self):
+        self.assertIsNone(self.form().initial.get("location"))
+        self.add(location=self.bench.pk)
+        form = self.form("Monstera deliciosa")
+        self.assertEqual(form.initial["location"], self.bench.pk)
+        self.assertIn("Where you put the last plant you added", form.fields["location"].help_text)
+
+    def test_but_not_hours_later_and_not_for_someone_else(self):
+        self.add(location=self.bench.pk)
+        session = self.client.session
+        session["last_location"] = {**session["last_location"], "at": session["last_location"]["at"] - 3 * 3600}
+        session.save()
+        self.assertIsNone(self.form().initial.get("location"))
+        self.add(location=self.bench.pk)
+        self.client.force_login(self.plain)
+        self.assertIsNone(self.form().initial.get("location"))
+
+    def test_a_removed_location_is_not_offered(self):
+        place = Location.objects.create(name="Temporary shelf")
+        self.add(location=place.pk)
+        Plant.objects.all().delete()
+        place.delete()
+        self.assertIsNone(self.form().initial.get("location"))
+
+    def test_saving_without_a_location_says_so(self):
+        response = self.add()
+        self.assertContains(response, "No location was given.")
+        self.assertNotContains(self.add(location=self.bench.pk), "No location was given.")
+        # Leaving it out once does not forget where the plants before it went.
+        self.add()
+        self.assertEqual(self.form().initial["location"], self.bench.pk)
+
+    def test_photos_chosen_on_the_form_are_saved_with_the_plant(self):
+        self.assertContains(self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}), 'id="plant-photos"')
+        response = self.add(count=2, photos=[camera_photo(name="a.jpg"), camera_photo(name="b.jpg")], taken=["2022-01-02"])
+        self.assertContains(response, "2 photos added.")
+        first, second = Plant.objects.order_by("suffix")
+        self.assertEqual((first.photos.count(), second.photos.count()), (2, 0))
+        # The first picture says when it was taken itself; the browser's date is the fallback.
+        self.assertEqual({str(photo.date) for photo in first.photos.all()}, {"2021-06-15"})
+        self.assertEqual({photo.added_by for photo in first.photos.all()}, {self.adder})
+
+    def test_a_file_that_is_not_a_picture_does_not_stop_the_plant_being_added(self):
+        notes = SimpleUploadedFile("notes.txt", b"not a picture", content_type="text/plain")
+        response = self.add(photos=[notes])
+        self.assertContains(response, "could not be opened as a picture")
+        self.assertEqual((Plant.objects.count(), Photo.objects.count()), (1, 0))
+
+    def test_photos_need_permission(self):
+        self.client.force_login(self.plain)
+        self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}), 'id="plant-photos"')
+        self.add(photos=[camera_photo()])
+        self.assertEqual((Plant.objects.count(), Photo.objects.count()), (1, 0))

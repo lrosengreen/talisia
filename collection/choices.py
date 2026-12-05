@@ -61,6 +61,7 @@ LOCATION_KINDS = [
 NAME_STATUSES = [
     ("unchecked", "Not yet checked"),
     ("matched", "Matched"),
+    ("genus", "Genus matched, no species given"),
     ("synonym", "Synonym"),
     ("unmatched", "No match found"),
     ("manual", "Set by hand"),

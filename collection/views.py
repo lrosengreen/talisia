@@ -453,6 +453,7 @@ def add_plant(request):
     new_locations = request.user.has_perm("collection.add_location")
     name = tidy_name(request.GET.get("name", ""))
     form = found = None
+    with_photos = request.user.has_perm("collection.add_photo")
     if request.method == "POST":
         form = AddPlantForm(request.POST, with_values=with_values, new_locations=new_locations)
         if form.is_valid():
@@ -460,6 +461,18 @@ def add_plant(request):
             numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
             messages.success(request, f"Added {numbers}: {plants[0].accession.taxon.full_name}.")
             request.session.pop("label_reading", None)
+            if with_photos:
+                _save_photos(request, plants[0])
+            if plants[0].location:
+                # The next plant is probably going to the same place.
+                request.session["last_location"] = {
+                    "id": str(plants[0].location_id), "at": timezone.now().timestamp(),
+                }
+            else:
+                messages.info(request, (
+                    "No location was given. If you know where it is, "
+                    "set it under “It is somewhere else” below."
+                ))
             return redirect(plants[0])
         name = request.POST.get("full_name", "")
     elif name:
@@ -469,16 +482,62 @@ def add_plant(request):
             _use_label(initial, label, with_values)
             found["label"] = label
             found["same_number"] = _plants_numbered(label["number"])
+        same_place = _last_location(request)
+        if same_place:
+            initial["location"] = same_place.pk
         form = AddPlantForm(initial=initial, with_values=with_values, new_locations=new_locations)
+        if same_place:
+            form.fields["location"].help_text = (
+                "Where you put the last plant you added. Change it if this one is going somewhere else."
+            )
     return render(request, "collection/add_plant.html", {
         "name": name,
         "label_reader": label_reader.available(),
         "form": form,
         "found": found,
+        "with_photos": with_photos,
         "checklist": checklist.version(),
         "families": Family.objects.values_list("name", flat=True) if form else [],
         "sources": Source.objects.values_list("name", flat=True) if form else [],
     })
+
+
+# How long Add plant goes on suggesting the location of the plant added before.
+SAME_PLACE_FOR = timedelta(hours=2)
+
+
+def _last_location(request):
+    """Where this person put the last plant they added, if that was not long ago."""
+    last = request.session.get("last_location") or {}
+    try:
+        recent = timezone.now().timestamp() - float(last["at"]) <= SAME_PLACE_FOR.total_seconds()
+    except (KeyError, TypeError, ValueError):
+        return None
+    return _location(last.get("id")) if recent else None
+
+
+def _save_photos(request, plant):
+    """Save the pictures sent with a form as photos of this plant, and say how it went."""
+    uploads = request.FILES.getlist("photos")
+    days = request.POST.getlist("taken")  # one per picture, from the browser
+    saved, problems = 0, []
+    for position, upload in enumerate(uploads[:photos.MOST_AT_ONCE]):
+        try:
+            taken = date.fromisoformat(days[position]) if position < len(days) else None
+        except ValueError:
+            taken = None
+        try:
+            photos.add(plant, upload, request.user, taken)
+            saved += 1
+        except photos.PhotoError as problem:
+            problems.append(str(problem))
+    if saved:
+        messages.success(request, "Photo added." if saved == 1 else f"{saved} photos added.")
+    for problem in sorted(set(problems)):
+        messages.error(request, problem)
+    if len(uploads) > photos.MOST_AT_ONCE:
+        messages.error(request, f"Only the first {photos.MOST_AT_ONCE} were added. Add the rest in another go.")
+    return len(uploads)
 
 
 def _use_label(initial, label, with_values):
@@ -592,26 +651,7 @@ def add_to_accession(request, pk):
 def add_photos(request, pk):
     """Pictures chosen on a plant's page."""
     plant = get_object_or_404(Plant, pk=pk)
-    uploads = request.FILES.getlist("photos")
-    days = request.POST.getlist("taken")  # one per picture, from the browser
-    saved, problems = 0, []
-    for position, upload in enumerate(uploads[:photos.MOST_AT_ONCE]):
-        try:
-            taken = date.fromisoformat(days[position]) if position < len(days) else None
-        except ValueError:
-            taken = None
-        try:
-            photos.add(plant, upload, request.user, taken)
-            saved += 1
-        except photos.PhotoError as problem:
-            problems.append(str(problem))
-    if saved:
-        messages.success(request, "Photo added." if saved == 1 else f"{saved} photos added.")
-    for problem in sorted(set(problems)):
-        messages.error(request, problem)
-    if len(uploads) > photos.MOST_AT_ONCE:
-        messages.error(request, f"Only the first {photos.MOST_AT_ONCE} were added. Add the rest in another go.")
-    if not uploads:
+    if not _save_photos(request, plant):
         messages.error(request, "No picture was chosen.")
     return redirect(plant.get_absolute_url() + "#photos")
 

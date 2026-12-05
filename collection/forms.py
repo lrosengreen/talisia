@@ -71,6 +71,15 @@ def suggestions(name):
         "powo_id": result.match.powo_id,
         "name_status": "synonym" if result.kind == "synonym" else "matched",
     }
+    # Only the genus was found, and the name says more than the genus: Medinilla sp.
+    # 'Gregori Hambali', Hoya 'Mathilde', Paphiopedilum Maudiae. The family and group
+    # hold for any plant of the genus; its author and its whole range do not describe
+    # this plant, so they are left for a person to fill in.
+    found["genus_only"] = result.match.rank == "Genus" and bool(taxon.cultivar if taxon else parsed["cultivar"])
+    if found["genus_only"]:
+        kew.update(author="", native_range="", powo_id="")
+        if result.kind != "synonym":
+            kew["name_status"] = "genus"
     if taxon:
         # The collection's own record wins; Kew only fills what it leaves blank.
         if not taxon.powo_id:
@@ -85,7 +94,7 @@ def suggestions(name):
     initial["full_name"] = " ".join(part for part in (result.match.name, parsed["cultivar"]) if part)
     # A cultivar of a species already in the collection shares its common name.
     relative = Taxon.objects.filter(botanical_name__iexact=result.match.name).exclude(common_name="").first()
-    if relative:
+    if relative and not found["genus_only"]:
         initial["common_name"] = relative.common_name
     return initial, found
 

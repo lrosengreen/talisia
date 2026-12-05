@@ -8,6 +8,16 @@ _GENUS = re.compile(r"[A-Z][a-z-]+\.?")          # Hoya, Blc.
 _EPITHET = re.compile(r"[a-z][a-z-]*\.?")        # baginda, var., sp.
 _QUALIFIED = re.compile(r"^([A-Z][a-z-]+) (cf|aff)\.? (?=[a-z])")
 
+# Words that stand where a species name would be when the species is not known, not
+# yet named, or the plant is a hybrid of unrecorded parents: Medinilla sp. 'Gregori
+# Hambali'. They are not Latin, so the Latin part of such a name ends before them. The
+# value is how the word is written once tidied.
+_NO_SPECIES = {
+    "sp": "sp.", "species": "sp.", "spec": "sp.", "spp": "spp.",
+    "hybrid": "hybrid", "hybrids": "hybrids", "unknown": "unknown",
+    "unidentified": "unidentified", "indet": "indet.",
+}
+
 
 def clean_text(value):
     """Straight quotes, single spaces, no stray spaces at the ends."""
@@ -33,6 +43,12 @@ def parse_name(value):
 
     >>> parse_name("Alocasia baginda 'Dragon Scale'")["botanical_name"]
     'Alocasia baginda'
+
+    A name with no species keeps only its genus as the Latin part, and "species" is
+    written the usual way:
+
+    >>> parse_name("Medinilla species 'Gregori Hambali'")["full_name"]
+    "Medinilla sp. 'Gregori Hambali'"
     """
     name = clean_name(value)
     qualifier = ""
@@ -48,11 +64,16 @@ def parse_name(value):
     latin = []
     if tokens and _GENUS.fullmatch(tokens[0]):
         latin.append(tokens[0])
-        for token in tokens[1:]:
+        for position, token in enumerate(tokens[1:], start=1):
+            word = token.rstrip(".").lower()
+            if word in _NO_SPECIES and token == token.lower():
+                tokens[position] = _NO_SPECIES[word]
+                break
             if token == "×" or _EPITHET.fullmatch(token):
                 latin.append(token)
             else:
                 break
+        name = " ".join(tokens)
     # A trailing hybrid sign belongs to what follows it (a cross between named clones).
     while latin and latin[-1] == "×":
         latin.pop()

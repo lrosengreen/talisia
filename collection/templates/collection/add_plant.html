@@ -49,7 +49,12 @@
   Its details are filled in below, with any gaps filled from Kew. Changing them here changes them for every plant of this name.
 </div>
 {% endif %}
-{% if found.check.kind == "accepted" %}
+{% if found.genus_only and found.check.kind == "accepted" %}
+<div class="panel found">
+  The genus <strong><i>{{ found.check.match.name }}</i></strong> is in the Kew checklist, in {{ found.check.match.family }}.
+  This name gives no species, so only the family and group are filled in below. The rest is yours to add.
+</div>
+{% elif found.check.kind == "accepted" %}
 <div class="panel found">
   Found in the Kew checklist: <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong>, an accepted name.
   {% if found.check.match.powo_url %}<a href="{{ found.check.match.powo_url }}" target="_blank" rel="noopener">See it at Kew</a>{% endif %}
@@ -85,7 +90,7 @@
 <div class="panel found unsure">Name checking is not set up on this computer, so fill in the details by hand.</div>
 {% endif %}
 
-<form method="post" action="{% url 'add_plant' %}">
+<form method="post" action="{% url 'add_plant' %}" enctype="multipart/form-data" id="plant-form">
   {% csrf_token %}
   {{ form.powo_id }}{{ form.name_status }}
   {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
@@ -105,6 +110,17 @@
       {% endfor %}
     </div>
   </div>
+
+  {% if with_photos %}
+  <div class="panel">
+    <h2>Photos</h2>
+    <div class="actions">
+      <span class="photo-button quiet" id="plant-photo-button"><span id="plant-photo-text">Add photos of the plant</span><input type="file" name="photos" id="plant-photos" accept="image/*" multiple aria-label="Take or choose photos of the plant"></span>
+      <span class="muted" id="plant-photo-count" aria-live="polite"></span>
+    </div>
+    <p class="muted" style="font-size:13px;margin-bottom:0">Optional. They are saved with the plant when you choose Add to the collection. With several plants, they go on the first.</p>
+  </div>
+  {% endif %}
 
   <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
@@ -156,6 +172,53 @@
     window.addEventListener("pageshow", function () {
       photoText.textContent = "Take or choose a photo";
       document.getElementById("label-button").classList.remove("busy");
+    });
+  }
+  // Photos of the plant itself wait in the form until it is saved. Each is made smaller in
+  // the browser as soon as it is chosen, so that saving is quick on a weak signal.
+  var plantPhotos = document.getElementById("plant-photos");
+  if (plantPhotos) {
+    var plantForm = document.getElementById("plant-form");
+    var plantText = document.getElementById("plant-photo-text");
+    var plantCount = document.getElementById("plant-photo-count");
+    var shrinking = null;
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    var smaller = function (file) {
+      return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
+        var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+      }).then(function (blob) {
+        return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
+      }).catch(function () { return file; });
+    };
+    plantPhotos.addEventListener("change", function () {
+      var chosen = Array.prototype.slice.call(plantPhotos.files || []);
+      Array.prototype.slice.call(plantForm.querySelectorAll("input[name=taken]")).forEach(function (old) { old.remove(); });
+      plantCount.textContent = !chosen.length ? "" : chosen.length === 1 ? "1 photo chosen" : chosen.length + " photos chosen";
+      plantText.textContent = chosen.length ? "Choose different photos" : "Add photos of the plant";
+      chosen.forEach(function (file) {  // the day each picture is from, as far as the browser knows
+        var d = new Date(file.lastModified || Date.now()), taken = document.createElement("input");
+        taken.type = "hidden"; taken.name = "taken";
+        taken.value = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+        plantForm.appendChild(taken);
+      });
+      if (!chosen.length || !window.createImageBitmap || !window.DataTransfer) return;
+      var ready = new DataTransfer();
+      shrinking = chosen.reduce(function (before, file) {
+        return before.then(function () { return smaller(file); }).then(function (made) { ready.items.add(made); });
+      }, Promise.resolve()).then(function () { plantPhotos.files = ready.files; }).catch(function () {}).then(function () {
+        shrinking = null;
+      });
+    });
+    // Saving while pictures are still being made smaller waits for them to finish.
+    plantForm.addEventListener("submit", function (event) {
+      if (!shrinking) return;
+      event.preventDefault();
+      shrinking.then(function () { plantForm.submit(); });
     });
   }
   if (!box || !window.fetch) return;
