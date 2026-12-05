@@ -126,6 +126,13 @@ Where a picture was taken is not kept. Photos are only shown to people who are l
 The files are stored in a folder named `photos` beside the database. `backup_database`
 copies the database only, so back that folder up as well.
 
+## Finding plants with something missing
+
+The **Plants** list has a *Missing…* filter: no location, no value, no date acquired, no
+source, no family, no common name, no native range, or no photo. It combines with the
+search box and the other filters, and the CSV and label downloads follow it. The value
+report links straight to the plants that have no value.
+
 ## Checking plants and printing labels
 
 **Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or

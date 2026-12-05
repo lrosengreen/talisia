@@ -10,7 +10,7 @@
   <div class="card"><div class="muted">Plants with a value</div><div class="big">{{ valued|intcomma }}</div></div>
 </div>
 {% if unvalued %}
-<p class="note">{{ unvalued|intcomma }} living plant{{ unvalued|pluralize }} ha{{ unvalued|pluralize:"s,ve" }} no value yet, so the total is an underestimate.</p>
+<p class="note">{{ unvalued|intcomma }} living plant{{ unvalued|pluralize }} ha{{ unvalued|pluralize:"s,ve" }} no value yet, so the total is an underestimate. <a href="{% url 'plant_list' %}?missing=value">List {{ unvalued|pluralize:"it,them" }}</a></p>
 {% else %}
 <p class="muted">Every living plant has a value.</p>
 {% endif %}

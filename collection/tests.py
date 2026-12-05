@@ -1704,3 +1704,56 @@ class MorePlantsForAnAccessionTests(TestCase):
         Plant.objects.filter(pk=self.first.pk).update(extra={"Bench": "old 12"})
         for address in (accession, plant):
             self.assertIn("extra", self.client.get(address).context["adminform"].form.fields)
+
+
+class MissingDetailsTests(TestCase):
+    """The plant list can show the plants that lack a given detail."""
+
+    @classmethod
+    def setUpTestData(cls):
+        family = Family.objects.create(name="Caricaceae", group="eudicot")
+        full = Taxon.objects.create(full_name="Carica papaya", family=family, common_name="papaya", native_range="Mexico")
+        bare = Taxon.objects.create(full_name="Unknown fern")
+        bench = Location.objects.create(name="Bench 1")
+        source = Source.objects.create(name="A nursery")
+        from datetime import date
+        cls.complete = Plant.objects.create(
+            accession=Accession.objects.create(year=2027, taxon=full, date_acquired=date(2027, 1, 2), source=source),
+            location=bench, value=Decimal("12.50"),
+        )
+        cls.sparse = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=bare))
+        Photo.objects.create(plant=cls.complete, image="plants/x.jpg", small="plants/x-small.jpg")
+        cls.manager = user_with("manager", "view_values")
+        cls.worker = user_with("worker")
+
+    def found(self, **params):
+        return list(self.client.get(reverse("plant_list"), params).context["page"].object_list)
+
+    def test_each_kind_of_gap_finds_the_plant_that_has_it(self):
+        self.client.force_login(self.manager)
+        self.assertEqual(self.found(), [self.complete, self.sparse])
+        for gap in ("location", "value", "date", "source", "family", "common_name", "native_range", "photo"):
+            self.assertEqual(self.found(missing=gap), [self.sparse], gap)
+        # Combined with the other filters, and ignored when it is not a known gap.
+        self.assertEqual(self.found(missing="value", q="papaya"), [])
+        self.assertEqual(self.found(missing="nonsense"), [self.complete, self.sparse])
+
+    def test_the_choice_is_offered_and_remembered_on_the_page(self):
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("plant_list"), {"missing": "value"})
+        self.assertContains(page, '<option value="value" selected>No value</option>', html=True)
+        self.assertContains(page, "1 plant")
+        # The CSV and label downloads follow the same filter.
+        rows = self.client.get(reverse("plant_list"), {"missing": "value", "format": "csv"}).content.decode("utf-8-sig")
+        self.assertEqual(len(rows.strip().splitlines()), 2)
+
+    def test_gaps_in_values_are_only_for_those_who_may_see_values(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("plant_list"))
+        self.assertNotContains(page, "No value")
+        self.assertContains(page, "No location")
+        self.assertEqual(self.found(missing="value"), [self.complete, self.sparse])
+
+    def test_the_value_report_links_to_the_plants_with_no_value(self):
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(reverse("value_report")), "?missing=value")

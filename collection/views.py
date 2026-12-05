@@ -38,7 +38,26 @@ SORTS = {
 NO_SLASH = re.compile(r"^([A-Za-z]*\d{4}-\d+)([A-Za-z]+)$")
 
 
-def filtered_plants(params):
+# Details a plant can lack, for the "missing" filter of the plant list: what the list
+# shows for each, and how to find the plants that lack it.
+MISSING = {
+    "location": ("No location", Q(location__isnull=True)),
+    "value": ("No value", Q(value__isnull=True)),
+    "date": ("No date acquired", Q(accession__date_acquired__isnull=True)),
+    "source": ("No source", Q(accession__source__isnull=True)),
+    "family": ("No family", Q(accession__taxon__family__isnull=True)),
+    "common_name": ("No common name", Q(accession__taxon__common_name="")),
+    "native_range": ("No native range", Q(accession__taxon__native_range="")),
+    "photo": ("No photo", Q(photos__isnull=True)),
+}
+
+
+def missing_choices(with_values):
+    """The details that can be filtered on. Values are only for those who may see them."""
+    return [(key, label) for key, (label, _) in MISSING.items() if with_values or key != "value"]
+
+
+def filtered_plants(params, with_values=False):
     """The plants matching the search box and filters in a request."""
     plants = Plant.objects.select_related(
         "accession__taxon__family", "accession__source", "location__parent"
@@ -61,6 +80,8 @@ def filtered_plants(params):
         plants = plants.filter(last_checked__isnull=True)
     elif params.get("check") in dict(choices.CHECK_RESULTS):
         plants = plants.filter(last_check_result=params["check"])
+    if params.get("missing") in dict(missing_choices(with_values)):
+        plants = plants.filter(MISSING[params["missing"]][1])
 
     for word in params.get("q", "").split():
         slashed = NO_SLASH.sub(r"\1/\2", word)  # 2024-12A typed without its slash means 2024-12/A
@@ -78,9 +99,10 @@ def filtered_plants(params):
 
 @login_required
 def plant_list(request):
-    plants = filtered_plants(request.GET)
+    with_values = request.user.has_perm("collection.view_values")
+    plants = filtered_plants(request.GET, with_values)
     if request.GET.get("format") == "csv":
-        return plants_csv(plants, request.user.has_perm("collection.view_values"))
+        return plants_csv(plants, with_values)
     if request.GET.get("format") == "labels":
         return labels_csv(plants, request.session.get("label_encoding"))
     if request.GET.get("go"):
@@ -95,6 +117,7 @@ def plant_list(request):
         "params": request.GET,
         "statuses": choices.STATUSES,
         "check_results": choices.CHECK_RESULTS,
+        "missing": missing_choices(with_values),
         "groups": choices.GROUPS,
         "families": Family.objects.all(),
         "locations": Location.objects.select_related("parent"),

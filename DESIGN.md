@@ -726,6 +726,9 @@ than of one plant.
 - **The Extra box.** Saving a record in the editing screens with its `extra` box emptied
   failed with a server error. An empty box now means nothing, and the box is shown only
   for records that have something in it.
+- **Finding gaps.** The plant list filters on what a plant lacks: location, value, date
+  acquired, source, family, common name, native range or photo. Only people who may see
+  values are offered the value filter.
 - **The QR address** accepts a code in capitals or with a slash on the end. A code that
   belongs to no plant here gets a page that shows the code and says why that happens,
   most often a label printed from another copy of the collection, with a box to find

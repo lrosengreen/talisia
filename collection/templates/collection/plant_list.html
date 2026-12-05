@@ -38,6 +38,12 @@
       <option value="{{ value }}" {% if params.check == value %}selected{% endif %}>Last check: {{ label|lower }}</option>
     {% endfor %}
   </select>
+  <select name="missing" aria-label="Missing details">
+    <option value="">Missing…</option>
+    {% for value, label in missing %}
+      <option value="{{ value }}" {% if params.missing == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
   {% if params.sort %}<input type="hidden" name="sort" value="{{ params.sort }}">{% endif %}
   <button class="go">Search</button>
 </form>
