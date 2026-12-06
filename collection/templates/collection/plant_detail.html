@@ -2,7 +2,7 @@
 {% load humanize %}
 {% block title %}{{ plant.number }} · Talisia{% endblock %}
 {% block content %}
-<p class="muted"><a href="{% url 'plant_list' %}">← Plants</a></p>
+<p class="muted"><a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a></p>
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="muted" style="font-size:15px;font-weight:400">{{ taxon.author }}</span>{% endif %}</h1>
 <p>
   <strong>{{ plant.number }}</strong>

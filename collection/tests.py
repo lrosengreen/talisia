@@ -635,7 +635,8 @@ class AddPlantTests(TestCase):
             (initial["author"], initial["family"], initial["group"], initial["native_range"]),
             ("Hook.f.", "Welwitschiaceae", "gnetophyte", "SW. Angola to NW. & WC. Namibia"),
         )
-        self.assertEqual(initial["date_acquired"], timezone.localdate())
+        # The date acquired is left for the person: today is rarely the day a plant arrived.
+        self.assertNotIn("date_acquired", initial)
 
     def test_synonyms_and_misspellings_are_pointed_out(self):
         synonym = self.client.get(reverse("add_plant"), {"name": "Welwitschia bainesii"})
@@ -1908,6 +1909,40 @@ class EditPlantTests(TestCase):
         self.assertIn("value", page.context["form"].errors)
         self.assertEqual(Plant.objects.get(pk=self.plant.pk).notes, "")
 
+    # Coming from the plant list, and going back to it
+
+    def test_edit_on_a_list_returns_to_that_list(self):
+        listing = reverse("plant_list") + "?missing=value&q=monstera"
+        page = self.client.get(listing)
+        # Each plant on the list (here those without a value) has its own Edit link.
+        way_back = "?next=%2Fcollection%2F%3Fmissing%3Dvalue%26q%3Dmonstera"
+        self.assertContains(page, f'href="{reverse("edit_plant", args=[self.sibling.pk])}{way_back}"')
+        page = self.client.get(self.url + way_back)
+        self.assertContains(page, f'<input type="hidden" name="next" value="{listing.replace("&", "&amp;")}">', html=True)
+        self.assertContains(page, "Save and go back to the list")
+        saved = self.client.post(self.url, {**self.values(notes="From the list."), "next": listing}, follow=True)
+        self.assertRedirects(saved, listing)
+        self.assertContains(saved, f"Saved {self.plant.number}.")
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).notes, "From the list.")
+        # Looking a name up on the way keeps the way back.
+        asked = self.client.post(self.url, {**self.values(full_name="Monstera deliciosa"), "next": listing})
+        self.assertEqual(asked.context["next"], listing)
+        # An address somewhere else is not followed.
+        elsewhere = self.client.post(self.url, {**self.values(), "next": "https://example.com/"})
+        self.assertRedirects(elsewhere, self.plant.get_absolute_url())
+
+    def test_a_plant_page_leads_back_to_the_list_it_was_reached_from(self):
+        plain = reverse("plant_list")
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), f'<a href="{plain}">← Plants</a>', html=True)
+        self.client.get(plain, {"missing": "value", "page": "1"})
+        back = f'<a href="{plain}?missing=value&amp;page=1">← Back to the list</a>'
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), back, html=True)
+        # Saving an edit made from the plant's page returns there, and the way back is still on it.
+        self.assertContains(self.save(notes="x"), back, html=True)
+        # Looking at the whole list again forgets the filters.
+        self.client.get(plain)
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), f'<a href="{plain}">← Plants</a>', html=True)
+
     # Changing the name
 
     def test_a_new_name_is_looked_up_before_it_is_saved(self):
@@ -2082,6 +2117,45 @@ class FillGapsTests(TestCase):
         page = self.fill("date", {self.third: "2019-02-03"})
         self.assertEqual(Plant.objects.get(pk=self.third.pk).number, "LR2019-1/A")
         self.assertContains(page, "LR2027-2 is now LR2019-1, to match its date.")
+
+    def test_a_date_that_is_only_the_day_of_entry_can_be_found_and_put_right(self):
+        from datetime import date
+        today = timezone.localdate()
+        accession = self.first.accession
+        accession.date_acquired = today  # as Add plant used to fill in by itself
+        accession.save()
+        known = Accession.objects.get(pk=self.third.accession_id)
+        known.date_acquired = date(2019, 5, 6)
+        known.save()
+        listing = reverse("plant_list") + "?missing=entered"
+        page = self.client.get(listing)
+        self.assertContains(page, '<option value="entered" selected>Date is the day it was entered</option>', html=True)
+        self.assertEqual(list(page.context["page"].object_list), [self.first, self.second])
+        self.assertContains(page, f'name="unknown-{self.first.pk}"')
+        self.assertContains(page, "Save these dates")
+
+        # Ticked as not known for both plants of the accession: blanked once, with no complaint.
+        sent = {"gap": "entered", "next": listing, f"unknown-{self.first.pk}": "on", f"unknown-{self.second.pk}": "on"}
+        page = self.client.post(reverse("fill_missing"), sent, follow=True)
+        self.assertIsNone(Accession.objects.get(pk=accession.pk).date_acquired)
+        self.assertContains(page, "Corrected the date acquired of 2 plants.")
+        self.assertNotContains(page, "left as it is")
+        self.assertEqual(list(page.context["page"].object_list), [])
+        # ...and they are now among the plants with no date.
+        self.assertEqual(
+            list(self.client.get(reverse("plant_list"), {"missing": "date"}).context["page"].object_list),
+            [self.first, self.second],
+        )
+
+        # Or given its real date. A date typed wins over a tick.
+        accession.date_acquired = today
+        accession.save()
+        sent = {"gap": "entered", f"fill-{self.first.pk}": "2027-01-15", f"unknown-{self.first.pk}": "on"}
+        self.client.post(reverse("fill_missing"), sent)
+        self.assertEqual(Accession.objects.get(pk=accession.pk).date_acquired, date(2027, 1, 15))
+        # A tick means nothing for any other gap.
+        self.client.post(reverse("fill_missing"), {"gap": "date", f"unknown-{self.third.pk}": "on"})
+        self.assertEqual(Accession.objects.get(pk=known.pk).date_acquired, date(2019, 5, 6))
 
     def test_sources_families_and_the_details_of_a_name(self):
         Source.objects.create(name="A Nursery")

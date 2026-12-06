@@ -63,7 +63,12 @@
 <input type="hidden" name="gap" value="{{ fill.gap }}">
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
 <div class="panel found" style="margin-top:0">
+  {% if fill.gap == "entered" %}
+  <strong>These dates may only be the day the plant was typed in.</strong> Add plant used to fill in the day's date by itself.
+  Where a date is wrong, give the right one, or tick Not known to blank it, and choose Save. A row left alone stays as it is.
+  {% else %}
   <strong>Fill them in here.</strong> Type what you know in the {{ fill.heading }} column and choose Save. A row left blank stays as it is.
+  {% endif %}
   {% if fill.belongs == "accession" %}<span class="muted">Plants of one accession share this, so filling in one fills in the others.</span>{% endif %}
   {% if fill.belongs == "name" %}<span class="muted">Plants of the same name share this, so filling in one fills in the others.</span>{% endif %}
   {% if fill.gap == "value" %}
@@ -88,12 +93,13 @@
       <th{% if fill %} class="wide"{% endif %}><a href="{% querystring sort='location' page=None %}">Location</a></th>
       <th class="wide">Status</th>
       {% if fill %}<th>{{ fill.heading }}</th>{% endif %}
+      {% if perms.collection.change_plant %}<th class="wide"></th>{% endif %}
     </tr>
   </thead>
   <tbody>
     {% for plant in page %}
     <tr>
-      <td class="num"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a></td>
+      <td class="num"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% if perms.collection.change_plant %}<span class="narrow"><br><a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}">Edit</a></span>{% endif %}</td>
       <td class="wide muted">{{ plant.legacy_number }}</td>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}
@@ -111,6 +117,10 @@
         </select>
         {% elif fill.gap == "date" %}
         <input type="date" name="fill-{{ plant.pk }}" aria-label="Date {{ plant.number }} was acquired">
+        {% elif fill.gap == "entered" %}
+        <div>{{ plant.accession.date_acquired|date:"j M Y" }}</div>
+        <input type="date" name="fill-{{ plant.pk }}" aria-label="The right date for {{ plant.number }}">
+        <label style="display:block;white-space:nowrap"><input type="checkbox" name="unknown-{{ plant.pk }}"> Not known</label>
         {% elif fill.gap == "value" %}
         <input name="fill-{{ plant.pk }}" inputmode="decimal" size="8" autocomplete="off" aria-label="Value of {{ plant.number }}">
         {% else %}
@@ -118,9 +128,10 @@
         {% endif %}
       </td>
       {% endif %}
+      {% if perms.collection.change_plant %}<td class="rowacts wide"><a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" aria-label="Edit {{ plant.number }}">Edit</a></td>{% endif %}
     </tr>
     {% empty %}
-    <tr><td colspan="7" class="muted">No plants match.</td></tr>
+    <tr><td colspan="8" class="muted">No plants match.</td></tr>
     {% endfor %}
   </tbody>
 </table>
@@ -128,7 +139,7 @@
 {% if fill %}
 {% if fill.gap == "source" %}<datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>{% endif %}
 {% if fill.gap == "family" %}<datalist id="family-list">{% for family in families %}<option value="{{ family.name }}">{% endfor %}</datalist>{% endif %}
-<div class="actions" style="margin:12px 0"><button class="act yes">Save what I filled in</button></div>
+<div class="actions" style="margin:12px 0"><button class="act yes">{% if fill.gap == "entered" %}Save these dates{% else %}Save what I filled in{% endif %}</button></div>
 </form>
 {% endif %}
 

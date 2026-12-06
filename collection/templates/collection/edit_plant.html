@@ -1,7 +1,7 @@
 {% extends "collection/base.html" %}
 {% block title %}Edit {{ plant.number }} · Talisia{% endblock %}
 {% block content %}
-<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a> · {% endif %}<a href="{{ plant.get_absolute_url }}">{% if not next %}← {% endif %}{{ plant.number }}</a></p>
 <h1>Edit {{ plant.number }} <span class="muted" style="font-size:15px;font-weight:400">{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</span></h1>
 
 <form method="post" id="edit-form">
@@ -9,6 +9,7 @@
   {# First in the form, so that Enter in any box saves and does not press Check name. #}
   <button tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Save</button>
   {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
 
   {% if new_name %}
@@ -77,8 +78,8 @@
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
   <datalist id="name-list"></datalist>
   <div class="actions">
-    <button class="act yes">Save</button>
-    <a href="{{ plant.get_absolute_url }}" style="padding:10px 8px">Cancel</a>
+    <button class="act yes">{% if next %}Save and go back to the list{% else %}Save{% endif %}</button>
+    <a href="{% if next %}{{ next }}{% else %}{{ plant.get_absolute_url }}{% endif %}" style="padding:10px 8px">Cancel</a>
   </div>
 </form>
 

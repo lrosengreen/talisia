@@ -147,7 +147,9 @@ history. A different answer, or a note, is always recorded.
 itself on one screen. To give a plant a different name, type it and choose Check name; the
 page then asks whether only this accession is meant or every plant of the old name. To fill
 in something many plants lack, choose it under *Missing…* on the Plants list: each row gets
-a box, and one Save covers the page. The rarely needed fields are under *Edit records*.
+a box, and one Save covers the page. Each row of the list also has an *Edit* link; saving
+from there returns to the same list, so a filtered list can be worked through plant by
+plant. The rarely needed fields are under *Edit records*.
 
 **Locations** are added where they are needed: at the foot of the Check page, in Add
 plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >

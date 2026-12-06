@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 17, 2026-12-05. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 18, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -767,6 +767,24 @@ than of one plant.
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in
   place by `admin.css`; they need a look when Django is upgraded.
+
+### Keeping one's place, and dates (2026-12-06)
+
+- **Back to the list.** Working through a filtered list (say, plants with no value) used
+  to mean searching again after every edit. Each row of the list now has its own *Edit*
+  link, and saving or cancelling from there returns to the same list, filters and page
+  included. A plant's own page also leads back to the list it was reached from; the
+  list last looked at is remembered for the login session.
+- **The date acquired is never guessed.** Add plant used to start with today's date in
+  the box, which was saved unless someone cleared it, and then looked like a known date.
+  It now starts blank, so a plant whose date is not known can be found under
+  *Missing… → No date acquired* and given its real date later. The number still takes the
+  current year when no date is given (§5).
+- **Dates saved before that change** can be found under *Missing… → Date is the day it was
+  entered*: plants whose date acquired is the very day their record was made. The list
+  shows each date with a box for the right one and a *Not known* tick that blanks it, so
+  the doubtful ones can be gone through in one sitting. A date that really was the day
+  of entry is simply left alone.
 
 ### Not built yet
 

@@ -40,6 +40,7 @@
   .muted { color: var(--muted); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .scroll { overflow-x: auto; }
+  .narrow { display: none; }  /* shown on phones only, where .wide is hidden */
   table { border-collapse: collapse; width: 100%; background: var(--panel); }
   th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
@@ -114,6 +115,7 @@
                     background: var(--line); }
   @media (max-width: 700px) {
     .wide { display: none; }
+    .narrow { display: inline; }
     /* On a phone the name and Log out share the top line, and the pages get a line of their own. */
     header.site { padding: 8px 16px 0; }
     header.site nav {

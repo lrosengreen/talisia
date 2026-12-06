@@ -36,7 +36,7 @@ def suggestions(name):
     initial = {
         "full_name": parsed["full_name"],
         "id_qualifier": parsed["qualifier"],
-        "date_acquired": timezone.localdate(),
+        # No date acquired: a blank says it is not known yet, and can be searched for.
         "count": 1,
         "name_status": "unchecked",
     }
@@ -196,7 +196,7 @@ class AddPlantForm(forms.Form):
     )
     date_acquired = forms.DateField(
         required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Leave blank if unknown.",
+        help_text="When the plant was acquired, not today's date. Leave blank if unknown.",
     )
     source = forms.CharField(label="Acquired from", max_length=200, required=False)
     received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
