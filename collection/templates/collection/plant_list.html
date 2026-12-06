@@ -49,7 +49,7 @@
 </form>
 
 <div class="bar">
-  <span>{{ total|intcomma }} plant{{ total|pluralize }}</span>
+  <span>{{ total|intcomma }} plant{{ total|pluralize }}{% if total %}<span class="muted"> · {{ accessions|intcomma }} accession{{ accessions|pluralize }} · {{ family_count|intcomma }} famil{{ family_count|pluralize:"y,ies" }}</span>{% endif %}</span>
   <span>
     <a href="{% url 'plant_list' %}">Clear filters</a> ·
     <a href="{% querystring format='csv' page=None %}">Download as CSV</a>
@@ -57,30 +57,8 @@
   </span>
 </div>
 
-{% if fill %}
-<form method="post" action="{% url 'fill_missing' %}" id="fill-form">
-{% csrf_token %}
-<input type="hidden" name="gap" value="{{ fill.gap }}">
-<input type="hidden" name="next" value="{{ request.get_full_path }}">
-<div class="panel found" style="margin-top:0">
-  {% if fill.gap == "entered" %}
-  <strong>These dates may only be the day the plant was typed in.</strong> Add plant used to fill in the day's date by itself.
-  Where a date is wrong, give the right one, or tick Not known to blank it, and choose Save. A row left alone stays as it is.
-  {% else %}
-  <strong>Fill them in here.</strong> Type what you know in the {{ fill.heading }} column and choose Save. A row left blank stays as it is.
-  {% endif %}
-  {% if fill.belongs == "accession" %}<span class="muted">Plants of one accession share this, so filling in one fills in the others.</span>{% endif %}
-  {% if fill.belongs == "name" %}<span class="muted">Plants of the same name share this, so filling in one fills in the others.</span>{% endif %}
-  {% if fill.gap == "value" %}
-  <div class="actions" style="margin-top:8px">
-    <label for="fill-basis">Basis of these values</label>
-    <select name="basis" id="fill-basis">
-      <option value="">—</option>
-      {% for value, label in value_bases %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-    </select>
-  </div>
-  {% endif %}
-</div>
+{% if to_edit and total %}
+<p class="muted" style="margin:0 0 10px">A plant's number opens it for editing. Saving there comes back to this list.</p>
 {% endif %}
 <div class="scroll">
 <table>
@@ -90,59 +68,29 @@
       <th class="wide">Old no.</th>
       <th><a href="{% querystring sort='name' page=None %}">Name</a></th>
       <th class="wide"><a href="{% querystring sort='family' page=None %}">Family</a></th>
-      <th{% if fill %} class="wide"{% endif %}><a href="{% querystring sort='location' page=None %}">Location</a></th>
+      <th><a href="{% querystring sort='location' page=None %}">Location</a></th>
       <th class="wide">Status</th>
-      {% if fill %}<th>{{ fill.heading }}</th>{% endif %}
-      {% if perms.collection.change_plant %}<th class="wide"></th>{% endif %}
     </tr>
   </thead>
   <tbody>
     {% for plant in page %}
     <tr>
-      <td class="num"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% if perms.collection.change_plant %}<span class="narrow"><br><a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}">Edit</a></span>{% endif %}</td>
+      <td class="num">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
       <td class="wide muted">{{ plant.legacy_number }}</td>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}
         {% if plant.accession.taxon.common_name %}<br><span class="muted">{{ plant.accession.taxon.common_name }}</span>{% endif %}
       </td>
       <td class="wide">{{ plant.accession.taxon.family|default:"" }}</td>
-      <td{% if fill %} class="wide"{% endif %}>{{ plant.location.name|default:"" }}</td>
+      <td>{{ plant.location.name|default:"" }}</td>
       <td class="wide"><span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span></td>
-      {% if fill %}
-      <td class="fill">
-        {% if fill.gap == "location" %}
-        <select name="fill-{{ plant.pk }}" aria-label="Location of {{ plant.number }}">
-          <option value=""></option>
-          {% for location in locations %}<option value="{{ location.pk }}">{{ location.path }}</option>{% endfor %}
-        </select>
-        {% elif fill.gap == "date" %}
-        <input type="date" name="fill-{{ plant.pk }}" aria-label="Date {{ plant.number }} was acquired">
-        {% elif fill.gap == "entered" %}
-        <div>{{ plant.accession.date_acquired|date:"j M Y" }}</div>
-        <input type="date" name="fill-{{ plant.pk }}" aria-label="The right date for {{ plant.number }}">
-        <label style="display:block;white-space:nowrap"><input type="checkbox" name="unknown-{{ plant.pk }}"> Not known</label>
-        {% elif fill.gap == "value" %}
-        <input name="fill-{{ plant.pk }}" inputmode="decimal" size="8" autocomplete="off" aria-label="Value of {{ plant.number }}">
-        {% else %}
-        <input name="fill-{{ plant.pk }}" size="18" autocomplete="off" aria-label="{{ fill.heading }} of {{ plant.number }}"{% if fill.gap == "source" %} list="source-list"{% elif fill.gap == "family" %} list="family-list"{% endif %}>
-        {% endif %}
-      </td>
-      {% endif %}
-      {% if perms.collection.change_plant %}<td class="rowacts wide"><a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" aria-label="Edit {{ plant.number }}">Edit</a></td>{% endif %}
     </tr>
     {% empty %}
-    <tr><td colspan="8" class="muted">No plants match.</td></tr>
+    <tr><td colspan="6" class="muted">No plants match.</td></tr>
     {% endfor %}
   </tbody>
 </table>
 </div>
-{% if fill %}
-{% if fill.gap == "source" %}<datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>{% endif %}
-{% if fill.gap == "family" %}<datalist id="family-list">{% for family in families %}<option value="{{ family.name }}">{% endfor %}</datalist>{% endif %}
-<div class="actions" style="margin:12px 0"><button class="act yes">{% if fill.gap == "entered" %}Save these dates{% else %}Save what I filled in{% endif %}</button></div>
-</form>
-{% endif %}
-
 {% if page.paginator.num_pages > 1 %}
 <div class="bar">
   <span>{% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">← Previous</a>{% endif %}</span>

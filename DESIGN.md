@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 18, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 19, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -755,11 +755,9 @@ than of one plant.
     moving a plant no longer needs an inventory check to leave a trace.
   - A blank box clears what was there. Values are shown only to those who may see them.
     The editing screens remain for the rarely needed fields.
-- **Filling gaps from the list.** When the plant list is filtered on what plants lack
-  (other than photos), each row has a box for it and one Save covers the page. Blank rows
-  are left alone. A date or source filled in for one plant fills it in for its accession,
-  and a family, common name or native range for every plant of the name. A box that
-  cannot be understood is reported and the rest are saved.
+- **Filling gaps from the list.** A filtered list had a box in each row for the missing
+  detail, with one Save for the page. It served for the first pass through the
+  collection and was then removed; see *The list made plainer* below.
 - **The front page.** The bare domain shows a photo of *Talisia princeps*, the name and a
   tag line. It links nowhere and never redirects, so a visitor is not led to the login
   screen. People who work in the collection bookmark `/collection/`.
@@ -771,20 +769,31 @@ than of one plant.
 ### Keeping one's place, and dates (2026-12-06)
 
 - **Back to the list.** Working through a filtered list (say, plants with no value) used
-  to mean searching again after every edit. Each row of the list now has its own *Edit*
-  link, and saving or cancelling from there returns to the same list, filters and page
-  included. A plant's own page also leads back to the list it was reached from; the
-  list last looked at is remembered for the login session.
+  to mean searching again after every edit. Editing a plant reached from a list now
+  returns to the same list on saving or cancelling, filters and page included. A
+  plant's own page also leads back to the list it was reached from; the list last
+  looked at is remembered for the login session.
 - **The date acquired is never guessed.** Add plant used to start with today's date in
   the box, which was saved unless someone cleared it, and then looked like a known date.
   It now starts blank, so a plant whose date is not known can be found under
   *Missing… → No date acquired* and given its real date later. The number still takes the
   current year when no date is given (§5).
-- **Dates saved before that change** can be found under *Missing… → Date is the day it was
-  entered*: plants whose date acquired is the very day their record was made. The list
-  shows each date with a box for the right one and a *Not known* tick that blanks it, so
-  the doubtful ones can be gone through in one sitting. A date that really was the day
-  of entry is simply left alone.
+- **Dates saved before that change** were found with a filter for plants whose date
+  acquired was the very day their record was made, and put right or blanked. With that
+  done the filter was removed.
+
+### The list made plainer (2026-12-06)
+
+With the first pass through the collection done, the list lost what that pass needed.
+
+- **No boxes in the rows, and no Edit link.** On a list filtered by *Missing…*, a plant's
+  number opens the Edit page, and saving or cancelling there returns to the list. On
+  any other list, and on the list of plants with no photo (photos are added on a
+  plant's page), the number opens the plant's page as before. Someone who may not edit
+  plants always gets the plant's page. This may change again as the collection is used.
+- **A summary.** Beside the number of plants the list gives the number of accessions
+  and of families among them. Both follow the filters; a plant whose name has no
+  family adds nothing to the count of families.
 
 ### Not built yet
 

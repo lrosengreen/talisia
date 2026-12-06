@@ -1750,6 +1750,9 @@ class MissingDetailsTests(TestCase):
         # Combined with the other filters, and ignored when it is not a known gap.
         self.assertEqual(self.found(missing="value", q="papaya"), [])
         self.assertEqual(self.found(missing="nonsense"), [self.complete, self.sparse])
+        # The filter for dates that were only the day of entry has done its work and is gone.
+        self.assertEqual(self.found(missing="entered"), [self.complete, self.sparse])
+        self.assertNotContains(self.client.get(reverse("plant_list")), "day it was entered")
 
     def test_the_choice_is_offered_and_remembered_on_the_page(self):
         self.client.force_login(self.manager)
@@ -1759,6 +1762,22 @@ class MissingDetailsTests(TestCase):
         # The CSV and label downloads follow the same filter.
         rows = self.client.get(reverse("plant_list"), {"missing": "value", "format": "csv"}).content.decode("utf-8-sig")
         self.assertEqual(len(rows.strip().splitlines()), 2)
+
+    def test_the_list_counts_its_accessions_and_families(self):
+        self.client.force_login(self.manager)
+        Plant.objects.create(accession=self.complete.accession)  # a second plant of one accession
+        other = Taxon.objects.create(full_name="Vasconcellea pubescens", family=Family.objects.get(name="Caricaceae"))
+        Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=other))
+        page = self.client.get(reverse("plant_list"))
+        # Four plants in three accessions; two names share the one family, and one has none.
+        self.assertEqual((page.context["total"], page.context["accessions"], page.context["family_count"]), (4, 3, 1))
+        self.assertContains(page, "· 3 accessions · 1 family")
+        # The counts follow the filters, and are left out when nothing matches.
+        page = self.client.get(reverse("plant_list"), {"q": "papaya"})
+        self.assertContains(page, "· 1 accession · 1 family")
+        page = self.client.get(reverse("plant_list"), {"missing": "family"})
+        self.assertContains(page, "· 1 accession · 0 families")
+        self.assertNotContains(self.client.get(reverse("plant_list"), {"q": "nothing"}), "accession")
 
     def test_gaps_in_values_are_only_for_those_who_may_see_values(self):
         self.client.force_login(self.worker)
@@ -1911,12 +1930,16 @@ class EditPlantTests(TestCase):
 
     # Coming from the plant list, and going back to it
 
-    def test_edit_on_a_list_returns_to_that_list(self):
+    def test_a_number_on_a_list_of_gaps_opens_the_edit_page_and_saving_returns_to_the_list(self):
         listing = reverse("plant_list") + "?missing=value&q=monstera"
         page = self.client.get(listing)
-        # Each plant on the list (here those without a value) has its own Edit link.
+        # On a list of plants that lack something (here a value), the number leads to Edit.
         way_back = "?next=%2Fcollection%2F%3Fmissing%3Dvalue%26q%3Dmonstera"
-        self.assertContains(page, f'href="{reverse("edit_plant", args=[self.sibling.pk])}{way_back}"')
+        edit = reverse("edit_plant", args=[self.sibling.pk])
+        self.assertContains(page, f'<a href="{edit}{way_back}" title="Edit {self.sibling.number}">{self.sibling.number}</a>', html=True)
+        self.assertNotContains(page, f'href="{self.sibling.get_absolute_url()}"')
+        self.assertNotContains(page, ">Edit</a>")
+        self.assertNotContains(page, "<input name=")  # no boxes in the rows any more
         page = self.client.get(self.url + way_back)
         self.assertContains(page, f'<input type="hidden" name="next" value="{listing.replace("&", "&amp;")}">', html=True)
         self.assertContains(page, "Save and go back to the list")
@@ -1930,6 +1953,19 @@ class EditPlantTests(TestCase):
         # An address somewhere else is not followed.
         elsewhere = self.client.post(self.url, {**self.values(), "next": "https://example.com/"})
         self.assertRedirects(elsewhere, self.plant.get_absolute_url())
+
+    def test_elsewhere_a_number_opens_the_plant_page(self):
+        edit = reverse("edit_plant", args=[self.sibling.pk])
+        # The plain list, a search, and plants without photos, which are added on the plant's page.
+        for params in ({}, {"q": "monstera"}, {"missing": "photo"}):
+            page = self.client.get(reverse("plant_list"), params)
+            self.assertContains(page, f'<a href="{self.sibling.get_absolute_url()}">{self.sibling.number}</a>', html=True)
+            self.assertNotContains(page, edit)
+        # Someone who may not edit plants gets the plant page from a list of gaps too.
+        self.client.force_login(self.viewer)
+        page = self.client.get(reverse("plant_list"), {"missing": "location"})
+        self.assertContains(page, f'href="{self.sibling.get_absolute_url()}"')
+        self.assertNotContains(page, edit)
 
     def test_a_plant_page_leads_back_to_the_list_it_was_reached_from(self):
         plain = reverse("plant_list")
@@ -2050,133 +2086,3 @@ class EditPlantTests(TestCase):
         self.assertEqual(Plant.objects.get(pk=self.sibling.pk).former_numbers, "LR2027-1/B")
         self.assertContains(page, "LR2027-1 is now LR2025-1, to match its date.")
         self.assertRedirects(page, plant.get_absolute_url())
-
-
-@override_settings(NUMBER_PREFIX="LR")
-class FillGapsTests(TestCase):
-    """A plant list that shows what plants are missing lets it be filled in on the spot."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.bare = Taxon.objects.create(full_name="Unknown fern")
-        accession = Accession.objects.create(year=2027, taxon=cls.bare)
-        cls.first = Plant.objects.create(accession=accession)
-        cls.second = Plant.objects.create(accession=accession)
-        cls.third = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=Taxon.objects.create(full_name="Unknown moss")))
-        cls.bench = Location.objects.create(name="Bench 1")
-        everything = ("change_plant", "change_accession", "change_taxon")
-        cls.manager = user_with("manager", "view_values", *everything)
-        cls.worker = user_with("worker", *everything)
-        cls.viewer = user_with("viewer")
-
-    def setUp(self):
-        self.client.force_login(self.manager)
-
-    def fill(self, gap, boxes, **more):
-        sent = {f"fill-{plant.pk}": value for plant, value in boxes.items()}
-        back = reverse("plant_list") + f"?missing={gap}"
-        return self.client.post(reverse("fill_missing"), {"gap": gap, "next": back, **sent, **more}, follow=True)
-
-    def test_the_list_offers_a_box_for_each_plant(self):
-        page = self.client.get(reverse("plant_list"), {"missing": "value"})
-        self.assertContains(page, "Fill them in here.")
-        self.assertContains(page, f'name="fill-{self.first.pk}"')
-        self.assertContains(page, "Save what I filled in")
-        # Not without the filter, and not for a gap that has no box to type in.
-        self.assertNotContains(self.client.get(reverse("plant_list")), "Fill them in here.")
-        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "photo"}), "Fill them in here.")
-
-    def test_values(self):
-        page = self.fill("value", {self.first: "$1,250.5", self.second: "", self.third: "a lot"}, basis="assessed")
-        self.assertRedirects(page, reverse("plant_list") + "?missing=value")
-        first = Plant.objects.get(pk=self.first.pk)
-        self.assertEqual((first.value, first.value_basis), (Decimal("1250.50"), "assessed"))
-        self.assertIsNone(Plant.objects.get(pk=self.second.pk).value)
-        self.assertIsNone(Plant.objects.get(pk=self.third.pk).value)
-        self.assertContains(page, "Filled in the value of 1 plant.")
-        self.assertContains(page, f"{self.third.number}: “a lot” is not an amount.")
-        # The ones still missing are still listed.
-        self.assertEqual(list(page.context["page"].object_list), [self.second, self.third])
-
-    def test_locations_with_a_line_in_the_history(self):
-        self.fill("location", {self.first: str(self.bench.pk), self.third: "nowhere"})
-        first = Plant.objects.get(pk=self.first.pk)
-        self.assertEqual(first.location, self.bench)
-        self.assertEqual(first.events.get().note, "Placed in Bench 1.")
-        self.assertIsNone(Plant.objects.get(pk=self.third.pk).location)
-
-    def test_a_date_filled_in_for_one_plant_is_filled_in_for_its_accession(self):
-        from datetime import date
-        page = self.fill("date", {self.first: "2027-02-03", self.second: "2027-09-09", self.third: "soon"})
-        self.assertEqual(Accession.objects.get(pk=self.first.accession_id).date_acquired, date(2027, 2, 3))
-        self.assertContains(page, f"{self.second.number}: left as it is, because that was filled in already.")
-        self.assertContains(page, f"{self.third.number}: “soon” is not a date.")
-
-    @override_settings(NUMBERS_MAY_CHANGE=True)
-    def test_a_date_in_another_year_renumbers_while_numbers_may_change(self):
-        page = self.fill("date", {self.third: "2019-02-03"})
-        self.assertEqual(Plant.objects.get(pk=self.third.pk).number, "LR2019-1/A")
-        self.assertContains(page, "LR2027-2 is now LR2019-1, to match its date.")
-
-    def test_a_date_that_is_only_the_day_of_entry_can_be_found_and_put_right(self):
-        from datetime import date
-        today = timezone.localdate()
-        accession = self.first.accession
-        accession.date_acquired = today  # as Add plant used to fill in by itself
-        accession.save()
-        known = Accession.objects.get(pk=self.third.accession_id)
-        known.date_acquired = date(2019, 5, 6)
-        known.save()
-        listing = reverse("plant_list") + "?missing=entered"
-        page = self.client.get(listing)
-        self.assertContains(page, '<option value="entered" selected>Date is the day it was entered</option>', html=True)
-        self.assertEqual(list(page.context["page"].object_list), [self.first, self.second])
-        self.assertContains(page, f'name="unknown-{self.first.pk}"')
-        self.assertContains(page, "Save these dates")
-
-        # Ticked as not known for both plants of the accession: blanked once, with no complaint.
-        sent = {"gap": "entered", "next": listing, f"unknown-{self.first.pk}": "on", f"unknown-{self.second.pk}": "on"}
-        page = self.client.post(reverse("fill_missing"), sent, follow=True)
-        self.assertIsNone(Accession.objects.get(pk=accession.pk).date_acquired)
-        self.assertContains(page, "Corrected the date acquired of 2 plants.")
-        self.assertNotContains(page, "left as it is")
-        self.assertEqual(list(page.context["page"].object_list), [])
-        # ...and they are now among the plants with no date.
-        self.assertEqual(
-            list(self.client.get(reverse("plant_list"), {"missing": "date"}).context["page"].object_list),
-            [self.first, self.second],
-        )
-
-        # Or given its real date. A date typed wins over a tick.
-        accession.date_acquired = today
-        accession.save()
-        sent = {"gap": "entered", f"fill-{self.first.pk}": "2027-01-15", f"unknown-{self.first.pk}": "on"}
-        self.client.post(reverse("fill_missing"), sent)
-        self.assertEqual(Accession.objects.get(pk=accession.pk).date_acquired, date(2027, 1, 15))
-        # A tick means nothing for any other gap.
-        self.client.post(reverse("fill_missing"), {"gap": "date", f"unknown-{self.third.pk}": "on"})
-        self.assertEqual(Accession.objects.get(pk=known.pk).date_acquired, date(2019, 5, 6))
-
-    def test_sources_families_and_the_details_of_a_name(self):
-        Source.objects.create(name="A Nursery")
-        self.fill("source", {self.first: "a nursery", self.third: "Seed swap"})
-        self.assertEqual(Accession.objects.get(pk=self.first.accession_id).source.name, "A Nursery")
-        self.assertEqual(Source.objects.count(), 2)
-        self.fill("family", {self.first: "polypodiaceae"})
-        family = Taxon.objects.get(pk=self.bare.pk).family
-        self.assertEqual((family.name, family.group), ("Polypodiaceae", "fern"))
-        self.fill("common_name", {self.second: "  mystery   fern "})
-        self.fill("native_range", {self.second: "Chile _ Peru"})
-        taxon = Taxon.objects.get(pk=self.bare.pk)
-        self.assertEqual((taxon.common_name, taxon.native_range), ("mystery fern", "Chile – Peru"))
-
-    def test_it_needs_permission(self):
-        self.client.force_login(self.worker)
-        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "value"}), "Fill them in here.")
-        self.assertContains(self.client.get(reverse("plant_list"), {"missing": "location"}), "Fill them in here.")
-        self.assertEqual(self.fill("value", {self.first: "5"}).status_code, 403)
-        self.client.force_login(self.viewer)
-        self.assertNotContains(self.client.get(reverse("plant_list"), {"missing": "location"}), "Fill them in here.")
-        self.assertEqual(self.fill("location", {self.first: str(self.bench.pk)}).status_code, 403)
-        self.assertIsNone(Plant.objects.get(pk=self.first.pk).value)
-        self.assertIsNone(Plant.objects.get(pk=self.first.pk).location)

@@ -40,7 +40,6 @@
   .muted { color: var(--muted); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .scroll { overflow-x: auto; }
-  .narrow { display: none; }  /* shown on phones only, where .wide is hidden */
   table { border-collapse: collapse; width: 100%; background: var(--panel); }
   th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
@@ -85,8 +84,6 @@
   tr.done td { background: var(--accent-soft); }
   td.rowacts { white-space: nowrap; text-align: right; }
   td.rowacts button.act { padding: 8px 12px; }
-  td.fill { padding-top: 4px; padding-bottom: 4px; }
-  td.fill input, td.fill select { max-width: 14em; }
   progress { width: 100%; height: 10px; accent-color: var(--accent); }
   .entry { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }
   .entry label { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
@@ -115,7 +112,6 @@
                     background: var(--line); }
   @media (max-width: 700px) {
     .wide { display: none; }
-    .narrow { display: inline; }
     /* On a phone the name and Log out share the top line, and the pages get a line of their own. */
     header.site { padding: 8px 16px 0; }
     header.site nav {

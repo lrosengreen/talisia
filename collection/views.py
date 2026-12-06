@@ -3,16 +3,15 @@ import io
 import re
 import uuid
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncDate
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,12 +21,9 @@ from django.views.decorators.http import require_POST
 
 from . import checklist, choices, label_reader, photos
 from .family_groups import group_for
-from .forms import (
-    NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, moved_note, source_named, suggestions,
-    tidy_name,
-)
-from .models import Family, Location, Photo, Plant, Source, Taxon
-from .names import clean_range, clean_text, parse_name
+from .forms import NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, suggestions, tidy_name
+from .models import Family, Location, Photo, Plant, Source
+from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
 BY_NUMBER = ("accession__year", "accession__serial", "suffix")
@@ -54,31 +50,7 @@ MISSING = {
     "common_name": ("No common name", Q(accession__taxon__common_name="")),
     "native_range": ("No native range", Q(accession__taxon__native_range="")),
     "photo": ("No photo", Q(photos__isnull=True)),
-    # Not missing, but doubtful: Add plant once filled in today's date unless it was cleared,
-    # so a date that is the very day the record was made may only be the day it was typed in.
-    "entered": ("Date is the day it was entered", Q(accession__date_acquired=TruncDate("accession__created"))),
 }
-
-
-# The gaps that can be filled in on the plant list itself: the heading of the column of
-# boxes, the record the detail belongs to, and the permission needed to change it.
-FILLS = {
-    "location": {"heading": "Location", "belongs": "plant", "needs": "collection.change_plant"},
-    "value": {"heading": "Value ($)", "belongs": "plant", "needs": "collection.view_values"},
-    "date": {"heading": "Date acquired", "belongs": "accession", "needs": "collection.change_accession"},
-    "entered": {"heading": "Date acquired", "belongs": "accession", "needs": "collection.change_accession"},
-    "source": {"heading": "Acquired from", "belongs": "accession", "needs": "collection.change_accession"},
-    "family": {"heading": "Family", "belongs": "name", "needs": "collection.change_taxon"},
-    "common_name": {"heading": "Common name", "belongs": "name", "needs": "collection.change_taxon"},
-    "native_range": {"heading": "Where native", "belongs": "name", "needs": "collection.change_taxon"},
-}
-
-
-def fillable(user):
-    """The gaps this person may fill in on the plant list."""
-    if not user.has_perm("collection.change_plant"):
-        return []
-    return [gap for gap, fill in FILLS.items() if user.has_perm(fill["needs"])]
 
 
 def missing_choices(with_values):
@@ -143,13 +115,22 @@ def plant_list(request):
     # Remembered so that a plant's page can lead back to this list, filters and all.
     if request.session.get("plant_list") != request.get_full_path():
         request.session["plant_list"] = request.get_full_path()
+    # Looking for what plants lack is for filling it in, so there a plant's number opens the
+    # Edit page, which returns to this list. Photos are added on the plant's own page.
     gap = request.GET.get("missing", "")
-    fill = FILLS[gap] if gap in fillable(request.user) and page.paginator.count else None
+    to_edit = (
+        gap in dict(missing_choices(with_values)) and gap != "photo"
+        and request.user.has_perm("collection.change_plant")
+    )
+    counts = plants.order_by().aggregate(
+        accessions=Count("accession", distinct=True),
+        families=Count("accession__taxon__family", distinct=True),
+    )
     return render(request, "collection/plant_list.html", {
         "page": page,
-        "fill": fill and {"gap": gap, **fill},
-        "sources": Source.objects.values_list("name", flat=True) if gap == "source" else [],
-        "value_bases": choices.VALUE_BASES,
+        "to_edit": to_edit,
+        "accessions": counts["accessions"],
+        "family_count": counts["families"],
         "total": page.paginator.count,
         "params": request.GET,
         "statuses": choices.STATUSES,
@@ -291,120 +272,6 @@ def value_report(request):
             for row in lost
         ],
     })
-
-
-# Filling in gaps on the plant list
-
-class NotFilled(Exception):
-    """Why one box of the plant list could not be saved."""
-
-
-# Stands for a date ticked as not known, where the list offers that.
-NOT_KNOWN = object()
-
-
-def _fill(plant, gap, typed, request):
-    """Put one typed detail where it belongs. Returns a line to tell the person, or ""."""
-    accession, taxon = plant.accession, plant.accession.taxon
-    if not Plant.objects.filter(MISSING[gap][1], pk=plant.pk).exists():
-        # Filled in since the page was shown, usually through a plant it shares the detail with.
-        raise NotFilled("left as it is, because that was filled in already")
-    if gap == "location":
-        place = _location(typed)
-        if place is None:
-            raise NotFilled("that location is not in the list")
-        plant.location = place
-        plant.save()
-        plant.events.create(
-            date=timezone.localdate(), user=request.user, kind="moved", note=moved_note(None, place)
-        )
-    elif gap == "value":
-        try:
-            value = Decimal(typed.replace("$", "").replace(",", "").strip())
-        except InvalidOperation:
-            raise NotFilled(f"“{typed}” is not an amount")
-        if not value.is_finite() or value < 0 or value >= Decimal("100000000"):
-            raise NotFilled(f"“{typed}” is not an amount")
-        plant.value = value.quantize(Decimal("0.01"))
-        basis = request.POST.get("basis", "")
-        if basis in dict(choices.VALUE_BASES) and not plant.value_basis:
-            plant.value_basis = basis
-        plant.save()
-    elif gap in ("date", "entered"):
-        try:
-            accession.date_acquired = None if typed is NOT_KNOWN else date.fromisoformat(typed)
-        except ValueError:
-            raise NotFilled(f"“{typed}” is not a date")
-        accession.save()
-        if accession.renumbered_from:
-            return f"{accession.renumbered_from} is now {accession.number}, to match its date. New labels are needed."
-    elif gap == "source":
-        if len(clean_text(typed)) > 200:
-            raise NotFilled("that is too long")
-        accession.source = source_named(typed)
-        accession.save()
-    else:
-        text = clean_range(typed) if gap == "native_range" else clean_text(typed)
-        limit = 100 if gap == "family" else Taxon._meta.get_field(gap).max_length
-        if len(text) > limit:
-            raise NotFilled("that is too long")
-        if gap == "family":
-            known = Family.objects.filter(name__iexact=text).first()
-            taxon.family = known or Family.objects.create(name=text.capitalize(), group=group_for(text))
-        else:
-            setattr(taxon, gap, text)
-        taxon.save()
-    return ""
-
-
-@login_required
-@permission_required("collection.change_plant", raise_exception=True)
-@require_POST
-def fill_missing(request):
-    """Save the boxes filled in on a plant list that shows what plants are missing."""
-    gap = request.POST.get("gap", "")
-    if gap not in fillable(request.user):
-        raise PermissionDenied
-    typed = {}
-    for key, value in request.POST.items():
-        marked, _, plant_id = key.partition("-")
-        try:
-            if marked == "fill" and value.strip():
-                typed[uuid.UUID(plant_id)] = value.strip()
-            elif marked == "unknown" and gap == "entered":
-                typed.setdefault(uuid.UUID(plant_id), NOT_KNOWN)  # a date typed as well wins
-        except ValueError:
-            pass
-    plants = Plant.objects.select_related("accession__taxon__family", "location").filter(pk__in=typed)
-    shared = {"plant": "pk", "accession": "accession_id"}.get(FILLS[gap]["belongs"])
-    filled, told, problems, given = 0, [], [], {}
-    for plant in plants.order_by(*BY_NUMBER):
-        value = typed[plant.pk]
-        record = getattr(plant, shared) if shared else plant.accession.taxon_id
-        if record in given and given[record] == value:
-            filled += 1  # the same answer for a plant that shares the detail: already saved
-            continue
-        try:
-            with transaction.atomic():
-                line = _fill(plant, gap, value, request)
-        except NotFilled as problem:
-            problems.append(f"{plant.number}: {problem}.")
-        else:
-            filled += 1
-            given[record] = value
-            if line:
-                told.append(line)
-    if filled:
-        what = FILLS[gap]["heading"].lower().replace(" ($)", "")
-        did = "Corrected" if gap == "entered" else "Filled in"
-        messages.success(request, f"{did} the {what} of {filled} plant{'' if filled == 1 else 's'}.")
-    elif not problems:
-        messages.info(request, "Nothing was filled in.")
-    for line in told:
-        messages.info(request, line)
-    for problem in problems:
-        messages.error(request, problem)
-    return _back(request, reverse("plant_list"))
 
 
 # Inventory checks

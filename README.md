@@ -145,11 +145,10 @@ history. A different answer, or a note, is always recorded.
 
 **Editing.** *Edit* on a plant's page changes its name, its acquisition and the plant
 itself on one screen. To give a plant a different name, type it and choose Check name; the
-page then asks whether only this accession is meant or every plant of the old name. To fill
-in something many plants lack, choose it under *Missing…* on the Plants list: each row gets
-a box, and one Save covers the page. Each row of the list also has an *Edit* link; saving
-from there returns to the same list, so a filtered list can be worked through plant by
-plant. The rarely needed fields are under *Edit records*.
+page then asks whether only this accession is meant or every plant of the old name. To work
+through what plants lack, choose it under *Missing…* on the Plants list: there a plant's
+number opens it for editing, and saving returns to the same list. The list also says how
+many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
 **Locations** are added where they are needed: at the foot of the Check page, in Add
 plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >
