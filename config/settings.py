@@ -66,11 +66,12 @@ NUMBERS_MAY_CHANGE = os.environ.get('TALISIA_NUMBERS_MAY_CHANGE', '').strip().lo
 PUBLIC_URL = f'https://{HOSTS[0]}' if HOSTS else 'https://talisia.org'
 
 # TALISIA_LABEL_NAME_LENGTH: the most characters of a plant's name that fit on a label.
-# For a longer name Talisia asks for a shorter one to print instead.
+# For a longer name Talisia asks for a shorter one to print instead. 32 is what fits on
+# the label the collection uses, which is four inches long.
 try:
-    LABEL_NAME_LENGTH = int(os.environ.get('TALISIA_LABEL_NAME_LENGTH') or 27)
+    LABEL_NAME_LENGTH = int(os.environ.get('TALISIA_LABEL_NAME_LENGTH') or 32)
 except ValueError:
-    raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH must be a number, for example 27.')
+    raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH must be a number, for example 32.')
 if LABEL_NAME_LENGTH < 10:
     raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH is too small for any name; use 10 or more.')
 

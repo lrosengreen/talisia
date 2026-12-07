@@ -2252,7 +2252,7 @@ class PublicPageTests(TestCase):
         self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)
 
 
-@override_settings(NUMBER_PREFIX="LR")
+@override_settings(NUMBER_PREFIX="LR", LABEL_NAME_LENGTH=27)  # a fixed length, whatever the setting is
 class NameForLabelsTests(TestCase):
     """A name too long for a label is not shortened by rule: a person gives a shorter one."""
 

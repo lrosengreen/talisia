@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 23, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 24, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -825,8 +825,9 @@ the plant and not the login screen.
 
 ### Long names on labels (2026-12-06)
 
-The label has one line for the name, and about 27 characters fit on it. In a collection
-with many cultivars roughly one name in five is longer.
+The label is four inches long with one line for the name, and about 32 characters fit on
+it. (The first figure used was 27; at that length roughly one name in five in a collection
+with many cultivars was too long.)
 
 - **A rule was tried and dropped.** Leaving off the cultivar and then reducing the genus
   to an initial made nearly every name fit, but printed 27 different irises as *Iris ×
@@ -852,7 +853,7 @@ with many cultivars roughly one name in five is longer.
   list, where a plant's number opens Edit and saving returns to the list. The plant's own
   page says so too.
 - Nothing is cut by the system. The number of characters is `TALISIA_LABEL_NAME_LENGTH`,
-  27 unless set. Only the name is checked; a long common name is not.
+  32 unless set. Only the name is checked; a long common name is not.
 
 ### Not built yet
 

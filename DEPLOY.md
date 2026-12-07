@@ -214,7 +214,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Back up right now | Run the command `backup_database` as above |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
-| Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=30` (or another number) in `/srv/talisia/app/talisia.env`, then restart Talisia |
+| Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 32 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 
