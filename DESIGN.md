@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 24, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 25, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -118,7 +118,10 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 - `is_public` — on by default; off hides every plant of this name from public pages
 - `native_range` — free text, e.g. "Venezuela, Guyana, Brazil"
 - `california_native` — yes / no / unknown
-- `conservation_status` — free text for now, e.g. "IUCN EN", "CNPS 1B.2"
+- `conservation_status` — free text in the authority's words, e.g. "Endangered", "CNPS 1B.2",
+  with `conservation_authority` (who lists it), `conservation_source` (the page that says
+  so), `conservation_note` (for staff) and `conservation_checked` (when it was looked up or
+  set; blank means not yet). See §10
 - `care_notes` — culture advice that applies to every plant of this name
 - `powo_id` (Kew's identifier for the name), `name_status` (not yet checked, matched, genus
   matched with no species given, synonym, no match found, set by hand)
@@ -854,6 +857,41 @@ with many cultivars was too long.)
   page says so too.
 - Nothing is cut by the system. The number of characters is `TALISIA_LABEL_NAME_LENGTH`,
   32 unless set. Only the name is checked; a long common name is not.
+
+### Descriptions and conservation status (2026-12-06)
+
+- **Description.** An accession has a `description`: a short paragraph for visitors,
+  written by staff on Edit or Add plant. Every plant of the accession shows it on its
+  public page. The accession's `notes` stay private.
+- **Conservation status is looked up by Claude.** No single list says whether a species is
+  endangered, and the Kew checklist does not. Claude is asked, with web search, for the
+  most serious current listing: the IUCN Red List first, then the US Endangered Species
+  Act, then a national or state list. CITES appendices are about trade and are not
+  reported as a status. It answers with the status, the authority, the page that says so
+  and a sentence for staff.
+- **Saved without review, corrected by hand.** The answer is saved as found and shown
+  publicly; that was chosen over asking a person to confirm each one. So the source page
+  and the note are kept beside it, and the status and authority can be changed on the Edit
+  page. A status set by a person, or imported from a spreadsheet, counts as looked up and
+  is never replaced.
+- **When.** Once per name: in the background when a name new to the collection is saved
+  (a thread of the web server, so nobody waits; if it is interrupted the name simply
+  stays unlooked-up), from the Conservation page a few at a time, or with the
+  `look_up_conservation` command for everything. A cultivar takes the listing of its
+  species without another lookup. Hybrids and names without a species are marked as
+  looked up with nothing asked. A failed lookup leaves the name to be tried again.
+- **Shown** on the public page under the name, with the authority, only when the status
+  is a special one: red when its words include *endangered* or *extinct*, yellow for any
+  other (threatened, vulnerable, rare, a rank). *Least Concern*, *Not Evaluated* and the
+  like are recorded and not shown. The colour goes by the words, because every authority
+  has its own categories.
+- **The Conservation page** (staff) lists the names with a special status and their
+  plants, links each to its source, and counts the names still to look up.
+- **Cost and care.** A lookup takes about fifteen seconds to a minute and a few cents of
+  API credit. Tests never call the service. The answer is an AI's reading of web pages:
+  it can be wrong or out of date, which is why the source is kept.
+- **Plant numbers** in lists are set on the left, like the names they are, not on the
+  right like amounts.
 
 ### Not built yet
 

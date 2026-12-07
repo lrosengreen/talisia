@@ -6,16 +6,18 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import checklist, choices
+from . import checklist, choices, conservation
 from .family_groups import group_for
 from .models import Accession, Family, Location, Plant, Source, Taxon, this_year
 from .names import clean_range, clean_text, parse_name
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
+# Looked up by Talisia itself, and so only on the Edit page, for putting right.
+CONSERVATION_FIELDS = ("conservation_status", "conservation_authority")
 ACQUISITION_FIELDS = (
     "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
     "legacy_number",
-    "value", "value_basis", "notes",
+    "value", "value_basis", "description", "notes",
 )
 BLANK = [("", "—")]
 
@@ -49,6 +51,7 @@ def suggestions(name):
         initial.update(
             full_name=taxon.full_name, author=taxon.author, common_name=taxon.common_name,
             label_name=taxon.label_name,
+            conservation_status=taxon.conservation_status, conservation_authority=taxon.conservation_authority,
             native_range=taxon.native_range, powo_id=taxon.powo_id, name_status=taxon.name_status,
             family=taxon.family.name if taxon.family else "",
             group=taxon.family.group if taxon.family else "",
@@ -173,10 +176,12 @@ def source_named(name):
 def new_taxon(full_name, **details):
     """A name not yet in the collection, split into its Latin and cultivar parts."""
     parsed = parse_name(full_name)
-    return Taxon.objects.create(
+    taxon = Taxon.objects.create(
         full_name=parsed["full_name"], botanical_name=parsed["botanical_name"],
         cultivar=parsed["cultivar"], is_hybrid=parsed["is_hybrid"], **details,
     )
+    conservation.schedule(taxon)  # its conservation status is looked up in the background
+    return taxon
 
 
 def doubt_after(qualifier):
@@ -268,6 +273,10 @@ class AddPlantForm(forms.Form):
         label="Value of each plant ($)", max_digits=10, decimal_places=2, min_value=0, required=False
     )
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
+    description = forms.CharField(
+        required=False, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="A short paragraph about the plant for visitors. Shown on its public page, which the label's QR code leads to.",
+    )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, with_values=False, new_locations=False, **kwargs):
@@ -339,7 +348,7 @@ class AddPlantForm(forms.Form):
         accession = Accession.objects.create(
             year=acquired.year if acquired else this_year(),
             taxon=taxon, id_qualifier=data["id_qualifier"].strip(), date_acquired=acquired,
-            source=source, received_as=data["received_as"],
+            source=source, received_as=data["received_as"], description=data["description"].strip(),
         )
         return [
             Plant.objects.create(
@@ -422,6 +431,11 @@ class EditPlantForm(forms.Form):
     common_name = forms.CharField(max_length=200, required=False)
     native_range = forms.CharField(label="Where native", max_length=300, required=False)
     label_name = forms.CharField(label="Name for labels", max_length=100, required=False)
+    conservation_status = forms.CharField(
+        max_length=100, required=False,
+        help_text="As the listing authority words it: Endangered, Vulnerable, Rare. A special status is shown on the public page.",
+    )
+    conservation_authority = forms.CharField(label="Listed by", max_length=200, required=False)
     powo_id = forms.CharField(required=False, widget=forms.HiddenInput)
     name_status = forms.CharField(required=False, widget=forms.HiddenInput)
     # The name whose details the name fields were last filled in for.
@@ -440,6 +454,10 @@ class EditPlantForm(forms.Form):
     source = forms.CharField(label="Acquired from", max_length=200, required=False)
     received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
     parentage = forms.CharField(max_length=300, required=False)
+    description = forms.CharField(
+        required=False, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="A short paragraph about the plant for visitors. Shown on its public page, which the label's QR code leads to.",
+    )
 
     # The plant
     location = forms.ModelChoiceField(
@@ -455,8 +473,8 @@ class EditPlantForm(forms.Form):
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    NAME = NAME_FIELDS
-    ACQUISITION = ("id_qualifier", "date_acquired", "source", "received_as", "parentage")
+    NAME = (*NAME_FIELDS, *CONSERVATION_FIELDS)
+    ACQUISITION = ("id_qualifier", "date_acquired", "source", "received_as", "parentage", "description")
     PLANT = ("location", "new_location", "legacy_number", "status", "value", "value_basis", "notes")
 
     def __init__(self, *args, plant, with_values=False, new_locations=False,
@@ -481,6 +499,15 @@ class EditPlantForm(forms.Form):
         for name in unwanted:
             del self.fields[name]
         ask_for_label_name(self, doubt_after(plant.accession.id_qualifier))
+        if "conservation_authority" in self.fields:
+            taxon = plant.accession.taxon
+            if taxon.conservation_checked is None:
+                found = "Not looked up yet. Talisia looks it up by itself; what you put here is kept instead."
+            else:
+                found = f"Looked up or set on {taxon.conservation_checked:%-d %B %Y}. Correct it here if it is wrong."
+                if taxon.conservation_note:
+                    found = f"{taxon.conservation_note} {found}"
+            self.fields["conservation_authority"].help_text = found
 
     @staticmethod
     def values_of(plant):
@@ -492,11 +519,13 @@ class EditPlantForm(forms.Form):
             "group": taxon.family.group if taxon.family else "",
             "common_name": taxon.common_name, "native_range": taxon.native_range,
             "label_name": taxon.label_name,
+            "conservation_status": taxon.conservation_status, "conservation_authority": taxon.conservation_authority,
             "powo_id": taxon.powo_id, "name_status": taxon.name_status, "checked_name": taxon.full_name,
             "rename_scope": "accession",
             "id_qualifier": accession.id_qualifier, "date_acquired": accession.date_acquired,
             "source": accession.source.name if accession.source else "",
             "received_as": accession.received_as, "parentage": accession.parentage,
+            "description": accession.description,
             "location": plant.location_id, "legacy_number": plant.legacy_number, "status": plant.status,
             "value": plant.value, "value_basis": plant.value_basis, "notes": plant.notes,
         }
@@ -584,6 +613,13 @@ class EditPlantForm(forms.Form):
                         f"need{'s' if count == 1 else ''} a new label."
                     )
             target.family = family_named(data["family"], data["group"])
+            listing = (clean_text(data["conservation_status"]), clean_text(data["conservation_authority"]))
+            if listing != (target.conservation_status, target.conservation_authority):
+                # Put right by a person. Marked as looked up, so that it is not looked up
+                # over what they set; the page it once came from no longer applies.
+                target.conservation_status, target.conservation_authority = listing
+                target.conservation_source, target.conservation_note = "", "Set by hand."
+                target.conservation_checked = today
             if data["powo_id"] and not target.powo_id:
                 target.powo_id = data["powo_id"]
                 target.name_status = data["name_status"] or target.name_status
@@ -595,6 +631,7 @@ class EditPlantForm(forms.Form):
             accession.source = source_named(data["source"])
             accession.received_as = data["received_as"]
             accession.parentage = clean_text(data["parentage"])
+            accession.description = data["description"].strip()
         accession.save()
         if accession.renumbered_from:
             told.append(f"{accession.renumbered_from} is now {accession.number}, to match its date. New labels are needed.")

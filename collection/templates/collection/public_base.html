@@ -10,9 +10,9 @@
 {# The pages a visitor sees without logging in. Like the front page, they say nothing #}
 {# about logging in and do not lead to the working pages. #}
 <style>
-  :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --line: #dfe3dc; --accent: #2f6b45; --pink: #b4557b; }
+  :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --line: #dfe3dc; --accent: #2f6b45; --pink: #b4557b; --danger: #b3261e; --watch: #8a6100; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #151916; --text: #e6ebe6; --muted: #9aa69e; --line: #313a34; --accent: #7fc496; --pink: #f1afc5; }
+    :root { --bg: #151916; --text: #e6ebe6; --muted: #9aa69e; --line: #313a34; --accent: #7fc496; --pink: #f1afc5; --danger: #ff8a7a; --watch: #f2c94c; }
   }
   * { box-sizing: border-box; }
   body {
@@ -26,7 +26,12 @@
   .author { font-size: 15px; font-weight: 400; color: var(--muted); font-style: normal; }
   .common { font-size: 19px; margin: 0; }
   .muted { color: var(--muted); }
+  .status { margin: 8px 0 0; }
+  .status.danger { color: var(--danger); }
+  .status.watch { color: var(--watch); }
   .rule { width: 48px; height: 3px; border-radius: 2px; background: var(--pink); margin: 18px 0; }
+  .about { margin: 18px 0 0; }
+  .about p { margin: 0 0 10px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 18px 0 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }

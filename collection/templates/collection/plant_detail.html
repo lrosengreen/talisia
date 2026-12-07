@@ -70,12 +70,15 @@
   {% elif taxon.label_name %}<dt>Name on labels</dt><dd>{{ plant.label_name }}</dd>{% endif %}
   {% if taxon.powo_url %}<dt>Name</dt><dd>{{ taxon.get_name_status_display }} · <a href="{{ taxon.powo_url }}" target="_blank" rel="noopener">Plants of the World Online</a></dd>{% endif %}
   {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
-  {% if taxon.conservation_status %}<dt>Conservation</dt><dd>{{ taxon.conservation_status }}</dd>{% endif %}
+  {% if taxon.conservation_status %}<dt>Conservation</dt><dd><span{% if taxon.conservation_level %} class="status-{{ taxon.conservation_level }}"{% endif %}>{{ taxon.conservation_status }}</span>{% if taxon.conservation_authority %} · {% if taxon.conservation_source %}<a href="{{ taxon.conservation_source }}" target="_blank" rel="noopener">{{ taxon.conservation_authority }}</a>{% else %}{{ taxon.conservation_authority }}{% endif %}{% endif %}{% if taxon.conservation_level %} <span class="muted">(on the public page)</span>{% endif %}{% if taxon.conservation_note %}<br><span class="muted">{{ taxon.conservation_note }}</span>{% endif %}</dd>
+  {% elif taxon.conservation_checked %}<dt>Conservation</dt><dd><span class="muted">no listing found{% if taxon.conservation_note %}: {{ taxon.conservation_note }}{% endif %}</span></dd>
+  {% else %}<dt>Conservation</dt><dd><span class="muted">not looked up yet</span></dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
   <dt>Acquired</dt><dd>{{ accession.date_acquired|default:"date unknown" }}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
   {% if accession.parentage %}<dt>Parentage</dt><dd>{{ accession.parentage }}</dd>{% endif %}
+  {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|linebreaksbr }} <span class="muted">(on the public page)</span></dd>{% endif %}
   {% if plant.propagated_from %}<dt>Propagated from</dt><dd><a href="{{ plant.propagated_from.get_absolute_url }}">{{ plant.propagated_from.number }}</a></dd>{% endif %}
   {% if perms.collection.view_values %}
     <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>
@@ -96,7 +99,7 @@
   <tbody>
   {% for sibling in siblings %}
     <tr>
-      <td class="num"><a href="{{ sibling.get_absolute_url }}">{{ sibling.number }}</a></td>
+      <td class="plantno"><a href="{{ sibling.get_absolute_url }}">{{ sibling.number }}</a></td>
       <td class="muted">{{ sibling.legacy_number }}</td>
       <td>{{ sibling.location.path|default:"" }}</td>
       <td><span class="tag {% if not sibling.in_collection %}gone{% endif %}">{{ sibling.get_status_display }}</span></td>

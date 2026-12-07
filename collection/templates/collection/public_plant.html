@@ -4,6 +4,8 @@
 {# What the public sees of one plant. Never its value, source, location, notes or history. #}
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="author">{{ taxon.author }}</span>{% endif %}</h1>
 {% if taxon.common_name %}<p class="common">{{ taxon.common_name }}</p>{% endif %}
+{# Only a special status is shown: red for endangered, yellow for threatened, rare and the like. #}
+{% if taxon.conservation_level %}<p class="status {{ taxon.conservation_level }}"><strong>{{ taxon.conservation_status }}</strong>{% if taxon.conservation_authority %} · {{ taxon.conservation_authority }}{% endif %}</p>{% endif %}
 <div class="rule"></div>
 
 {% with first=photos|first %}
@@ -16,6 +18,8 @@
 {% endif %}
 {% endif %}
 {% endwith %}
+
+{% if accession.description %}<div class="about">{{ accession.description|linebreaks }}</div>{% endif %}
 
 <dl>
   {% if taxon.family %}<dt>Family</dt><dd>{{ taxon.family.name }}</dd>{% endif %}

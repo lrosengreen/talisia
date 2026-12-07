@@ -124,9 +124,10 @@ It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute
 
 ### Optional: reading labels from photos
 
-Add plant can read a photographed plant label if the server has an Anthropic API key
-(from <https://platform.claude.com>; each reading costs about a cent). Open the settings
-file in an editor:
+Two things use an Anthropic API key (from <https://platform.claude.com>), if the server
+has one: Add plant can read a photographed plant label (about a cent each), and the
+conservation status of each new name is looked up (a few cents each, once per name; see
+"The public page" in `README.md`). Open the settings file in an editor:
 
     sudo -u talisia nano /srv/talisia/app/talisia.env
 
@@ -216,6 +217,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 32 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
+| Look up the conservation status of every name not looked up yet | Run the command `look_up_conservation` as above. It uses a few cents of API credit per species and can be stopped with Ctrl-C and run again; `--limit 20` does twenty |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 
 ## Not handled yet

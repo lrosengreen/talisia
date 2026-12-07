@@ -1,0 +1,55 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Conservation · Talisia{% endblock %}
+{% block content %}
+<h1>Conservation</h1>
+<p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:
+  <span class="status-danger">in red</span> for anything endangered, <span class="status-watch">in yellow</span> for threatened, vulnerable, rare and the like.
+  A status is looked up by Claude, which searches the web, and is saved as found; correct one on the plant's Edit page.</p>
+
+<h2>{{ listed|length|intcomma }} name{{ listed|length|pluralize }} with a special status{% if listed %} <span class="muted" style="font-weight:400">· {{ plants|intcomma }} plant{{ plants|pluralize }}</span>{% endif %}</h2>
+{% if listed %}
+<div class="scroll">
+<table>
+  <thead><tr><th>Name</th><th>Status</th><th>Listed by</th><th class="num">Plants</th><th class="wide">Looked up</th><th class="wide">Note</th></tr></thead>
+  <tbody>
+    {% for name in listed %}
+    <tr>
+      <td><a href="{% url 'plant_list' %}?q={{ name.full_name|urlencode:'' }}">{% include "collection/_name.html" with taxon=name %}</a>{% if name.common_name %}<br><span class="muted">{{ name.common_name }}</span>{% endif %}</td>
+      <td><span class="status-{{ name.conservation_level }}">{{ name.conservation_status }}</span></td>
+      <td>{% if name.conservation_source %}<a href="{{ name.conservation_source }}" target="_blank" rel="noopener">{{ name.conservation_authority|default:"source" }}</a>{% else %}{{ name.conservation_authority }}{% endif %}</td>
+      <td class="num">{{ name.plants|intcomma }}</td>
+      <td class="wide muted" style="white-space:nowrap">{{ name.conservation_checked|date:"j M Y" }}</td>
+      <td class="wide muted">{{ name.conservation_note }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">None recorded yet.</p>
+{% endif %}
+<p class="muted">{{ unremarkable|intcomma }} other name{{ unremarkable|pluralize }} {{ unremarkable|pluralize:"is,are" }} listed as of no special concern, and for {{ nothing_found|intcomma }} no listing was found or there is no species to look up.</p>
+
+<div class="panel">
+  <h2>{{ waiting|intcomma }} name{{ waiting|pluralize }} not looked up yet</h2>
+  {% if waiting %}
+    <p class="muted">Next: {% for name in next_up %}{{ name.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if waiting > next_up|length %}, …{% endif %}</p>
+    {% if not available %}
+    <p class="note">Looking up needs an Anthropic API key, which this computer does not have.</p>
+    {% elif may_look_up %}
+    <form class="actions" method="post">
+      {% csrf_token %}
+      <label for="count">Look up the next</label>
+      <select name="count" id="count">
+        <option>5</option><option selected>10</option><option>{{ at_once }}</option>
+      </select>
+      <button class="act yes">Look them up</button>
+    </form>
+    <p class="muted">Each name takes up to a minute and costs a few cents of API credit; hybrids and names without a species cost nothing. The work goes on in the background: load this page again to see what has arrived. For the whole collection at once, run the <code>look_up_conservation</code> command on the server.</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">Every name in the collection has been looked up. A name added from now on is looked up by itself.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -81,8 +81,11 @@ class TaxonAdmin(admin.ModelAdmin):
     fieldsets = [
         (None, {"fields": ("full_name", "botanical_name", "cultivar", "is_hybrid", "family")}),
         ("About", {"fields": (
-            "common_name", "label_name", "native_range", "california_native",
-            "conservation_status", "care_notes", "is_public",
+            "common_name", "label_name", "native_range", "california_native", "care_notes", "is_public",
+        )}),
+        ("Conservation", {"fields": (
+            "conservation_status", "conservation_authority", "conservation_source",
+            "conservation_note", "conservation_checked",
         )}),
         ("Name checking", {"fields": ("name_status", "author", "rank", "powo_id", "accepted_taxon")}),
     ]
@@ -134,7 +137,7 @@ class AccessionAdmin(admin.ModelAdmin):
     inlines = [PlantInline]
     fieldsets = [
         (None, {"fields": ("number", ("prefix", "year", "serial"), "taxon", "id_qualifier")}),
-        ("Acquisition", {"fields": ("date_acquired", "source", "received_as", "parentage")}),
+        ("Acquisition", {"fields": ("date_acquired", "source", "received_as", "parentage", "description")}),
         ("Notes", {"fields": ("notes", "extra")}),
     ]
 

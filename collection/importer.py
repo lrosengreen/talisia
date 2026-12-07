@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.utils import timezone
 
 from . import choices
 from .models import Accession, Event, Family, Location, Plant, Source, Taxon, number_prefix
@@ -352,6 +353,8 @@ class _Lookup:
                 common_name=row["common_name"],
                 native_range=row["native_range"],
                 conservation_status=row["conservation_status"],
+                # A status in the spreadsheet was set by a person, so it is not looked up again.
+                conservation_checked=timezone.localdate() if row["conservation_status"] else None,
                 california_native=row["california"],
             )
             self.taxa[row["full_name"]] = taxon

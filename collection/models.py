@@ -62,6 +62,26 @@ class Family(Record):
         return self.name
 
 
+# Statuses that are recorded but are no cause for concern, so nothing is made of them.
+NOT_SPECIAL = (
+    "least concern", "not evaluated", "not assessed", "data deficient", "not listed", "not threatened",
+    "not endangered", "delisted", "recovered", "secure", "none",
+)
+
+
+def conservation_level(status):
+    """How a conservation status is shown, going by its words.
+
+    "danger" (in red) for anything endangered or extinct in the wild; "watch" (in yellow)
+    for any other special status, such as threatened, vulnerable or rare; "" for none.
+    The status is free text, because every authority has categories of its own.
+    """
+    words = " ".join(status.lower().split())
+    if not words or any(phrase in words for phrase in NOT_SPECIAL):
+        return ""
+    return "danger" if "endangered" in words or "extinct" in words else "watch"
+
+
 class Taxon(Record):
     """One distinct name as used in the collection."""
 
@@ -90,7 +110,24 @@ class Taxon(Record):
     california_native = models.BooleanField(
         null=True, blank=True, help_text="Unknown if left blank."
     )
-    conservation_status = models.CharField(max_length=100, blank=True)
+    conservation_status = models.CharField(
+        max_length=100, blank=True,
+        help_text="As the listing authority words it: Endangered, Vulnerable, Least Concern.",
+    )
+    conservation_authority = models.CharField(
+        "listed by", max_length=200, blank=True,
+        help_text="Who lists it so: IUCN Red List, US Endangered Species Act.",
+    )
+    conservation_source = models.URLField(
+        "where found", max_length=500, blank=True, help_text="The page that states the status.",
+    )
+    conservation_note = models.CharField(
+        max_length=300, blank=True, help_text="For staff: the year of the assessment, other listings, or why nothing is recorded.",
+    )
+    conservation_checked = models.DateField(
+        "status looked up", null=True, blank=True,
+        help_text="When the status was looked up or set. Blank means it has not been looked up yet.",
+    )
     care_notes = models.TextField(blank=True)
     is_public = models.BooleanField(
         default=True, help_text="Untick to hide every plant of this name from public pages."
@@ -109,6 +146,11 @@ class Taxon(Record):
     class Meta:
         ordering = ["full_name"]
         verbose_name_plural = "taxa"
+
+    @property
+    def conservation_level(self):
+        """How the status is shown: "danger", "watch", or "" for nothing special."""
+        return conservation_level(self.conservation_status)
 
     @property
     def powo_url(self):
@@ -227,6 +269,10 @@ class Accession(Record):
     )
     received_as = models.CharField(max_length=20, choices=choices.RECEIVED_AS, blank=True)
     parentage = models.CharField(max_length=300, blank=True)
+    description = models.TextField(
+        blank=True,
+        help_text="A short paragraph about these plants for visitors. Shown on the public page of each plant of the accession.",
+    )
     notes = models.TextField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
 

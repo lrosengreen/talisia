@@ -61,7 +61,7 @@
     <h2>This acquisition</h2>
     <div class="entry">
       {% for field in form.acquisition_fields %}
-        {% if field.name == "notes" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+        {% if field.name == "notes" or field.name == "description" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
       {% endfor %}
     </div>
   </div>

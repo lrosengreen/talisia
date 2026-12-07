@@ -39,6 +39,9 @@
   h2 { font-size: 16px; margin: 24px 0 8px; }
   .muted { color: var(--muted); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .status-danger { color: var(--bad); font-weight: 600; }
+  .status-watch { color: var(--warn); font-weight: 600; }
+  .plantno { font-variant-numeric: tabular-nums; white-space: nowrap; }  /* a plant's number: a name, not an amount */
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; background: var(--panel); }
   th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -143,6 +146,7 @@
     {% if user.is_authenticated %}<a href="{% url 'check' %}"{% if here == 'check' %} aria-current="page"{% endif %}>Check</a>{% endif %}
     {% if perms.collection.change_plant %}<a href="{% url 'labels' %}"{% if here == 'labels' %} aria-current="page"{% endif %}>Labels</a>{% endif %}
     {% if perms.collection.view_values %}<a href="{% url 'value_report' %}"{% if here == 'value_report' %} aria-current="page"{% endif %}>Value</a>{% endif %}
+    {% if user.is_authenticated %}<a class="wide" href="{% url 'conservation' %}"{% if here == 'conservation' %} aria-current="page"{% endif %}>Conservation</a>{% endif %}
     {% if user.is_staff %}<a href="{% url 'admin:index' %}">Edit<span class="wide"> records</span></a>{% endif %}
   </nav>
   {% endwith %}

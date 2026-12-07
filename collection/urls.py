@@ -21,4 +21,5 @@ urlpatterns = [
     path("check/", views.check, name="check"),
     path("check/locations/", views.add_location, name="add_location"),
     path("labels/", views.labels, name="labels"),
+    path("conservation/", views.conservation_page, name="conservation"),
 ]

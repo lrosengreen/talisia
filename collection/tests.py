@@ -15,10 +15,10 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 from django.utils import timezone
 
-from . import checklist, label_reader, logins
+from . import checklist, conservation, label_reader, logins
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
-from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon
+from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon, conservation_level
 from .names import clean_name, clean_range, parse_name
 
 
@@ -2461,3 +2461,307 @@ class NameForLabelsTests(TestCase):
         Taxon.objects.filter(pk=self.long.pk).update(label_name="Myrtillocactus geometrizans")
         self.client.post(reverse("labels"), {"action": "export"})
         self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.doubtful])
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class DescriptionTests(TestCase):
+    """A short paragraph about an accession, written by staff, for the public page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Welwitschia mirabilis", botanical_name="Welwitschia mirabilis")
+        accession = Accession.objects.create(year=2025, taxon=taxon, notes="Staff only: watch for mealybug.")
+        cls.plant = Plant.objects.create(accession=accession)
+        cls.twin = Plant.objects.create(accession=accession)
+        cls.other = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=taxon))
+        cls.worker = user_with("worker", "add_plant", "change_plant", "change_accession", "change_taxon")
+
+    def test_it_is_written_on_the_edit_page_and_shown_for_every_plant_of_the_accession(self):
+        self.client.force_login(self.worker)
+        url = reverse("edit_plant", args=[self.plant.pk])
+        form = self.client.get(url).context["form"]
+        self.assertIn("description", [field.name for field in form.acquisition_fields()])
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        words = "Two leaves, and only two, for a thousand years.\n\nGrown from seed."
+        self.client.post(url, {**sent, "description": f"  {words}  "})
+        self.assertEqual(Accession.objects.get(pk=self.plant.accession_id).description, words)
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), "Two leaves, and only two")
+        self.client.logout()
+        for plant in (self.plant, self.twin):
+            page = self.client.get(f"/p/{plant.pk}")
+            self.assertContains(page, "<p>Two leaves, and only two, for a thousand years.</p>", html=True)
+            self.assertContains(page, "<p>Grown from seed.</p>", html=True)
+            self.assertNotContains(page, "mealybug")  # the accession's notes stay private
+        # A plant of another accession of the same name has no description of its own.
+        self.assertNotContains(self.client.get(f"/p/{self.other.pk}"), "Two leaves")
+
+    def test_add_plant_takes_one_too(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("add_plant"), {"name": "Welwitschia mirabilis"})
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        self.client.post(reverse("add_plant"), {**data, "description": "A gift from the desert."})
+        self.assertEqual(Accession.objects.order_by("-created").first().description, "A gift from the desert.")
+
+    def test_plant_numbers_are_set_on_the_left(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("plant_list"))
+        self.assertContains(page, f'<td class="plantno"><a href="{self.plant.get_absolute_url()}">')
+        self.assertNotContains(page, '<td class="num"><a')
+
+
+def finding(status="", authority="", source_url="", note=""):
+    return conservation.Finding(status=status, authority=authority, source_url=source_url, note=note)
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class ConservationTests(TestCase):
+    """A name's conservation status: looked up by Claude, shown to the public, corrected by staff."""
+
+    @classmethod
+    def setUpTestData(cls):
+        family = Family.objects.create(name="Araucariaceae", group="conifer")
+        cls.rare = Taxon.objects.create(full_name="Wollemia nobilis", botanical_name="Wollemia nobilis", family=family)
+        cls.cultivar = Taxon.objects.create(
+            full_name="Wollemia nobilis 'Dwarf'", botanical_name="Wollemia nobilis", cultivar="'Dwarf'", family=family,
+        )
+        cls.hybrid = Taxon.objects.create(full_name="Iris × germanica 'Sambuca'", botanical_name="Iris × germanica", cultivar="'Sambuca'", is_hybrid=True)
+        cls.genus = Taxon.objects.create(full_name="Hoya 'Mathilde'", botanical_name="Hoya", cultivar="'Mathilde'")
+        cls.plant = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.rare))
+        Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.cultivar))
+        Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.hybrid))
+        Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.genus), status="dead")
+        everything = ("add_plant", "change_plant", "change_accession", "change_taxon")
+        cls.manager = user_with("manager", *everything)
+        cls.viewer = user_with("viewer")
+        cls.found = finding(
+            "Critically  Endangered", "IUCN Red List", "https://www.iucnredlist.org/species/34926/2857143",
+            "Assessed 2011. Also Endangered under Australia's EPBC Act.",
+        )
+
+    def listed(self, status, authority="IUCN Red List"):
+        Taxon.objects.filter(pk=self.rare.pk).update(
+            conservation_status=status, conservation_authority=authority, conservation_checked=timezone.localdate(),
+        )
+        return self.client.get(f"/p/{self.plant.pk}")
+
+    # How a status is shown
+
+    def test_red_for_endangered_yellow_for_other_special_statuses_and_nothing_for_the_rest(self):
+        for status in ("Endangered", "Critically Endangered", "critically endangered (CR)", "Extinct in the Wild"):
+            self.assertEqual(conservation_level(status), "danger", status)
+        for status in ("Threatened", "Vulnerable", "Near Threatened", "Rare", "CNPS 1B.2", "Species of concern"):
+            self.assertEqual(conservation_level(status), "watch", status)
+        for status in ("", "  ", "Least Concern", "Not Evaluated", "Data Deficient", "Not listed", "Not threatened", "Secure", "Delisted"):
+            self.assertEqual(conservation_level(status), "", status)
+
+    def test_the_public_page_says_so_and_names_the_authority(self):
+        page = self.client.get(f"/p/{self.plant.pk}")
+        self.assertNotContains(page, 'class="status')  # nothing known, nothing said
+        page = self.listed("Endangered", "US Endangered Species Act")
+        self.assertContains(page, '<p class="status danger"><strong>Endangered</strong> · US Endangered Species Act</p>', html=True)
+        page = self.listed("Vulnerable")
+        self.assertContains(page, '<p class="status watch"><strong>Vulnerable</strong> · IUCN Red List</p>', html=True)
+        # A plant of no special concern is not marked, though the record says it was assessed.
+        page = self.listed("Least Concern")
+        self.assertNotContains(page, 'class="status')
+        self.assertNotContains(page, "Least Concern")
+        # What staff are told about the lookup is not for visitors.
+        Taxon.objects.filter(pk=self.rare.pk).update(conservation_status="Endangered", conservation_note="Staff note.", conservation_source="https://example.org/x")
+        page = self.client.get(f"/p/{self.plant.pk}")
+        self.assertNotContains(page, "Staff note.")
+        self.assertNotContains(page, "example.org")
+
+    # Looking it up
+
+    def test_what_claude_finds_is_saved_as_found(self):
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as asked:
+            line = conservation.record(self.rare)
+        asked.assert_called_once_with("Wollemia nobilis", "Araucariaceae")
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual(
+            (taxon.conservation_status, taxon.conservation_authority, taxon.conservation_source, taxon.conservation_checked),
+            ("Critically Endangered", "IUCN Red List", "https://www.iucnredlist.org/species/34926/2857143", timezone.localdate()),
+        )
+        self.assertIn("EPBC", taxon.conservation_note)
+        self.assertEqual(line, "Wollemia nobilis: Critically Endangered (IUCN Red List).")
+        self.assertContains(self.client.get(f"/p/{self.plant.pk}"), "Critically Endangered")
+
+    def test_a_cultivar_takes_the_listing_of_its_species_without_asking_again(self):
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as asked:
+            conservation.record(self.rare)
+            conservation.record(self.cultivar)
+        self.assertEqual(asked.call_count, 1)
+        self.assertEqual(Taxon.objects.get(pk=self.cultivar.pk).conservation_status, "Critically Endangered")
+
+    def test_hybrids_and_names_without_a_species_are_not_asked_about(self):
+        self.assertTrue(conservation.has_species(self.rare))
+        self.assertFalse(conservation.has_species(self.hybrid))
+        self.assertFalse(conservation.has_species(self.genus))
+        self.assertFalse(conservation.has_species(Taxon(full_name="Medinilla sp. 'Gregori Hambali'", botanical_name="Medinilla")))
+        with mock.patch.object(conservation, "look_up") as asked:
+            conservation.record(self.hybrid)
+        asked.assert_not_called()
+        hybrid = Taxon.objects.get(pk=self.hybrid.pk)
+        self.assertEqual((hybrid.conservation_status, hybrid.conservation_checked), ("", timezone.localdate()))
+
+    def test_nothing_found_is_recorded_as_looked_up_with_nothing(self):
+        nothing = finding("", "IUCN Red List", "https://example.org/", "Not assessed by the IUCN; not listed under the ESA.")
+        with mock.patch.object(conservation, "look_up", return_value=nothing):
+            self.assertEqual(conservation.record(self.rare), "Wollemia nobilis: no listing found.")
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual((taxon.conservation_status, taxon.conservation_authority, taxon.conservation_source), ("", "", ""))
+        self.assertEqual(taxon.conservation_checked, timezone.localdate())
+        self.assertIn("Not assessed", taxon.conservation_note)
+
+    def test_a_source_that_is_not_a_web_address_is_not_kept(self):
+        odd = finding("Vulnerable", "IUCN Red List", "javascript:alert(1)", "")
+        with mock.patch.object(conservation, "look_up", return_value=odd):
+            conservation.record(self.rare)
+        self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_source, "")
+
+    def test_a_failed_lookup_leaves_the_name_to_be_tried_again(self):
+        with mock.patch.object(conservation, "look_up", side_effect=conservation.LookupFailed("The service is busy.")):
+            conservation.work([self.rare.pk])
+        self.assertIsNone(Taxon.objects.get(pk=self.rare.pk).conservation_checked)
+
+    def test_what_someone_set_while_the_lookup_ran_is_not_overwritten(self):
+        def meanwhile(*args):
+            Taxon.objects.filter(pk=self.rare.pk).update(
+                conservation_status="Rare", common_name="Wollemi pine", conservation_checked=timezone.localdate(),
+            )
+            return self.found
+        with mock.patch.object(conservation, "look_up", side_effect=meanwhile):
+            line = conservation.record(self.rare)
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual((taxon.conservation_status, taxon.common_name), ("Rare", "Wollemi pine"))
+        self.assertIn("left as it is", line)
+
+    def test_a_new_name_is_looked_up_in_the_background_once_it_is_saved(self):
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("add_plant"), {"name": "Agathis robusta"})
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        with mock.patch.object(conservation, "start") as start:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("add_plant"), data)
+            start.assert_called_once_with([Taxon.objects.get(full_name="Agathis robusta").pk])
+            # Another plant of a name already in the collection asks nothing.
+            start.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("add_plant"), data)
+            start.assert_not_called()
+
+    def test_nothing_is_started_while_tests_run_or_without_a_key(self):
+        with mock.patch.object(conservation.threading, "Thread") as thread:
+            self.assertFalse(conservation.start([self.rare.pk]))  # the tests' own setting
+            with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
+                self.assertFalse(conservation.start([self.rare.pk]))
+            with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+                self.assertFalse(conservation.start([]))
+                thread.assert_not_called()
+                self.assertTrue(conservation.start([self.rare.pk]))
+            thread.assert_called_once()
+
+    def test_work_looks_up_only_names_not_looked_up_yet(self):
+        other = Taxon.objects.create(full_name="Agathis robusta", botanical_name="Agathis robusta")
+        Taxon.objects.filter(pk=other.pk).update(conservation_checked=timezone.localdate(), conservation_status="Rare")
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as asked:
+            conservation.work([self.rare.pk, other.pk])
+        asked.assert_called_once_with("Wollemia nobilis", "Araucariaceae")
+        self.assertEqual(Taxon.objects.get(pk=other.pk).conservation_status, "Rare")
+
+    # Putting it right by hand
+
+    def test_staff_can_correct_it_on_the_edit_page_and_it_is_not_looked_up_over_that(self):
+        with mock.patch.object(conservation, "look_up", return_value=self.found):
+            conservation.record(self.rare)
+        self.client.force_login(self.manager)
+        url = reverse("edit_plant", args=[self.plant.pk])
+        page = self.client.get(url)
+        form = page.context["form"]
+        self.assertEqual(form.initial["conservation_status"], "Critically Endangered")
+        self.assertContains(page, "Also Endangered under Australia")
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        self.client.post(url, {**sent, "conservation_status": "Endangered", "conservation_authority": "EPBC Act (Australia)"})
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual((taxon.conservation_status, taxon.conservation_authority), ("Endangered", "EPBC Act (Australia)"))
+        self.assertEqual((taxon.conservation_source, taxon.conservation_note), ("", "Set by hand."))
+        # Saving again with nothing changed keeps the record of where it came from.
+        Taxon.objects.filter(pk=self.rare.pk).update(conservation_note="Checked by the curator.")
+        form = self.client.get(url).context["form"]
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        self.client.post(url, sent)
+        self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_note, "Checked by the curator.")
+
+    def test_a_status_set_by_hand_before_any_lookup_stops_the_lookup(self):
+        self.client.force_login(self.manager)
+        url = reverse("edit_plant", args=[self.plant.pk])
+        form = self.client.get(url).context["form"]
+        self.assertContains(self.client.get(url), "Not looked up yet.")
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        self.client.post(url, {**sent, "conservation_status": "Rare", "conservation_authority": "State list"})
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as asked:
+            conservation.work([self.rare.pk])
+        asked.assert_not_called()
+        self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_status, "Rare")
+
+    def test_a_status_from_a_spreadsheet_counts_as_set(self):
+        from importlib import import_module
+        from django.apps import apps
+        Taxon.objects.filter(pk=self.rare.pk).update(conservation_status="CNPS 1B.2")
+        import_module("collection.migrations.0013_conservation_listing").keep_what_was_set(apps, None)
+        self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_checked, timezone.localdate())
+        self.assertIsNone(Taxon.objects.get(pk=self.cultivar.pk).conservation_checked)
+
+    # The staff page
+
+    def test_the_conservation_page_lists_special_statuses_and_what_is_still_to_look_up(self):
+        Taxon.objects.filter(pk=self.rare.pk).update(
+            conservation_status="Critically Endangered", conservation_authority="IUCN Red List",
+            conservation_source="https://www.iucnredlist.org/x", conservation_checked=timezone.localdate(),
+        )
+        Taxon.objects.filter(pk=self.hybrid.pk).update(conservation_status="Least Concern", conservation_checked=timezone.localdate())
+        self.client.force_login(self.viewer)
+        page = self.client.get(reverse("conservation"))
+        self.assertEqual([name.full_name for name in page.context["listed"]], ["Wollemia nobilis"])
+        self.assertContains(page, '<span class="status-danger">Critically Endangered</span>', html=True)
+        self.assertContains(page, '<a href="https://www.iucnredlist.org/x" target="_blank" rel="noopener">IUCN Red List</a>', html=True)
+        self.assertContains(page, "1 other name is listed as of no special concern")
+        # The cultivar is still waiting; the genus-only name has no living plant, so it is not counted.
+        self.assertContains(page, "1 name not looked up yet")
+        self.assertContains(page, "Wollemia nobilis &#x27;Dwarf&#x27;")
+        self.assertNotContains(page, "Look them up")  # looking up is for those who may change names
+        self.assertEqual(self.client.post(reverse("conservation"), {"count": "5"}).status_code, 403)
+
+    def test_the_button_starts_lookups_for_the_next_names(self):
+        self.client.force_login(self.manager)
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            self.assertContains(self.client.get(reverse("conservation")), "Look them up")
+            with mock.patch.object(conservation, "start", return_value=True) as start:
+                page = self.client.post(reverse("conservation"), {"count": "2"}, follow=True)
+        start.assert_called_once_with([self.hybrid.pk, self.rare.pk])  # the first two by name
+        self.assertContains(page, "Looking up 2 names in the background.")
+        # Without a key the page says why there is no button.
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
+            self.assertContains(self.client.get(reverse("conservation")), "needs an Anthropic API key")
+
+    def test_the_command_goes_through_the_names_and_carries_on_after_a_failure(self):
+        out = io.StringIO()
+        answers = [conservation.LookupFailed("The service is busy."), self.found]
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), mock.patch.object(conservation, "look_up", side_effect=answers):
+            call_command("look_up_conservation", stdout=out)
+        text = out.getvalue()
+        self.assertIn("3 names to look up.", text)
+        self.assertIn("not a species", text)
+        self.assertIn("Wollemia nobilis: not looked up. The service is busy.", text)
+        self.assertIn("Wollemia nobilis 'Dwarf': Critically Endangered (IUCN Red List).", text)
+        self.assertIn("1 could not be looked up.", text)
+
+    def test_the_plant_page_shows_staff_where_it_came_from(self):
+        self.client.force_login(self.viewer)
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), "not looked up yet")
+        with mock.patch.object(conservation, "look_up", return_value=self.found):
+            conservation.record(self.rare)
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, '<span class="status-danger">Critically Endangered</span>', html=True)
+        self.assertContains(page, "https://www.iucnredlist.org/species/34926/2857143")
+        self.assertContains(page, "Assessed 2011.")

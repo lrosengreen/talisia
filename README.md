@@ -115,7 +115,7 @@ This needs an Anthropic API key, from <https://platform.claude.com>, in a file n
     ANTHROPIC_API_KEY=your-key-here
 
 Git ignores that file. Never put the key anywhere else in the project. Without a key the
-option to photograph a label is simply not shown.
+option to photograph a label is simply not shown, and no conservation status is looked up.
 
 ## Photos of plants
 
@@ -151,11 +151,33 @@ number opens it for editing, and saving returns to the same list. The list also 
 many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
 **The public page.** Someone who scans a label without being logged in sees a public page
-for that plant: its name, family, where it is native, its number and its photos. It never
+for that plant: its name, a special conservation status if it has one, a description if
+you have written one, its family, where it is native, its number and its photos. It never
 shows the value, source, location, notes or history, and it has no login link. *Public
 page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
 photo and tick *Private*. To hide a plant, or every
 plant of a name, untick *is public* on it under *Edit records*.
+
+**Description.** A short paragraph about the plant for visitors, written in the
+*Description* box under *The acquisition* on Edit or Add plant. It belongs to the
+accession, so every plant of the accession shows it on its public page.
+
+**Conservation status.** Talisia looks up whether a species is endangered, threatened or
+rare by asking Claude, which searches the web (the IUCN Red List, the US Endangered
+Species Act, then national and state lists) and reports the most serious listing with the
+page it found it on. This happens by itself, in the background, when a name new to the
+collection is added, and the answer is saved as found. A special status is shown on the
+plant's public page with the authority that lists it: in red for anything endangered, in
+yellow for threatened, vulnerable, rare and the like. *Least Concern* and similar are
+recorded but not shown. Hybrids and names without a species are not looked up.
+
+The answer comes from an AI reading web pages and can be wrong. To correct one, change
+*Conservation status* and *Listed by* in *The name* on the plant's Edit page; what you set
+is never looked up over. The **Conservation** page lists the collection's plants with a
+special status, where each came from, and the names not looked up yet, with a button to
+look up the next few. Each lookup takes up to a minute and uses a few cents of API credit.
+It needs the same Anthropic API key as reading labels (below); without one nothing is
+looked up.
 
 **Locations** are added where they are needed: at the foot of the Check page, in Add
 plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >

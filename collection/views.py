@@ -22,10 +22,12 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices, label_reader, photos
+from . import checklist, choices, conservation, label_reader, photos
 from .family_groups import group_for
-from .forms import NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, suggestions, tidy_name
-from .models import Family, Location, Photo, Plant, Source
+from .forms import (
+    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, suggestions, tidy_name,
+)
+from .models import Family, Location, Photo, Plant, Source, Taxon
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -354,6 +356,60 @@ def value_report(request):
     })
 
 
+# Conservation status
+
+# The most names looked up for one press of the button: each takes up to a minute.
+LOOKUPS_AT_ONCE = 25
+
+
+@login_required
+def conservation_page(request):
+    """The collection's plants with a special conservation status, and the names whose
+    status has not been looked up yet, with a button to look some up."""
+    growing = Q(accessions__plants__status__in=choices.IN_COLLECTION)
+    names = (
+        Taxon.objects.select_related("family")
+        .annotate(plants=Count("accessions__plants", filter=growing, distinct=True))
+        .filter(plants__gt=0)
+    )
+    waiting = names.filter(conservation_checked__isnull=True)
+    may_look_up = request.user.has_perm("collection.change_taxon")
+    if request.method == "POST":
+        if not may_look_up:
+            return HttpResponse(status=403)
+        try:
+            wanted = max(1, min(int(request.POST.get("count", "")), LOOKUPS_AT_ONCE))
+        except ValueError:
+            wanted = 10
+        chosen = list(waiting.order_by("full_name").values_list("pk", flat=True)[:wanted])
+        if not chosen:
+            messages.info(request, "Every name has been looked up.")
+        elif conservation.start(chosen):
+            messages.success(request, (
+                f"Looking up {len(chosen)} name{'' if len(chosen) == 1 else 's'} in the background. "
+                "Each takes up to a minute; load this page again to see them arrive."
+            ))
+        else:
+            messages.error(request, "Looking up conservation status is not set up on this computer.")
+        return redirect("conservation")
+
+    listed = sorted(
+        (name for name in names.exclude(conservation_status="") if name.conservation_level),
+        key=lambda name: (name.conservation_level != "danger", name.full_name.lower()),
+    )
+    return render(request, "collection/conservation.html", {
+        "listed": listed,
+        "plants": sum(name.plants for name in listed),
+        "unremarkable": names.exclude(conservation_status="").count() - len(listed),
+        "nothing_found": names.filter(conservation_checked__isnull=False, conservation_status="").count(),
+        "waiting": waiting.count(),
+        "next_up": waiting.order_by("full_name")[:5],
+        "may_look_up": may_look_up,
+        "available": conservation.available() and settings.CONSERVATION_LOOKUPS,
+        "at_once": LOOKUPS_AT_ONCE,
+    })
+
+
 # Inventory checks
 
 def _location(value):
@@ -624,7 +680,7 @@ def _checked_name(data, typed):
     Returns what was found, for the page to show. The same lookup as on Add plant.
     """
     initial, found = suggestions(typed)
-    for name in (*NAME_FIELDS, "powo_id", "name_status"):
+    for name in (*NAME_FIELDS, *CONSERVATION_FIELDS, "powo_id", "name_status"):
         data[name] = initial.get(name) or ""
     data["checked_name"] = data["full_name"]
     if found["parsed"]["qualifier"]:

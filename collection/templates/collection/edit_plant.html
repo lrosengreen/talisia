@@ -60,7 +60,9 @@
     <p class="muted" style="margin-top:0">Shared with {% for sibling in siblings %}{{ sibling.number }}{% if not forloop.last %}, {% endif %}{% endfor %}, which arrived with this plant. A change here changes it for {% if siblings|length == 1 %}both{% else %}all of them{% endif %}.</p>
     {% endif %}
     <div class="entry">
-      {% for field in form.acquisition_fields %}{% include "collection/_field.html" %}{% endfor %}
+      {% for field in form.acquisition_fields %}
+        {% if field.name == "description" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+      {% endfor %}
     </div>
   </div>
   {% endif %}

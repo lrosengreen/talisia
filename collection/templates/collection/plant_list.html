@@ -85,7 +85,7 @@
   <tbody>
     {% for plant in page %}
     <tr>
-      <td class="num">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
+      <td class="plantno">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
       <td class="wide muted">{{ plant.legacy_number }}</td>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}

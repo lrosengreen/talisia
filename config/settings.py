@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -74,6 +75,10 @@ except ValueError:
     raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH must be a number, for example 32.')
 if LABEL_NAME_LENGTH < 10:
     raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH is too small for any name; use 10 or more.')
+
+# Conservation status is looked up with Claude when a name is first added, which costs a
+# little each time. Never while the tests run: they add hundreds of names.
+CONSERVATION_LOOKUPS = sys.argv[1:2] != ['test']
 
 # The secret key lives in a local file that is never put in version control.
 # It is created the first time the project runs.
