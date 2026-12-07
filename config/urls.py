@@ -15,6 +15,7 @@ urlpatterns = [
     # capitals, or scanned with a slash on the end, still finds its plant.
     path("p/<str:code>", views.plant_by_qr, name="plant_by_qr"),
     path("p/<str:code>/", views.plant_by_qr),
+    path("p/<str:code>/photos/<uuid:pk>/<str:size>.jpg", views.public_photo, name="public_photo"),
     path("collection/admin/", admin.site.urls),
     path("collection/", include("collection.urls")),
 ]

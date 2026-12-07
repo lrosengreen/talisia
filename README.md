@@ -150,6 +150,13 @@ through what plants lack, choose it under *Missing…* on the Plants list: there
 number opens it for editing, and saving returns to the same list. The list also says how
 many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
+**The public page.** Someone who scans a label without being logged in sees a public page
+for that plant: its name, family, where it is native, its number and its photos. It never
+shows the value, source, location, notes or history, and it has no login link. *Public
+page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
+photo and tick *Private*. To hide a plant, or every
+plant of a name, untick *is public* on it under *Edit records*.
+
 **Locations** are added where they are needed: at the foot of the Check page, in Add
 plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >
 Bench 3` makes Bench 3 inside Greenhouse, creating whichever of the two is missing. Renaming

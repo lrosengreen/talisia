@@ -1,0 +1,45 @@
+{% extends "collection/public_base.html" %}
+{% block title %}{{ taxon.full_name }} · Talisia{% endblock %}
+{% block content %}
+{# What the public sees of one plant. Never its value, source, location, notes or history. #}
+<h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="author">{{ taxon.author }}</span>{% endif %}</h1>
+{% if taxon.common_name %}<p class="common">{{ taxon.common_name }}</p>{% endif %}
+<div class="rule"></div>
+
+{% with first=photos|first %}
+{% if first %}
+<figure class="photo"><img id="shown" src="{% url 'public_photo' plant.pk first.pk 'full' %}" width="{{ first.width }}" height="{{ first.height }}" alt="Photo of {{ taxon.full_name }}"></figure>
+{% if photos|length > 1 %}
+<div class="thumbs" id="thumbs">
+  {% for photo in photos %}<a href="{% url 'public_photo' plant.pk photo.pk 'full' %}"{% if forloop.first %} aria-current="true"{% endif %} aria-label="Photo {{ forloop.counter }} of {{ photos|length }}"><img src="{% url 'public_photo' plant.pk photo.pk 'small' %}" alt="" loading="lazy"></a>{% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endwith %}
+
+<dl>
+  {% if taxon.family %}<dt>Family</dt><dd>{{ taxon.family.name }}</dd>{% endif %}
+  {% if taxon.native_range %}<dt>Native to</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
+  <dt>Plant number</dt><dd>{{ plant.number }}</dd>
+</dl>
+{% if not plant.in_collection %}<p class="muted">This plant is no longer in the collection.</p>{% endif %}
+
+{% if photos|length > 1 %}
+<script>
+// Tapping a small picture shows it large in place. Without this, it opens by itself.
+(function () {
+  var shown = document.getElementById("shown"), thumbs = document.getElementById("thumbs");
+  thumbs.addEventListener("click", function (event) {
+    var link = event.target.closest("a");
+    if (!link) return;
+    event.preventDefault();
+    shown.removeAttribute("width");
+    shown.removeAttribute("height");
+    shown.src = link.href;
+    thumbs.querySelectorAll("a").forEach(function (other) { other.removeAttribute("aria-current"); });
+    link.setAttribute("aria-current", "true");
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

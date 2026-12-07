@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 19, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 20, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -40,7 +40,7 @@ and testing use the author's own plant collection.
 | Mapping | Map of outdoor plants and GPS capture from a phone; planned, not built (phase 4) |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | Plant page from QR and a browsable catalogue — designed for, built later. Until then every page needs a login |
+| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login |
 | Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
 | Phone app | Native Swift, after the web system is stable |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
@@ -267,8 +267,8 @@ Each plant has two identifiers with different jobs:
 
 **QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
 the site, apart from the working pages under `/collection/`, so that it stays short and
-never has to change. A phone's camera opens it like any link; it leads to the plant's page,
-which asks for a login until public pages exist.
+never has to change. A phone's camera opens it like any link. Someone who is logged in is
+taken to the plant's working page; anyone else sees its public page (§10).
 
 **Why letters, and no zeros.** An accession number is a label, not a quantity, so it is
 written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
@@ -571,7 +571,7 @@ option of offline support open without committing to it.
 | 2 | Name checking against Kew's World Checklist of Vascular Plants | Built, except a review of names already recorded |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
 | 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not started |
-| 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; public pages not started |
+| 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
 | 6 | Swift iPhone app | Not started |
 
 Phases 1 to 3 are in use at talisia.org, where the collection is being entered plant by
@@ -700,8 +700,9 @@ for the public pages.
 - **Where.** Files are in the data folder under `photos/plants/<plant>/`, beside the
   database, and one row per photo is in the database. The nightly database copy does not
   include the files; whatever backs up the server's disk does.
-- **Private.** Pictures are handed out by Talisia itself, only to people who are logged
-  in. `is_public` is recorded but nothing uses it yet.
+- **Public unless marked private.** Pictures are handed out by Talisia itself. A plant's
+  public page shows its photos (see *The public plant page* below); one ticked as private
+  is given only to people who are logged in.
 - **Each photo has a page** with the picture, its date and caption, both editable.
   Workers can add photos and edit captions; only managers can delete. Deleting a photo, or
   the plant, deletes the files.
@@ -795,6 +796,32 @@ With the first pass through the collection done, the list lost what that pass ne
   and of families among them. Both follow the filters; a plant whose name has no
   family adds nothing to the count of families.
 
+### The public plant page (2026-12-06)
+
+Built before the first real labels were printed, so that a visitor who scans one is shown
+the plant and not the login screen.
+
+- **Who sees what.** `/p/<uuid>` takes someone who is logged in to the plant's working page,
+  as before. Anyone else gets a public page: the scientific name with its author, the
+  common name, the family, where the plant is native and its number. *Public page* on a
+  plant's working page shows staff the same thing.
+- **Never shown:** the value, the source, the location, notes, history, photo captions, or
+  anything about the other plants of the accession. The page has no login link and does
+  not lead to the working pages, like the front page. It asks search engines not to
+  list it.
+- **Pictures.** A plant's photos are shown, at most twelve. The newest is shown large; the
+  others are a row of small pictures under it, and tapping one shows it large in its
+  place. A photo is public unless it is ticked as *Private* on its own page. Photos added
+  before this page existed had all been recorded as not public, because nothing used the
+  setting; a migration made them public. The public address of a picture works only for
+  a public photo of a plant on public view, and browsers keep their copy for a day at
+  most.
+- **Hiding.** Unticking *is public* on a plant, or on a name for every plant of that name,
+  in the editing screens takes it off public view. A hidden plant and a code that belongs
+  to no plant get the same page, which says only that there is nothing to show.
+- **A plant no longer in the collection** keeps its page, with a line saying so, because
+  its label may still be out there.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -807,8 +834,8 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for the plant list only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.
-- **The map and GPS** (phase 4), **public pages** (phase 5) and the **Swift app** with its
-  API (phase 6).
+- **The map and GPS** (phase 4), the **public catalogue** (phase 5; the plant page from a QR
+  code is built) and the **Swift app** with its API (phase 6).
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of
   existing pictures.
 

@@ -299,11 +299,11 @@ class PageTests(TestCase):
         for written in (f"/p/{plant.pk}/", f"/p/{str(plant.pk).upper()}", f"/p/{plant.pk.hex}"):
             self.assertRedirects(self.client.get(written), plant.get_absolute_url(), msg_prefix=written)
 
-    def test_qr_address_asks_for_a_login_and_then_goes_to_the_plant(self):
+    def test_qr_address_shows_the_public_page_to_someone_not_logged_in(self):
         plant = Plant.objects.first()
         response = self.client.get(f"/p/{plant.pk}")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(f"next=/p/{plant.pk}", response["Location"])
+        self.assertEqual(response.status_code, 200)  # not sent to the login screen
+        self.assertTemplateUsed(response, "collection/public_plant.html")
 
     def test_a_code_that_belongs_to_no_plant_is_explained(self):
         self.client.force_login(self.worker)
@@ -2086,3 +2086,163 @@ class EditPlantTests(TestCase):
         self.assertEqual(Plant.objects.get(pk=self.sibling.pk).former_numbers, "LR2027-1/B")
         self.assertContains(page, "LR2027-1 is now LR2025-1, to match its date.")
         self.assertRedirects(page, plant.get_absolute_url())
+
+
+class PublicPageTests(TestCase):
+    """What a visitor who is not logged in sees after scanning a label."""
+
+    @classmethod
+    def setUpTestData(cls):
+        family = Family.objects.create(name="Sapindaceae", group="eudicot")
+        cls.taxon = Taxon.objects.create(
+            full_name="Talisia princeps", botanical_name="Talisia princeps", author="Oliv.", family=family,
+            common_name="pitomba", native_range="Panama to Colombia",
+        )
+        accession = Accession.objects.create(
+            year=2024, taxon=cls.taxon, source=Source.objects.create(name="A private nursery")
+        )
+        cls.plant = Plant.objects.create(
+            accession=accession, location=Location.objects.create(name="Bench 9"),
+            value=Decimal("1234.56"), notes="Scale on the stem.",
+        )
+        cls.plant.events.create(date=timezone.localdate(), kind="note", note="Sprayed for scale.")
+        cls.other = Plant.objects.create(accession=Accession.objects.create(year=2024, taxon=cls.taxon))
+        cls.worker = user_with("worker", "change_photo")
+        cls.address = f"/p/{cls.plant.pk}"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(MEDIA_ROOT=folder.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
+    def photo(self, taken, public=True, plant=None):
+        from . import photos
+        photo = photos.add(plant or self.plant, camera_photo(size=(800, 600), taken=f"{taken} 10:30:00"))
+        photo.is_public = public
+        photo.save()
+        return photo
+
+    def file(self, photo, size="full", plant=None):
+        return reverse("public_photo", args=[(plant or self.plant).pk, photo.pk, size])
+
+    def test_it_shows_the_name_and_where_the_plant_is_from(self):
+        page = self.client.get(self.address)
+        self.assertEqual(page.status_code, 200)
+        for shown in ("<i>Talisia princeps</i>", "Oliv.", "pitomba", "Sapindaceae", "Panama to Colombia", self.plant.number):
+            self.assertContains(page, shown)
+        self.assertContains(page, '<meta name="robots" content="noindex">', html=True)
+        # A code written in capitals, or scanned with a slash on the end, finds it too.
+        for written in (self.address + "/", f"/p/{str(self.plant.pk).upper()}"):
+            self.assertEqual(self.client.get(written).status_code, 200, written)
+
+    def test_it_never_shows_what_is_for_staff(self):
+        page = self.client.get(self.address)
+        for private in ("1234", "1,234", "private nursery", "Bench 9", "Scale on the stem", "Sprayed"):
+            self.assertNotContains(page, private)
+        # Nor does it lead to the login screen or the working pages.
+        self.assertNotContains(page, 'href="/collection')
+        self.assertNotContains(page, "Log in")
+        self.assertNotContains(page, "<form")
+
+    def test_a_plant_no_longer_in_the_collection_says_so(self):
+        self.assertNotContains(self.client.get(self.address), "no longer in the collection")
+        Plant.objects.filter(pk=self.plant.pk).update(status="dead")
+        self.assertContains(self.client.get(self.address), "no longer in the collection")
+
+    def test_public_photos_are_shown_newest_first_and_the_others_are_not(self):
+        old = self.photo("2020:05:01")
+        new = self.photo("2023:07:09")
+        hidden = self.photo("2024:01:01", public=False)
+        elsewhere = self.photo("2024:02:02", plant=self.other)
+        page = self.client.get(self.address)
+        self.assertEqual(page.context["photos"], [new, old])
+        # The newest is the large picture; both are among the small ones beneath it.
+        self.assertContains(page, f'id="shown" src="{self.file(new)}"')
+        self.assertContains(page, self.file(new, "small"))
+        self.assertContains(page, self.file(old, "small"))
+        self.assertNotContains(page, str(hidden.pk))
+        self.assertNotContains(page, str(elsewhere.pk))
+
+        # The files are served without a login, and only those.
+        served = self.client.get(self.file(new))
+        self.assertEqual((served.status_code, served["Content-Type"]), (200, "image/jpeg"))
+        self.assertIn("public", served["Cache-Control"])
+        b"".join(served.streaming_content)
+        small = self.client.get(self.file(old, "small"))
+        self.assertEqual(small.status_code, 200)
+        b"".join(small.streaming_content)
+        self.assertEqual(self.client.get(self.file(hidden)).status_code, 404)
+        self.assertEqual(self.client.get(self.file(elsewhere)).status_code, 404)  # another plant's
+        self.assertEqual(self.client.get(self.file(new, "huge")).status_code, 404)
+        # The working pages' own address for a photo still asks for a login.
+        self.assertEqual(self.client.get(reverse("photo_file", args=[new.pk, "full"])).status_code, 302)
+
+    def test_one_photo_has_no_row_of_small_ones_and_none_has_no_picture(self):
+        self.assertNotContains(self.client.get(self.address), 'id="shown"')
+        self.photo("2023:07:09")
+        page = self.client.get(self.address)
+        self.assertContains(page, 'id="shown"')
+        self.assertNotContains(page, 'id="thumbs"')
+
+    def test_at_most_a_dozen_photos_are_shown(self):
+        for day in range(1, 15):
+            self.photo(f"2023:07:{day:02d}")
+        self.assertEqual(len(self.client.get(self.address).context["photos"]), 12)
+
+    def test_a_hidden_plant_or_name_shows_nothing_and_neither_does_a_strange_code(self):
+        photo = self.photo("2023:07:09")
+        Plant.objects.filter(pk=self.plant.pk).update(is_public=False)
+        hidden = self.client.get(self.address)
+        self.assertContains(hidden, "Nothing to show for this label", status_code=404)
+        self.assertNotContains(hidden, "Talisia princeps", status_code=404)
+        self.assertEqual(self.client.get(self.file(photo)).status_code, 404)
+        # The other plant of the name is still on view, until the name itself is hidden.
+        self.assertEqual(self.client.get(f"/p/{self.other.pk}").status_code, 200)
+        Taxon.objects.filter(pk=self.taxon.pk).update(is_public=False)
+        self.assertContains(self.client.get(f"/p/{self.other.pk}"), "Nothing to show", status_code=404)
+        # A code that belongs to no plant gets the very same page, and no login screen.
+        for written in ("/p/c8944207-fccd-487d-911c-629d467f025e", "/p/not-a-code"):
+            self.assertEqual(self.client.get(written).content, hidden.content, written)
+            self.assertEqual(self.client.get(written).status_code, 404)
+
+    def test_someone_logged_in_goes_to_the_working_page_and_can_look_at_the_public_one(self):
+        self.client.force_login(self.worker)
+        self.assertRedirects(self.client.get(self.address), self.plant.get_absolute_url())
+        working = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(working, f'<a href="{self.address}?view=public">Public page</a>', html=True)
+        page = self.client.get(self.address, {"view": "public"})
+        self.assertTemplateUsed(page, "collection/public_plant.html")
+        self.assertNotContains(page, "1234")
+        # A hidden plant looks to them as it does to a visitor.
+        Plant.objects.filter(pk=self.plant.pk).update(is_public=False)
+        self.assertEqual(self.client.get(self.address, {"view": "public"}).status_code, 404)
+
+    def test_a_photo_is_public_unless_it_is_ticked_as_private_on_its_own_page(self):
+        from . import photos
+        photo = photos.add(self.plant, camera_photo(size=(800, 600)))
+        self.assertTrue(photo.is_public)  # with nothing said
+        self.assertEqual(self.client.get(self.address).context["photos"], [photo])
+        self.client.force_login(self.worker)
+        page = self.client.get(photo.get_absolute_url())
+        self.assertContains(page, "on the public page")
+        self.assertContains(page, '<input type="checkbox" name="private" style="width:auto">', html=True)
+        # Ticked: off the public page, and its file is no longer handed out there.
+        self.client.post(photo.get_absolute_url(), {"caption": "", "date": "2023-07-09", "private": "on"})
+        self.assertFalse(Photo.objects.get(pk=photo.pk).is_public)
+        self.assertContains(self.client.get(photo.get_absolute_url()), 'name="private" style="width:auto" checked')
+        self.client.logout()
+        self.assertEqual(self.client.get(self.address).context["photos"], [])
+        self.assertEqual(self.client.get(self.file(photo)).status_code, 404)
+        # Unticked again, or a caption saved with the box left alone: public.
+        self.client.force_login(self.worker)
+        self.client.post(photo.get_absolute_url(), {"caption": "In flower", "date": "2023-07-09"})
+        self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)
+
+    def test_photos_from_before_the_public_page_are_made_public(self):
+        from importlib import import_module
+        from django.apps import apps
+        photo = self.photo("2023:07:09", public=False)
+        import_module("collection.migrations.0010_photos_public_by_default").make_public(apps, None)
+        self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)

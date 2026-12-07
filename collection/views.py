@@ -215,18 +215,62 @@ def plant_detail(request, pk):
     })
 
 
-@login_required
-def plant_by_qr(request, code):
-    """The address printed in QR codes: /p/<uuid>. Staff only until public pages exist."""
+# The public side: what a visitor who is not logged in sees after scanning a label
+
+# The most pictures shown on a plant's public page.
+PUBLIC_PHOTOS = 12
+
+
+def _scanned(code):
+    """The plant a QR code belongs to, or None."""
     try:
-        plant = Plant.objects.filter(pk=uuid.UUID(code.strip())).first()
+        return (
+            Plant.objects.select_related("accession__taxon__family")
+            .filter(pk=uuid.UUID(code.strip())).first()
+        )
     except ValueError:
-        plant = None
-    if plant is None:
-        # Say what was scanned: a label printed from another copy of the collection has a
-        # perfectly good code that simply belongs to no plant here.
-        return render(request, "collection/no_such_plant.html", {"code": code}, status=404)
-    return redirect(plant)
+        return None
+
+
+def _on_public_view(plant):
+    """Whether a visitor may see this plant. A manager can hide a plant, or a whole name."""
+    return plant is not None and plant.is_public and plant.accession.taxon.is_public
+
+
+def plant_by_qr(request, code):
+    """The address printed in QR codes: /p/<uuid>.
+
+    Someone who is logged in goes on to the plant's working page. Anyone else gets its
+    public page, which shows the name, where it is from and its pictures, and never the
+    value, the source, the location, the notes or the history. Adding ?view=public shows
+    the public page to someone who is logged in.
+    """
+    plant = _scanned(code)
+    if request.user.is_authenticated and request.GET.get("view") != "public":
+        if plant is None:
+            # Say what was scanned: a label printed from another copy of the collection has
+            # a perfectly good code that simply belongs to no plant here.
+            return render(request, "collection/no_such_plant.html", {"code": code}, status=404)
+        return redirect(plant)
+    if not _on_public_view(plant):
+        # The same page for a hidden plant as for a code that belongs to none.
+        return render(request, "collection/public_none.html", status=404)
+    return render(request, "collection/public_plant.html", {
+        "plant": plant,
+        "accession": plant.accession,
+        "taxon": plant.accession.taxon,
+        "photos": list(plant.photos.filter(is_public=True)[:PUBLIC_PHOTOS]),  # newest first
+    })
+
+
+def public_photo(request, code, pk, size):
+    """A picture on a plant's public page. Only for photos marked public, of plants on view."""
+    plant = _scanned(code)
+    if size not in ("small", "full") or not _on_public_view(plant):
+        raise Http404
+    picture = get_object_or_404(Photo, pk=pk, plant=plant, is_public=True)
+    # Kept for a day only, so that a photo taken off public view soon stops being shown.
+    return _photo_response(picture, size, "public, max-age=86400")
 
 
 def _breakdown(plants, field):
@@ -827,6 +871,7 @@ def photo(request, pk):
         if not request.user.has_perm("collection.change_photo"):
             return HttpResponse(status=403)
         picture.caption = request.POST.get("caption", "").strip()[:200]
+        picture.is_public = "private" not in request.POST
         try:
             picture.date = photos.sensible(date.fromisoformat(request.POST.get("date", ""))) or picture.date
         except ValueError:
@@ -844,14 +889,17 @@ def photo_file(request, pk, size):
     """The picture itself. Only for people who are logged in."""
     if size not in ("small", "full"):
         raise Http404
-    picture = get_object_or_404(Photo, pk=pk)
+    # A photo's file never changes, so the browser may keep its copy.
+    return _photo_response(get_object_or_404(Photo, pk=pk), size, "private, max-age=2592000, immutable")
+
+
+def _photo_response(picture, size, caching):
     field = picture.small if size == "small" else picture.image
     try:
         response = FileResponse(field.open("rb"), content_type="image/jpeg")
     except FileNotFoundError:
         raise Http404("The file for this photo is missing.")
-    # A photo's file never changes, so the browser may keep its copy.
-    response["Cache-Control"] = "private, max-age=2592000, immutable"
+    response["Cache-Control"] = caching
     return response
 
 

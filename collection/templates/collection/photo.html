@@ -4,7 +4,7 @@
 <p class="muted"><a href="{{ plant.get_absolute_url }}#photos">← {{ plant.number }}</a></p>
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=plant.accession.id_qualifier %}</h1>
 <p class="photo-full"><a href="{% url 'photo_file' photo.pk 'full' %}"><img src="{% url 'photo_file' photo.pk 'full' %}" width="{{ photo.width }}" height="{{ photo.height }}" alt="{% if photo.caption %}{{ photo.caption }}{% else %}Photo of {{ plant.number }}{% endif %}"></a></p>
-<p class="muted">{{ photo.date }}{% if photo.added_by %} · added by {{ photo.added_by }}{% endif %}</p>
+<p class="muted">{{ photo.date }}{% if photo.added_by %} · added by {{ photo.added_by }}{% endif %} · {% if photo.is_public %}on the public page{% else %}private{% endif %}</p>
 {% if perms.collection.change_photo %}
 <form class="panel" method="post">
   {% csrf_token %}
@@ -13,6 +13,9 @@
     <div><label for="date">Date taken</label><input id="date" name="date" type="date" value="{{ photo.date|date:'Y-m-d' }}">
       <div class="help">Filled in from the picture when it says; otherwise the day it was added.</div></div>
   </div>
+  <label style="display:block;margin-top:12px"><input type="checkbox" name="private" style="width:auto"{% if not photo.is_public %} checked{% endif %}>
+    Private: keep this photo off the plant's public page</label>
+  <div class="muted" style="font-size:12px">The public page is what a visitor sees after scanning the plant's label. Captions are never shown there.</div>
   <div class="actions" style="margin-top:10px"><button class="act yes">Save</button></div>
 </form>
 {% elif photo.caption %}

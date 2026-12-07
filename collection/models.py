@@ -462,7 +462,7 @@ class Photo(Record):
     )
     caption = models.CharField(max_length=200, blank=True)
     is_public = models.BooleanField(
-        default=False, help_text="May be shown on the public plant pages, once those exist."
+        default=True, help_text="Untick to keep this photo off the plant's public page."
     )
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, editable=False
