@@ -168,6 +168,29 @@ the front page at <https://talisia.org> is public and does not link to the colle
 first visit can take up to a minute while Caddy obtains the certificate. If it does not work, look at `journalctl -u caddy -n 50`;
 the usual cause is that the DNS records do not point at the server yet.
 
+## Fetching label files with scp (optional)
+
+A label file can be downloaded in the browser. To fetch it from a terminal instead, have
+Talisia save the latest one on the server, in a folder that your own account can read.
+The data folder will not do: only Talisia may look in there. Make a folder for it, with
+your administrator account's name in place of `ADMIN`:
+
+    sudo install -d -o talisia -g ADMIN -m 750 /srv/talisia-labels
+
+Then add this line to `/srv/talisia/app/talisia.env` (open it as shown above) and restart
+Talisia with `sudo systemctl restart talisia`:
+
+    TALISIA_LABEL_FILE_FOLDER=/srv/talisia-labels
+
+From then on, making a label file on the Labels page saves it there as
+`talisia-labels.csv`, replacing the one before. So does downloading one, or *Label file for
+these* on the Plants list: the file kept is always the one asked for last. On your own
+computer, in the folder your P-touch layout reads from:
+
+    scp ADMIN@SERVER_IP:/srv/talisia-labels/talisia-labels.csv .
+
+The Labels page shows this command and when the file was saved.
+
 ## 8. Backups
 
     cp deploy/talisia.cron /etc/cron.d/talisia

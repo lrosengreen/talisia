@@ -492,6 +492,53 @@ class LabelTests(TestCase):
         self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
         self.assertEqual(len(rows), 3)
 
+    def test_only_the_latest_file_and_the_one_before_it_are_offered_under_one_name(self):
+        days = [self.today - timedelta(days=ago) for ago in (0, 3, 40)]
+        for plant, day in zip(Plant.objects.order_by("number")[:3], days):
+            Plant.objects.filter(pk=plant.pk).update(label_exported_on=day)
+        page = self.client.get(reverse("labels"))
+        self.assertEqual([row["label_exported_on"] for row in page.context["exports"]], days[:2])
+        self.assertContains(page, f'?download={days[1].isoformat()}')
+        self.assertNotContains(page, f'?download={days[2].isoformat()}')
+        # The plants of the older file keep the record that their label was made.
+        self.assertEqual(Plant.objects.filter(label_exported_on=days[2]).count(), 1)
+        # Whichever file is downloaded, it has the name a P-touch layout is linked to.
+        for day in days[:2]:
+            file = self.client.get(reverse("labels"), {"download": day.isoformat()})
+            self.assertEqual(file["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
+        listed = self.client.get(reverse("plant_list"), {"format": "labels"})
+        self.assertEqual(listed["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
+
+    def test_the_file_is_also_saved_on_the_server_where_a_folder_is_named(self):
+        # Without a folder nothing is saved, and the page says nothing of it.
+        self.client.post(reverse("labels"), {"action": "export", "location": str(self.bench.pk)})
+        self.assertNotContains(self.client.get(reverse("labels")), "scp ")
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            with override_settings(LABEL_FILE_FOLDER=folder, HOSTS=["talisia.org"]):
+                page = self.client.get(reverse("labels"))
+                self.assertContains(page, "No label file has been saved yet.")
+                self.assertContains(page, f"scp YOU@talisia.org:{folder / 'talisia-labels.csv'} .")
+                # Making a file saves it, with no download needed.
+                made = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+                self.assertContains(made, "It is saved on the server, ready to fetch")
+                saved = (folder / "talisia-labels.csv").read_bytes()
+                self.assertEqual(saved, self.client.get(reverse("labels"), {"download": self.today.isoformat()}).content)
+                self.assertEqual(len(saved.decode("utf-8-sig").strip().splitlines()), 5)  # the heading and four plants
+                self.assertEqual(sorted(path.name for path in folder.iterdir()), ["talisia-labels.csv"])
+                self.assertContains(self.client.get(reverse("labels")), "The label file asked for last was saved")
+                # A file made from the plant list replaces it: the one kept is the one asked for last.
+                listed = self.client.get(reverse("plant_list"), {"q": "welwitschia", "format": "labels"})
+                self.assertEqual((folder / "talisia-labels.csv").read_bytes(), listed.content)
+                self.assertLess(len(listed.content), len(saved))  # fewer plants than the file before
+            # A folder that is not there stops nothing, and the page says what is wrong.
+            Plant.objects.update(label_exported_on=None)
+            with override_settings(LABEL_FILE_FOLDER=folder / "missing"):
+                made = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+                self.assertContains(made, "4 plants added to today")
+                self.assertContains(made, "could not be saved on the server")
+                self.assertEqual(self.client.get(reverse("labels"), {"download": self.today.isoformat()}).status_code, 200)
+
     def test_everywhere_skips_plants_that_left_and_undo_restores(self):
         self.client.post(reverse("labels"), {"action": "export"})
         self.assertEqual(Plant.objects.filter(label_exported_on=self.today).count(), 4)
@@ -2501,6 +2548,29 @@ class DescriptionTests(TestCase):
         data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
         self.client.post(reverse("add_plant"), {**data, "description": "A gift from the desert."})
         self.assertEqual(Accession.objects.order_by("-created").first().description, "A gift from the desert.")
+
+    def test_the_list_shows_the_date_acquired_and_not_the_old_number_or_status(self):
+        from datetime import date
+        self.client.force_login(self.worker)
+        Plant.objects.filter(pk=self.plant.pk).update(legacy_number="OLD-77")
+        Accession.objects.filter(pk=self.plant.accession_id).update(date_acquired=date(2024, 9, 13))
+        dated = Plant.objects.create(accession=Accession.objects.create(
+            year=2019, taxon=self.plant.accession.taxon, date_acquired=date(2019, 3, 2),
+        ))
+        page = self.client.get(reverse("plant_list"))
+        self.assertContains(page, ">Acquired</a>")
+        self.assertContains(page, "13 Sep 2024")
+        for gone in ("Old no.", "OLD-77", ">Status<", '<span class="tag ">Alive</span>'):
+            self.assertNotContains(page, gone)
+        # The old number still finds the plant.
+        self.assertEqual(list(self.client.get(reverse("plant_list"), {"q": "OLD-77"}).context["page"].object_list), [self.plant])
+        # The list can be put in order of date: plants with no date first, then oldest first.
+        ordered = list(self.client.get(reverse("plant_list"), {"sort": "acquired"}).context["page"].object_list)
+        self.assertEqual(ordered, [self.other, dated, self.plant, self.twin])
+        # A plant that is not alive says so beside its name, when such plants are listed.
+        Plant.objects.filter(pk=self.other.pk).update(status="dead")
+        self.assertNotContains(self.client.get(reverse("plant_list")), "tag gone")
+        self.assertContains(self.client.get(reverse("plant_list"), {"status": "all"}), '<span class="tag gone">Dead</span>', html=True)
 
     def test_plant_numbers_are_set_on_the_left(self):
         self.client.force_login(self.worker)

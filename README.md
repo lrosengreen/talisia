@@ -206,7 +206,11 @@ the file. *Missing… → Name too long for a label* on the Plants list finds th
 question. To change the 32, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`.
 
 There are two ways to choose the plants. **Labels** takes the plants that have never had a
-label, everywhere or in one location, and remembers that they were exported. For any other
+label, everywhere or in one location, and remembers that they were exported. The page
+offers the latest file and the one before it. Every file downloads as `talisia-labels.csv`,
+so a layout linked to a file of that name picks up the new one without being changed.
+On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved
+there, and the Labels page gives the `scp` command that fetches it. For any other
 group, search or filter the **Plants** list and choose *Label file for these*.
 
 ## Logins for other people

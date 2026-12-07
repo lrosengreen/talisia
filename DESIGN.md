@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 25, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 26, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -892,6 +892,16 @@ with many cultivars was too long.)
   it can be wrong or out of date, which is why the source is kept.
 - **Plant numbers** in lists are set on the left, like the names they are, not on the
   right like amounts.
+- **Label files** (2026-12-07). The Labels page offers the latest file and the one before
+  it, no more; older ones had no use. A plant keeps the date its label was exported
+  either way. Every file is downloaded as `talisia-labels.csv`, without a date, so that a
+  P-touch layout linked to that name needs no change for a new file.
+  Where `TALISIA_LABEL_FILE_FOLDER` names a folder, the file asked for last is also saved
+  there, so that it can be fetched with `scp` straight into the folder the layout reads.
+- **The plant list's columns** (2026-12-07) are number, name, family, location and date
+  acquired, which the list can be sorted by. The old number and the status were dropped
+  as columns: the old number still finds a plant in the search box, and a plant that is
+  not alive says so beside its name when such plants are listed.
 
 ### Not built yet
 

@@ -18,7 +18,7 @@
     <button class="act yes">Make a label file</button>
     {% if too_long %}<label style="flex-basis:100%"><input type="checkbox" name="long" style="width:auto"> Include the {{ too_long|intcomma }} whose name{{ too_long|pluralize:" is,s are" }} too long for a label</label>{% endif %}
   </form>
-  <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the export below and they come back.</p>
+  <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the file below and they come back.</p>
   {% else %}
   <p class="muted">Every plant in the collection has had a label exported.</p>
   {% endif %}
@@ -29,11 +29,20 @@
   {% if unplaced %}<p class="note">{{ unplaced }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere" to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}
 </div>
 
-<h2>Exports</h2>
+<h2>Label files</h2>
 {% if exports %}
+{% if kept %}
+<div class="panel found" style="margin-top:0">
+  <strong>On the server.</strong>
+  {% if kept.saved %}The label file asked for last was saved {{ kept.saved|date:"j M Y, g:i a" }}.{% else %}No label file has been saved yet. Making or downloading one saves it.{% endif %}
+  To fetch it, run this on your own computer, with your login name on the server in place of <code>YOU</code>:
+  <pre style="margin:8px 0 0;overflow-x:auto"><code>scp YOU@{{ kept.host }}:{{ kept.path }} .</code></pre>
+</div>
+{% endif %}
+<p class="muted">The latest file and the one before it. Each downloads as <code>{{ file_name }}</code>, so a P-touch layout linked to a file of that name picks up the new one without being changed.</p>
 <div class="scroll">
 <table>
-  <thead><tr><th>Exported on</th><th class="num">Plants</th><th></th><th></th></tr></thead>
+  <thead><tr><th>Made on</th><th class="num">Plants</th><th></th><th></th></tr></thead>
   <tbody>
   {% for row in exports %}
     <tr {% if row.label_exported_on == today %}class="done"{% endif %}>

@@ -1,8 +1,11 @@
 import csv
 import io
+import logging
+import os
 import re
+import tempfile
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
 
@@ -37,6 +40,7 @@ SORTS = {
     "name": ("accession__taxon__full_name", *BY_NUMBER),
     "family": ("accession__taxon__family__name", "accession__taxon__full_name", *BY_NUMBER),
     "location": ("location__name", *BY_NUMBER),
+    "acquired": ("accession__date_acquired", *BY_NUMBER),  # plants with no date come first
 }
 
 
@@ -549,8 +553,16 @@ LABEL_ENCODINGS = [
 ]
 
 
-def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
-    """A file for Brother P-touch to merge into a label template, one row per plant."""
+# Every label file has this name, so that a P-touch layout linked to it finds the new
+# file where the old one was, with nothing to change in the layout.
+LABEL_FILE_NAME = "talisia-labels.csv"
+# The label files offered on the Labels page: the latest, and the one before it.
+LABEL_FILES_KEPT = 2
+
+
+def label_file(plants, encoding=None):
+    """The label file for these plants, as bytes: one row per plant, for Brother P-touch
+    to merge into a label template."""
     if encoding not in dict(LABEL_ENCODINGS):
         encoding = LABEL_ENCODINGS[0][0]
     text = io.StringIO(newline="")
@@ -573,9 +585,53 @@ def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
             plant.legacy_number,
             plant.label_name,
         ])
-    response = HttpResponse(text.getvalue().encode(encoding, errors="replace"), content_type="text/csv")
-    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return text.getvalue().encode(encoding, errors="replace")
+
+
+def keep_label_file(contents):
+    """Save a label file on the server too, where one is wanted, so that it can be fetched
+    with scp. Returns where it was saved, or None.
+
+    It replaces the file saved before: the one kept is always the label file asked for
+    last. Nothing is kept unless TALISIA_LABEL_FILE_FOLDER names a folder.
+    """
+    folder = settings.LABEL_FILE_FOLDER
+    if not folder:
+        return None
+    try:
+        # Written beside its final place and then moved, so nobody fetches half a file.
+        handle, partial = tempfile.mkstemp(dir=folder, prefix=".talisia-labels-")
+        with os.fdopen(handle, "wb") as out:
+            out.write(contents)
+        os.chmod(partial, 0o644)  # the folder decides who may read it
+        os.replace(partial, folder / LABEL_FILE_NAME)
+    except OSError as problem:
+        logging.getLogger(__name__).error("The label file could not be saved in %s: %s", folder, problem)
+        return None
+    return folder / LABEL_FILE_NAME
+
+
+def labels_csv(plants, encoding=None):
+    """A label file as a download. Where the server keeps a copy, that is saved as well."""
+    contents = label_file(plants, encoding)
+    keep_label_file(contents)
+    response = HttpResponse(contents, content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="{LABEL_FILE_NAME}"'
     return response
+
+
+def _kept_label_file():
+    """The copy of the label file kept on the server, for the Labels page: where it is,
+    when it was saved if it is there, and the address to fetch it from."""
+    folder = settings.LABEL_FILE_FOLDER
+    if not folder:
+        return None
+    path = folder / LABEL_FILE_NAME
+    try:
+        saved = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.get_current_timezone())
+    except OSError:
+        saved = None
+    return {"path": path, "saved": saved, "host": settings.HOSTS[0] if settings.HOSTS else "SERVER"}
 
 
 @login_required
@@ -597,9 +653,7 @@ def labels(request):
             return Plant.objects.none()
 
     if request.GET.get("download"):
-        return labels_csv(
-            batch(request.GET["download"]), encoding, f"talisia-labels-{request.GET['download']}.csv"
-        )
+        return labels_csv(batch(request.GET["download"]), encoding)
 
     if request.method == "POST":
         if request.POST.get("action") == "export":
@@ -613,11 +667,18 @@ def labels(request):
             today = timezone.localdate()
             count = chosen.exclude(pk__in=held).update(label_exported_on=today)
             if count:
+                saved = keep_label_file(label_file(batch(today.isoformat()), encoding))
                 messages.success(
                     request,
                     f"{count} plant{'' if count == 1 else 's'} added to today's label file. "
-                    "Download it from the list of exports below.",
+                    + ("It is saved on the server, ready to fetch; or download it below." if saved
+                       else "Download it from the list of label files below."),
                 )
+                if settings.LABEL_FILE_FOLDER and not saved:
+                    messages.error(request, (
+                        f"The file could not be saved on the server in {settings.LABEL_FILE_FOLDER}. "
+                        "Check that the folder exists and that Talisia may write to it."
+                    ))
             elif not held:
                 messages.info(request, "No plants there need a label.")
             if held:
@@ -643,7 +704,7 @@ def labels(request):
     rows.sort(key=lambda row: row["location"].path.lower())
     exports = (
         Plant.objects.filter(label_exported_on__isnull=False)
-        .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")[:10]
+        .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")[:LABEL_FILES_KEPT]
     )
     return render(request, "collection/labels.html", {
         "needing": needing.count(),
@@ -653,6 +714,8 @@ def labels(request):
         "rows": rows,
         "unplaced": by_location.get(None),
         "exports": exports,
+        "file_name": LABEL_FILE_NAME,
+        "kept": _kept_label_file(),
         "today": timezone.localdate(),
         "encoding": encoding,
         "encodings": LABEL_ENCODINGS,

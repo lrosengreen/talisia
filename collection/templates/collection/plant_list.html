@@ -75,28 +75,28 @@
   <thead>
     <tr>
       <th><a href="{% querystring sort='number' page=None %}">Number</a></th>
-      <th class="wide">Old no.</th>
       <th><a href="{% querystring sort='name' page=None %}">Name</a></th>
       <th class="wide"><a href="{% querystring sort='family' page=None %}">Family</a></th>
       <th><a href="{% querystring sort='location' page=None %}">Location</a></th>
-      <th class="wide">Status</th>
+      <th class="wide"><a href="{% querystring sort='acquired' page=None %}">Acquired</a></th>
     </tr>
   </thead>
   <tbody>
     {% for plant in page %}
     <tr>
       <td class="plantno">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
-      <td class="wide muted">{{ plant.legacy_number }}</td>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}
+        {# Nearly every plant listed is alive, so only one that is not says so. #}
+        {% if not plant.in_collection %}<span class="tag gone">{{ plant.get_status_display }}</span>{% endif %}
         {% if plant.accession.taxon.common_name %}<br><span class="muted">{{ plant.accession.taxon.common_name }}</span>{% endif %}
       </td>
       <td class="wide">{{ plant.accession.taxon.family|default:"" }}</td>
       <td>{{ plant.location.name|default:"" }}</td>
-      <td class="wide"><span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span></td>
+      <td class="wide" style="white-space:nowrap">{{ plant.accession.date_acquired|date:"j M Y" }}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="6" class="muted">No plants match.</td></tr>
+    <tr><td colspan="5" class="muted">No plants match.</td></tr>
     {% endfor %}
   </tbody>
 </table>

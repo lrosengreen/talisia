@@ -76,6 +76,11 @@ except ValueError:
 if LABEL_NAME_LENGTH < 10:
     raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH is too small for any name; use 10 or more.')
 
+# TALISIA_LABEL_FILE_FOLDER: a folder on the server in which the label file asked for last
+# is also saved, as talisia-labels.csv, so that it can be fetched with scp. Without it
+# label files are only downloaded.
+LABEL_FILE_FOLDER = Path(os.environ['TALISIA_LABEL_FILE_FOLDER']) if os.environ.get('TALISIA_LABEL_FILE_FOLDER') else None
+
 # Conservation status is looked up with Claude when a name is first added, which costs a
 # little each time. Never while the tests run: they add hundreds of names.
 CONSERVATION_LOOKUPS = sys.argv[1:2] != ['test']
