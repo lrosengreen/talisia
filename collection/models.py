@@ -82,6 +82,10 @@ class Taxon(Record):
     author = models.CharField(max_length=200, blank=True)
     rank = models.CharField(max_length=30, blank=True)
     common_name = models.CharField(max_length=200, blank=True)
+    label_name = models.CharField(
+        "name for labels", max_length=100, blank=True,
+        help_text="A shorter name to print on labels, for a name too long to fit. Blank prints the name in full.",
+    )
     native_range = models.CharField("where native", max_length=300, blank=True)
     california_native = models.BooleanField(
         null=True, blank=True, help_text="Unknown if left blank."
@@ -348,11 +352,23 @@ class Plant(Record):
         return self.status in choices.IN_COLLECTION
 
     @property
-    def label_name(self):
-        """The name as printed on a label, with any doubt about it shown."""
-        name = self.accession.taxon.full_name
+    def qualified_name(self):
+        """The whole name, with any doubt about the identification shown."""
         qualifier = self.accession.id_qualifier
-        return f"{name} ({qualifier})" if qualifier else name
+        return self.accession.taxon.full_name + (f" ({qualifier})" if qualifier else "")
+
+    @property
+    def label_name(self):
+        """The name to print on a label: the shorter one given for a name too long to fit,
+        otherwise the whole name. Any doubt about the identification is shown either way."""
+        taxon = self.accession.taxon
+        qualifier = self.accession.id_qualifier
+        return (taxon.label_name or taxon.full_name) + (f" ({qualifier})" if qualifier else "")
+
+    @property
+    def label_name_too_long(self):
+        """Whether what would be printed on this plant's label is longer than fits."""
+        return len(self.label_name) > settings.LABEL_NAME_LENGTH
 
     @property
     def qr_url(self):

@@ -66,6 +66,8 @@
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
   {% if taxon.native_range %}<dt>Where native</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
+  {% if plant.label_name_too_long %}<dt>Name on labels</dt><dd>{% if taxon.label_name %}{{ plant.label_name }} · {% endif %}<span class="note">too long to fit ({{ plant.label_name|length }} characters)</span>{% if perms.collection.change_taxon and perms.collection.change_plant %} · <a href="{% url 'edit_plant' plant.pk %}">Give it a shorter name for labels</a>{% endif %}</dd>
+  {% elif taxon.label_name %}<dt>Name on labels</dt><dd>{{ plant.label_name }}</dd>{% endif %}
   {% if taxon.powo_url %}<dt>Name</dt><dd>{{ taxon.get_name_status_display }} · <a href="{{ taxon.powo_url }}" target="_blank" rel="noopener">Plants of the World Online</a></dd>{% endif %}
   {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
   {% if taxon.conservation_status %}<dt>Conservation</dt><dd>{{ taxon.conservation_status }}</dd>{% endif %}

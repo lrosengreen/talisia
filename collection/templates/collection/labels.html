@@ -16,10 +16,15 @@
       {% for row in rows %}<option value="{{ row.location.pk }}">{{ row.location.path }} ({{ row.plants|intcomma }})</option>{% endfor %}
     </select>
     <button class="act yes">Make a label file</button>
+    {% if too_long %}<label style="flex-basis:100%"><input type="checkbox" name="long" style="width:auto"> Include the {{ too_long|intcomma }} whose name{{ too_long|pluralize:" is,s are" }} too long for a label</label>{% endif %}
   </form>
   <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the export below and they come back.</p>
   {% else %}
   <p class="muted">Every plant in the collection has had a label exported.</p>
+  {% endif %}
+  {% if too_long %}
+  <p class="note">{{ too_long|intcomma }} of them {{ too_long|pluralize:"has,have" }} a name longer than {{ name_length }} characters, which is about what fits on a label. {{ too_long|pluralize:"It is,They are" }} left out of the file, and stay{{ too_long|pluralize:"s," }} on this list, until
+    <a href="{% url 'plant_list' %}?missing=label_name">{{ too_long|pluralize:"it has a shorter name,they have shorter names" }} for labels</a>.</p>
   {% endif %}
   {% if unplaced %}<p class="note">{{ unplaced }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere" to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}
 </div>
@@ -53,7 +58,7 @@
 
 <h2>The file</h2>
 <p>The first row names the columns: {% for column in columns %}<code>{{ column }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
-<p class="muted">A label does not have to use them all. <code>scientific_name</code> is the whole name; <code>botanical_name</code> and <code>cultivar</code> are the same name in two parts, for a label that puts only the Latin part in italics. <code>old_number</code> is there to find the pot a new label belongs to.</p>
+<p class="muted">A label does not have to use them all. <code>label_name</code> is the name to print: the shorter name given for one too long to fit, and otherwise the whole name. <code>scientific_name</code> is always the whole name; <code>botanical_name</code> and <code>cultivar</code> are the same name in two parts, for a label that puts only the Latin part in italics. <code>old_number</code> is there to find the pot a new label belongs to.</p>
 <p class="muted">To print labels for any other set of plants, filter the <a href="{% url 'plant_list' %}">plant list</a> and choose "Label file for these". That does not change which plants need a label.</p>
 <form class="actions" method="get">
   <label for="encoding" class="muted">Text encoding</label>

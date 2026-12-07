@@ -81,7 +81,7 @@ class TaxonAdmin(admin.ModelAdmin):
     fieldsets = [
         (None, {"fields": ("full_name", "botanical_name", "cultivar", "is_hybrid", "family")}),
         ("About", {"fields": (
-            "common_name", "native_range", "california_native",
+            "common_name", "label_name", "native_range", "california_native",
             "conservation_status", "care_notes", "is_public",
         )}),
         ("Name checking", {"fields": ("name_status", "author", "rank", "powo_id", "accepted_taxon")}),

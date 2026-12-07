@@ -452,6 +452,7 @@ class CheckTests(TestCase):
         self.assertEqual(self.client.get(reverse("plant_list"), {"q": "welwitschia", "go": 1}).status_code, 200)
 
 
+@override_settings(LABEL_NAME_LENGTH=40)  # these tests are not about names too long for a label
 class LabelTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -478,12 +479,14 @@ class LabelTests(TestCase):
         self.assertEqual(rows[0], [
             "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
             "plant_number", "qr_url", "family", "date_acquired", "source", "location", "old_number",
+            "label_name",
         ])
         plant = Plant.objects.get(legacy_number="663")
         self.assertEqual(rows[1], [
             "Welwitschia mirabilis", "Welwitschia mirabilis", "", "", "Namibia",
             "2020-1/A", f"https://talisia.org/p/{plant.pk}",
             "Welwitschiaceae", "10/29/2020", "Desert Seed Co.", "Bench 1", "663",
+            "Welwitschia mirabilis",
         ])
         # Every row has every column, so nothing shifts when a value is missing.
         self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
@@ -1473,6 +1476,7 @@ class NamesWithoutSpeciesTests(TestCase):
         # The genus's author and range do not describe this plant.
         self.assertEqual((initial.get("author"), initial.get("native_range"), initial.get("powo_id")), ("", "", ""))
 
+    @override_settings(LABEL_NAME_LENGTH=40)  # room for this name in full
     def test_saved_with_the_genus_as_its_latin_part(self):
         page = self.client.get(reverse("add_plant"), {"name": "Monstera 'Thai Constellation'"})
         data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
@@ -2246,3 +2250,214 @@ class PublicPageTests(TestCase):
         photo = self.photo("2023:07:09", public=False)
         import_module("collection.migrations.0010_photos_public_by_default").make_public(apps, None)
         self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class NameForLabelsTests(TestCase):
+    """A name too long for a label is not shortened by rule: a person gives a shorter one."""
+
+    LONG = "Myrtillocactus geometrizans 'Fukurokuryuzinboku'"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.long = Taxon.objects.create(
+            full_name=cls.LONG, botanical_name="Myrtillocactus geometrizans", cultivar="'Fukurokuryuzinboku'",
+        )
+        cls.short = Taxon.objects.create(full_name="Monstera deliciosa", botanical_name="Monstera deliciosa")
+        accession = Accession.objects.create(year=2025, taxon=cls.long)
+        cls.plant = Plant.objects.create(accession=accession)
+        cls.twin = Plant.objects.create(accession=accession)
+        cls.doubtful = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.long, id_qualifier="cf."))
+        cls.plain = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.short))
+        everything = ("add_plant", "change_plant", "change_accession", "change_taxon")
+        cls.worker = user_with("worker", *everything)
+
+    def setUp(self):
+        self.client.force_login(self.worker)
+        self.url = reverse("edit_plant", args=[self.plant.pk])
+
+    def values(self, **changes):
+        form = self.client.get(self.url).context["form"]
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        sent.update(changes)
+        return sent
+
+    def label_rows(self):
+        import csv
+        asked = {"format": "labels", "long": "1"}  # whether or not every name fits
+        text = self.client.get(reverse("plant_list"), asked).content.decode("utf-8-sig")
+        return {row["plant_number"]: row for row in csv.DictReader(io.StringIO(text))}
+
+    def test_the_edit_page_asks_for_one_when_the_name_is_too_long(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "Name for labels")
+        self.assertContains(page, "This name is 48 characters, and about 27 fit on a label.")
+        self.assertTrue(page.context["form"].fields["label_name"].wanted)
+        # A name that fits has the box too, without being asked to fill it.
+        page = self.client.get(reverse("edit_plant", args=[self.plain.pk]))
+        self.assertNotContains(page, "This name is")
+        self.assertContains(page, "Only for a name longer than 27 characters")
+
+    def test_what_is_given_is_saved_for_every_plant_of_the_name(self):
+        Plant.objects.filter(pk__in=[self.plant.pk, self.doubtful.pk]).update(label_exported_on=timezone.localdate())
+        page = self.client.post(self.url, self.values(label_name="  M. geometrizans  'Fukuroku' "), follow=True)
+        self.assertEqual(Taxon.objects.get(pk=self.long.pk).label_name, "M. geometrizans 'Fukuroku'")
+        # Labels already made show the long name, so those plants need new ones.
+        self.assertContains(page, "The name on labels changed, so 2 plants need a new label.")
+        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
+        # Now that it has one, the page no longer asks, and the plant's page shows it.
+        self.assertNotContains(self.client.get(self.url), "This name is")
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), "<dd>M. geometrizans &#x27;Fukuroku&#x27;</dd>", html=True)
+        # Saving again with nothing changed asks for no new labels.
+        Plant.objects.filter(pk=self.plant.pk).update(label_exported_on=timezone.localdate())
+        self.assertNotContains(self.client.post(self.url, self.values(), follow=True), "name on labels changed")
+        self.assertTrue(Plant.objects.filter(pk=self.plant.pk, label_exported_on__isnull=False).exists())
+
+    def test_one_that_would_not_fit_either_is_refused(self):
+        page = self.client.post(self.url, self.values(label_name="Myrtillocactus geometrizans Fuk"))
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("That is 31 characters. About 27 fit on a label.", page.context["form"].errors["label_name"])
+        self.assertEqual(Taxon.objects.get(pk=self.long.pk).label_name, "")
+        with override_settings(LABEL_NAME_LENGTH=31):
+            self.client.post(self.url, self.values(label_name="Myrtillocactus geometrizans Fuk"))
+        self.assertEqual(Taxon.objects.get(pk=self.long.pk).label_name, "Myrtillocactus geometrizans Fuk")
+
+    def test_the_label_file_has_it_in_a_column_of_its_own(self):
+        rows = self.label_rows()
+        # Until a shorter name is given, the whole name is what there is to print.
+        self.assertEqual(rows[self.plant.number]["label_name"], self.LONG)
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="Myrtillocactus geometrizans")
+        rows = self.label_rows()
+        row = rows[self.plant.number]
+        self.assertEqual(row["label_name"], "Myrtillocactus geometrizans")
+        # The other columns still have the name in full.
+        self.assertEqual((row["scientific_name"], row["botanical_name"], row["cultivar"]),
+                         (self.LONG, "Myrtillocactus geometrizans", "'Fukurokuryuzinboku'"))
+        # A doubt about the name is printed with either.
+        self.assertEqual(rows[self.doubtful.number]["label_name"], "Myrtillocactus geometrizans (cf.)")
+        self.assertEqual(rows[self.doubtful.number]["scientific_name"], self.LONG + " (cf.)")
+        # A name that fits is its own label name.
+        self.assertEqual(rows[self.plain.number]["label_name"], "Monstera deliciosa")
+
+    def test_the_plant_list_finds_the_names_still_too_long(self):
+        listing = reverse("plant_list") + "?missing=label_name"
+        page = self.client.get(listing)
+        self.assertContains(page, '<option value="label_name" selected>Name too long for a label</option>', html=True)
+        self.assertEqual(list(page.context["page"].object_list), [self.plant, self.twin, self.doubtful])
+        # The number leads to the Edit page, as for the other gaps.
+        self.assertContains(page, f'href="{self.url}?next=')
+        self.client.post(self.url, {**self.values(label_name="M. geometrizans"), "next": listing})
+        self.assertEqual(list(self.client.get(listing).context["page"].object_list), [])
+        # How long is too long follows the setting.
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="")
+        with override_settings(LABEL_NAME_LENGTH=60):
+            self.assertEqual(list(self.client.get(listing).context["page"].object_list), [])
+        with override_settings(LABEL_NAME_LENGTH=12):
+            self.assertEqual(len(self.client.get(listing).context["page"].object_list), 4)
+
+    def test_the_labels_page_warns_before_a_file_is_made(self):
+        page = self.client.get(reverse("labels"))
+        self.assertContains(page, "3 of them have a name longer than 27 characters")
+        self.assertContains(page, f'href="{reverse("plant_list")}?missing=label_name"')
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
+        self.assertNotContains(self.client.get(reverse("labels")), "longer than 27 characters")
+
+    def test_the_plant_page_says_when_one_is_needed(self):
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, "too long to fit (48 characters)")
+        self.assertContains(page, "Give it a shorter name for labels")
+        self.assertNotContains(self.client.get(self.plain.get_absolute_url()), "Name on labels")
+
+    @override_settings(DATA_DIR=KEW_FOLDER)
+    def test_add_plant_asks_too_and_saves_what_is_given(self):
+        build_sample_checklist()
+        name = "Monstera deliciosa 'Thai Constellation'"
+        page = self.client.get(reverse("add_plant"), {"name": name})
+        self.assertContains(page, "This name is 39 characters, and about 27 fit on a label.")
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        self.client.post(reverse("add_plant"), {**data, "label_name": "Monstera 'Thai Constellation'"})
+        self.assertFalse(Taxon.objects.filter(full_name=name).exists())  # 29 characters: refused
+        self.client.post(reverse("add_plant"), {**data, "label_name": "M. 'Thai Constellation'"})
+        self.assertEqual(Taxon.objects.get(full_name=name).label_name, "M. 'Thai Constellation'")
+        # The next plant of that name starts with the label name already filled in.
+        again = self.client.get(reverse("add_plant"), {"name": name})
+        self.assertEqual(again.context["form"].initial["label_name"], "M. 'Thai Constellation'")
+        self.assertNotContains(again, "This name is 39 characters")
+
+    def test_a_different_name_does_not_inherit_the_label_name(self):
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
+        asked = self.client.post(self.url, self.values(full_name="Monstera deliciosa", label_name="M. geometrizans"))
+        self.assertEqual(asked.context["form"].initial["label_name"], "")
+
+    # The last check, when a label file is made
+
+    def test_making_a_label_file_leaves_out_the_names_too_long(self):
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=False)), [self.plain])
+        self.assertContains(page, "1 plant added to today")
+        self.assertContains(page, "3 plants were left out, because their names are too long for a label.")
+        # They are still waiting, and the page says why.
+        self.assertContains(page, "3 of 4 plants need a label")
+        self.assertContains(page, "They are left out of the file, and stay on this list")
+        # With shorter names they go through; nothing is said about names any more.
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertEqual(Plant.objects.filter(label_exported_on__isnull=False).count(), 4)
+        self.assertNotContains(page, "left out")
+        self.assertNotContains(page, 'name="long"')
+
+    def test_only_long_names_there_makes_no_file_and_says_so(self):
+        Plant.objects.filter(pk=self.plain.pk).update(label_exported_on=timezone.localdate())
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertEqual(Plant.objects.filter(label_exported_on__isnull=False).count(), 1)
+        self.assertContains(page, "3 plants were left out")
+        self.assertNotContains(page, "No plants there need a label.")
+
+    def test_they_can_be_let_through_on_purpose(self):
+        self.assertContains(self.client.get(reverse("labels")), "Include the 3 whose names are too long for a label")
+        self.client.post(reverse("labels"), {"action": "export", "long": "on"})
+        self.assertEqual(Plant.objects.filter(label_exported_on__isnull=False).count(), 4)
+
+    def test_a_label_file_from_the_plant_list_is_checked_too(self):
+        listing = reverse("plant_list")
+        asked = self.client.get(listing, {"q": "geometrizans", "format": "labels"})
+        self.assertRedirects(asked, f"{listing}?q=geometrizans&held=1")
+        page = self.client.get(asked["Location"])
+        self.assertContains(page, "No label file was made.")
+        self.assertContains(page, "3 of these plants have names longer than 27 characters")
+        self.assertContains(page, "?q=geometrizans&amp;missing=label_name")
+        self.assertContains(page, "?q=geometrizans&amp;format=labels&amp;long=1")
+        # Said to go ahead, it makes the file.
+        anyway = self.client.get(listing, {"q": "geometrizans", "format": "labels", "long": "1"})
+        self.assertEqual(anyway["Content-Type"], "text/csv")
+        # Plants whose names fit get their file with no questions, and so do these once they do.
+        self.assertEqual(self.client.get(listing, {"q": "Monstera", "format": "labels"})["Content-Type"], "text/csv")
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
+        self.assertEqual(self.client.get(listing, {"q": "geometrizans", "format": "labels"})["Content-Type"], "text/csv")
+        self.assertNotContains(self.client.get(listing), "No label file was made.")
+
+    # A doubt about the name is printed after it, so it counts
+
+    def test_a_doubt_after_the_name_counts_towards_the_room(self):
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="Myrtillocactus geometrizans")  # 27, a fit
+        listing = reverse("plant_list") + "?missing=label_name"
+        # ...except on the plant whose label says "(cf.)" as well.
+        self.assertEqual(list(self.client.get(listing).context["page"].object_list), [self.doubtful])
+        self.assertTrue(Plant.objects.get(pk=self.doubtful.pk).label_name_too_long)
+        self.assertFalse(Plant.objects.get(pk=self.plant.pk).label_name_too_long)
+        self.assertContains(self.client.get(self.doubtful.get_absolute_url()), "too long to fit (33 characters)")
+        edit = reverse("edit_plant", args=[self.doubtful.pk])
+        page = self.client.get(edit)
+        self.assertContains(page, "With (cf.) after it, the name is 33 characters, and about 27 fit on a label.")
+        self.assertContains(page, 'data-limit="21"')
+        # The same name for labels is refused from this plant's page, and a shorter one taken.
+        form = page.context["form"]
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        refused = self.client.post(edit, sent)
+        self.assertIn("With (cf.) after it that is 33 characters. About 27 fit on a label.", refused.context["form"].errors["label_name"])
+        self.client.post(edit, {**sent, "label_name": "M. geometrizans"})
+        self.assertEqual(list(self.client.get(listing).context["page"].object_list), [])
+        # Making a label file holds back exactly the plants that the list finds.
+        Taxon.objects.filter(pk=self.long.pk).update(label_name="Myrtillocactus geometrizans")
+        self.client.post(reverse("labels"), {"action": "export"})
+        self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.doubtful])

@@ -81,6 +81,7 @@
   ul.msgs { list-style: none; margin: 0 0 12px; padding: 0; }
   ul.msgs li { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 6px; }
   ul.msgs li.error { background: transparent; border: 1px solid var(--bad); color: var(--bad); }
+  ul.msgs li.warning { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
   tr.done td { background: var(--accent-soft); }
   td.rowacts { white-space: nowrap; text-align: right; }
   td.rowacts button.act { padding: 8px 12px; }
@@ -91,6 +92,7 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
   .entry .full { grid-column: 1 / -1; }
   .entry .help { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .entry .help.wanted { font-size: 13px; color: var(--warn); }  /* something is being asked for */
   .entry .error { font-size: 13px; color: var(--bad); margin-top: 2px; }
   .found { border-left: 4px solid var(--accent); }
   .found.unsure { border-left-color: var(--warn); }
@@ -152,5 +154,20 @@
 {% if messages %}<ul class="msgs">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
+<script>
+// A running count under a box whose text has to fit somewhere, such as a name for labels.
+document.querySelectorAll("input[data-limit]").forEach(function (box) {
+  var limit = Number(box.dataset.limit), count = document.createElement("div");
+  count.className = "help";
+  box.insertAdjacentElement("afterend", count);
+  function show() {
+    var length = box.value.trim().length;
+    count.textContent = length ? length + " of " + limit + " characters" : "";
+    count.classList.toggle("wanted", length > limit);
+  }
+  box.addEventListener("input", show);
+  show();
+});
+</script>
 </body>
 </html>

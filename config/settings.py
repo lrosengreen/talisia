@@ -65,6 +65,15 @@ NUMBERS_MAY_CHANGE = os.environ.get('TALISIA_NUMBERS_MAY_CHANGE', '').strip().lo
 # development Mac, so labels printed early keep working.
 PUBLIC_URL = f'https://{HOSTS[0]}' if HOSTS else 'https://talisia.org'
 
+# TALISIA_LABEL_NAME_LENGTH: the most characters of a plant's name that fit on a label.
+# For a longer name Talisia asks for a shorter one to print instead.
+try:
+    LABEL_NAME_LENGTH = int(os.environ.get('TALISIA_LABEL_NAME_LENGTH') or 27)
+except ValueError:
+    raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH must be a number, for example 27.')
+if LABEL_NAME_LENGTH < 10:
+    raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH is too small for any name; use 10 or more.')
+
 # The secret key lives in a local file that is never put in version control.
 # It is created the first time the project runs.
 _key_file = DATA_DIR / '.secret_key'

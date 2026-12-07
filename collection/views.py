@@ -6,12 +6,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
+from django.db.models.functions import Length
+from django.db.models.lookups import GreaterThan
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -50,7 +53,29 @@ MISSING = {
     "common_name": ("No common name", Q(accession__taxon__common_name="")),
     "native_range": ("No native range", Q(accession__taxon__native_range="")),
     "photo": ("No photo", Q(photos__isnull=True)),
+    # Not missing for every plant: only a name too long to fit on a label needs a shorter
+    # one. Worked out when asked, because how long is too long is a setting.
+    "label_name": ("Name too long for a label", lambda: name_too_long()),
 }
+
+
+def name_too_long(accession="accession__"):
+    """Finds the plants whose name, as it would be printed on a label, is longer than fits.
+
+    What is printed is the name for labels if one was given, otherwise the whole name,
+    and after it any doubt about the identification: (cf.). `accession` is the way from
+    the record being filtered to its accession. Agrees with Plant.label_name_too_long.
+    """
+    taxon = f"{accession}taxon__"
+    name = Case(
+        When(**{f"{taxon}label_name": ""}, then=Length(f"{taxon}full_name")),
+        default=Length(f"{taxon}label_name"), output_field=IntegerField(),
+    )
+    doubt = Case(
+        When(**{f"{accession}id_qualifier": ""}, then=Value(0)),
+        default=Length(f"{accession}id_qualifier") + 3, output_field=IntegerField(),  # " (" and ")"
+    )
+    return Q(GreaterThan(name + doubt, settings.LABEL_NAME_LENGTH))
 
 
 def missing_choices(with_values):
@@ -82,7 +107,8 @@ def filtered_plants(params, with_values=False):
     elif params.get("check") in dict(choices.CHECK_RESULTS):
         plants = plants.filter(last_check_result=params["check"])
     if params.get("missing") in dict(missing_choices(with_values)):
-        plants = plants.filter(MISSING[params["missing"]][1])
+        lacking = MISSING[params["missing"]][1]
+        plants = plants.filter(lacking() if callable(lacking) else lacking)
 
     for word in params.get("q", "").split():
         slashed = NO_SLASH.sub(r"\1/\2", word)  # 2024-12A typed without its slash means 2024-12/A
@@ -105,7 +131,14 @@ def plant_list(request):
     if request.GET.get("format") == "csv":
         return plants_csv(plants, with_values)
     if request.GET.get("format") == "labels":
-        return labels_csv(plants, request.session.get("label_encoding"))
+        # The last check before a file is made: nothing too long for a label goes into it
+        # unless the person says so. The list is shown again, saying what was found.
+        if request.GET.get("long") or not plants.filter(name_too_long()).exists():
+            return labels_csv(plants, request.session.get("label_encoding"))
+        asked = request.GET.copy()
+        del asked["format"]
+        asked["held"] = "1"
+        return redirect(f"{reverse('plant_list')}?{asked.urlencode()}")
     if request.GET.get("go"):
         # Typing a number into "find a plant" goes straight to it when there is one match.
         matches = list(plants[:2])
@@ -128,6 +161,9 @@ def plant_list(request):
     )
     return render(request, "collection/plant_list.html", {
         "page": page,
+        # Set when a label file was asked for and held back: how many names are too long.
+        "held": plants.filter(name_too_long()).count() if request.GET.get("held") else 0,
+        "name_length": settings.LABEL_NAME_LENGTH,
         "to_edit": to_edit,
         "accessions": counts["accessions"],
         "family_count": counts["families"],
@@ -446,6 +482,8 @@ def check(request):
 LABEL_COLUMNS = [
     "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
     "plant_number", "qr_url", "family", "date_acquired", "source", "location", "old_number",
+    # Added later, so last: a layout made against the file finds its columns where they were.
+    "label_name",
 ]
 LABEL_ENCODINGS = [
     ("utf-8-sig", "UTF-8"),
@@ -469,7 +507,7 @@ def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
         accession = plant.accession
         taxon = accession.taxon
         writer.writerow([
-            plant.label_name, taxon.botanical_name, taxon.cultivar, taxon.common_name,
+            plant.qualified_name, taxon.botanical_name, taxon.cultivar, taxon.common_name,
             taxon.native_range, plant.number, plant.qr_url,
             taxon.family.name if taxon.family else "",
             # Month/day/year, as on the labels already in the collection.
@@ -477,6 +515,7 @@ def labels_csv(plants, encoding=None, filename="talisia-labels.csv"):
             accession.source.name if accession.source else "",
             plant.location.path if plant.location else "",
             plant.legacy_number,
+            plant.label_name,
         ])
     response = HttpResponse(text.getvalue().encode(encoding, errors="replace"), content_type="text/csv")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
@@ -512,16 +551,26 @@ def labels(request):
             location = _location(request.POST.get("location"))
             if location:
                 chosen = chosen.filter(Q(location=location) | Q(location__parent=location))
+            # The last check before a file is made: a plant whose name is too long for a
+            # label is left needing one, unless the person chose to let those through.
+            held = [] if request.POST.get("long") else list(chosen.filter(name_too_long()).values_list("pk", flat=True))
             today = timezone.localdate()
-            count = chosen.update(label_exported_on=today)
+            count = chosen.exclude(pk__in=held).update(label_exported_on=today)
             if count:
                 messages.success(
                     request,
                     f"{count} plant{'' if count == 1 else 's'} added to today's label file. "
                     "Download it from the list of exports below.",
                 )
-            else:
+            elif not held:
                 messages.info(request, "No plants there need a label.")
+            if held:
+                messages.warning(
+                    request,
+                    f"{len(held)} plant{' was' if len(held) == 1 else 's were'} left out, because "
+                    f"{'its name is' if len(held) == 1 else 'their names are'} too long for a label. "
+                    "See below for what to do.",
+                )
         elif request.POST.get("action") == "undo":
             count = batch(request.POST.get("date")).update(label_exported_on=None)
             messages.success(request, f"{count} plant{'' if count == 1 else 's'} need a label again.")
@@ -542,6 +591,8 @@ def labels(request):
     )
     return render(request, "collection/labels.html", {
         "needing": needing.count(),
+        # Plants about to get a label whose name will not fit on it.
+        "too_long": needing.filter(name_too_long()).count(),
         "living": living.count(),
         "rows": rows,
         "unplaced": by_location.get(None),
@@ -550,6 +601,7 @@ def labels(request):
         "encoding": encoding,
         "encodings": LABEL_ENCODINGS,
         "columns": LABEL_COLUMNS,
+        "name_length": settings.LABEL_NAME_LENGTH,
     })
 
 

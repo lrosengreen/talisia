@@ -11,7 +11,7 @@ from .family_groups import group_for
 from .models import Accession, Family, Location, Plant, Source, Taxon, this_year
 from .names import clean_range, clean_text, parse_name
 
-NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range")
+NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
 ACQUISITION_FIELDS = (
     "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
     "legacy_number",
@@ -48,6 +48,7 @@ def suggestions(name):
         found["plants"] = Plant.objects.filter(accession__taxon=taxon).count()
         initial.update(
             full_name=taxon.full_name, author=taxon.author, common_name=taxon.common_name,
+            label_name=taxon.label_name,
             native_range=taxon.native_range, powo_id=taxon.powo_id, name_status=taxon.name_status,
             family=taxon.family.name if taxon.family else "",
             group=taxon.family.group if taxon.family else "",
@@ -178,6 +179,59 @@ def new_taxon(full_name, **details):
     )
 
 
+def doubt_after(qualifier):
+    """A doubt about the name as it is printed after it: " (cf.)"."""
+    qualifier = (qualifier or "").strip()
+    return f" ({qualifier})" if qualifier else ""
+
+
+def ask_for_label_name(form, doubt=""):
+    """Say beside the Name for labels box whether this name needs one.
+
+    About 27 characters of a name fit on a label. What to leave out of a longer one is a
+    matter of judgement (the cultivar, the species, all but the initial of the genus), so
+    a person decides, and Talisia only asks. `doubt` is what is printed after the name.
+    """
+    if "label_name" not in form.fields:
+        return
+    if "id_qualifier" in form.fields:
+        doubt = doubt_after(form["id_qualifier"].value())
+    limit = settings.LABEL_NAME_LENGTH
+    field = form.fields["label_name"]
+    name = clean_text(form["full_name"].value() or "")
+    given = clean_text(form["label_name"].value() or "")
+    printed = (given or name) + doubt
+    field.wanted = len(printed) > limit
+    # The page counts the characters as they are typed.
+    field.widget.attrs["data-limit"] = limit - len(doubt)
+    if field.wanted:
+        field.help_text = (
+            (f"With{doubt} after it, the" if doubt else "This") + f" name is {len(printed)} characters, "
+            f"and about {limit} fit on a label. Give a shorter one to print instead. The whole name "
+            "stays on the plant's record and its public page."
+        )
+    else:
+        field.help_text = (
+            f"Only for a name longer than {limit} characters, which is about what fits on a label. "
+            "Blank prints the name in full."
+        )
+    form["label_name"].help_text = field.help_text  # the form has already read the old one
+
+
+def check_label_name(form, doubt=""):
+    """Refuse a name for labels that would not fit either, counting any doubt after it."""
+    data = form.cleaned_data
+    if "id_qualifier" in data:
+        doubt = doubt_after(data["id_qualifier"])
+    name = data.get("label_name")
+    limit = settings.LABEL_NAME_LENGTH
+    if name and len(name + doubt) > limit:
+        form.add_error("label_name", (
+            f"With{doubt} after it that is {len(name + doubt)} characters." if doubt
+            else f"That is {len(name)} characters."
+        ) + f" About {limit} fit on a label.")
+
+
 class AddPlantForm(forms.Form):
     # The name
     full_name = forms.CharField(label="Scientific name", max_length=200)
@@ -186,6 +240,7 @@ class AddPlantForm(forms.Form):
     group = forms.ChoiceField(choices=BLANK + choices.GROUPS, required=False)
     common_name = forms.CharField(max_length=200, required=False)
     native_range = forms.CharField(label="Where native", max_length=300, required=False)
+    label_name = forms.CharField(label="Name for labels", max_length=100, required=False)
     powo_id = forms.CharField(required=False, widget=forms.HiddenInput)
     name_status = forms.CharField(required=False, widget=forms.HiddenInput)
 
@@ -222,9 +277,13 @@ class AddPlantForm(forms.Form):
             del self.fields["value"], self.fields["value_basis"]
         if not new_locations:  # only for people allowed to add locations
             del self.fields["new_location"]
+        ask_for_label_name(self)
 
     def name_fields(self):
         return [self[name] for name in NAME_FIELDS]
+
+    def clean_label_name(self):
+        return clean_text(self.cleaned_data["label_name"])
 
     def acquisition_fields(self):
         return [self[name] for name in ACQUISITION_FIELDS if name in self.fields]
@@ -241,6 +300,7 @@ class AddPlantForm(forms.Form):
             self.add_error("family", "Give the family that this group belongs to.")
         if data.get("count"):
             self.old_numbers = old_numbers(self, data["count"])
+        check_label_name(self)
         return data
 
     @transaction.atomic
@@ -253,6 +313,7 @@ class AddPlantForm(forms.Form):
             "author": clean_text(data["author"]),
             "common_name": clean_text(data["common_name"]),
             "native_range": clean_range(data["native_range"]),
+            "label_name": data["label_name"],
         }
         taxon = Taxon.objects.filter(full_name__iexact=data["full_name"]).first()
         if taxon is None:
@@ -324,6 +385,7 @@ class AddToAccessionForm(forms.Form):
         data = super().clean()
         if data.get("count"):
             self.old_numbers = old_numbers(self, data["count"])
+        check_label_name(self)
         return data
 
     @transaction.atomic
@@ -359,6 +421,7 @@ class EditPlantForm(forms.Form):
     group = forms.ChoiceField(choices=BLANK + choices.GROUPS, required=False)
     common_name = forms.CharField(max_length=200, required=False)
     native_range = forms.CharField(label="Where native", max_length=300, required=False)
+    label_name = forms.CharField(label="Name for labels", max_length=100, required=False)
     powo_id = forms.CharField(required=False, widget=forms.HiddenInput)
     name_status = forms.CharField(required=False, widget=forms.HiddenInput)
     # The name whose details the name fields were last filled in for.
@@ -417,6 +480,7 @@ class EditPlantForm(forms.Form):
             unwanted += self.ACQUISITION
         for name in unwanted:
             del self.fields[name]
+        ask_for_label_name(self, doubt_after(plant.accession.id_qualifier))
 
     @staticmethod
     def values_of(plant):
@@ -427,6 +491,7 @@ class EditPlantForm(forms.Form):
             "family": taxon.family.name if taxon.family else "",
             "group": taxon.family.group if taxon.family else "",
             "common_name": taxon.common_name, "native_range": taxon.native_range,
+            "label_name": taxon.label_name,
             "powo_id": taxon.powo_id, "name_status": taxon.name_status, "checked_name": taxon.full_name,
             "rename_scope": "accession",
             "id_qualifier": accession.id_qualifier, "date_acquired": accession.date_acquired,
@@ -457,10 +522,14 @@ class EditPlantForm(forms.Form):
     def clean_legacy_number(self):
         return self.cleaned_data["legacy_number"].strip()
 
+    def clean_label_name(self):
+        return clean_text(self.cleaned_data["label_name"])
+
     def clean(self):
         data = super().clean()
         if data.get("group") and not data.get("family"):
             self.add_error("family", "Give the family that this group belongs to.")
+        check_label_name(self, doubt_after(self.plant.accession.id_qualifier))
         return data
 
     @transaction.atomic
@@ -504,6 +573,16 @@ class EditPlantForm(forms.Form):
             target.author = clean_text(data["author"])
             target.common_name = clean_text(data["common_name"])
             target.native_range = clean_range(data["native_range"])
+            if data["label_name"] != target.label_name:
+                target.label_name = data["label_name"]
+                # Labels already made for plants of this name show what it was before.
+                again = Plant.objects.filter(accession__taxon=target, label_exported_on__isnull=False)
+                count = again.update(label_exported_on=None)
+                if count:
+                    told.append(
+                        f"The name on labels changed, so {count} plant{'' if count == 1 else 's'} "
+                        f"need{'s' if count == 1 else ''} a new label."
+                    )
             target.family = family_named(data["family"], data["group"])
             if data["powo_id"] and not target.powo_id:
                 target.powo_id = data["powo_id"]

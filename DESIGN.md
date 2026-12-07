@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 20, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 23, 2026-12-06. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -328,7 +328,8 @@ QR code itself from a text field. Talisia therefore only has to export the right
 
 | Column | Example | On the label |
 |---|---|---|
-| `scientific_name` | `Alocasia baginda 'Dragon Scale'` | Yes, the full name as one field |
+| `scientific_name` | `Alocasia baginda 'Dragon Scale'` | The full name as one field |
+| `label_name` | `Alocasia baginda 'Dragon Scale'` | Yes: the name to print, a shorter one where the full name is too long (§10) |
 | `botanical_name` | `Alocasia baginda` | Alternative: the part to italicise |
 | `cultivar` | `'Dragon Scale'` | Alternative: the part to leave upright |
 | `common_name` | `dragon scale alocasia` | Yes |
@@ -821,6 +822,37 @@ the plant and not the login screen.
   to no plant get the same page, which says only that there is nothing to show.
 - **A plant no longer in the collection** keeps its page, with a line saying so, because
   its label may still be out there.
+
+### Long names on labels (2026-12-06)
+
+The label has one line for the name, and about 27 characters fit on it. In a collection
+with many cultivars roughly one name in five is longer.
+
+- **A rule was tried and dropped.** Leaving off the cultivar and then reducing the genus
+  to an initial made nearly every name fit, but printed 27 different irises as *Iris ×
+  germanica*, and no other order of steps suited every kind of name. What to leave out
+  depends on the plant, so a person decides.
+- **A name for labels.** Each name can have a shorter one for labels, at most as long as
+  fits. Add plant and Edit ask for it when the name is too long, counting the characters
+  as it is typed. It belongs to the name, so it is given once for every plant of that
+  name. Changing it marks those plants' labels as needing printing again.
+- **The label file** has a `label_name` column: the shorter name where one was given,
+  otherwise the whole name, with any doubt (`cf.`, `?`) after it. `scientific_name`,
+  `botanical_name` and `cultivar` always hold the name in full. The column was added at
+  the end, so a layout made earlier still finds the others.
+- **What counts as too long** is the name as it would be printed: the name for labels if
+  there is one, otherwise the whole name, and after it any doubt about the identification.
+  So a name that fits can still be too long on the one plant whose label adds `(cf.)`.
+- **The last check is when a file is made.** On the Labels page, plants whose name would
+  not fit are left out of the file and stay on the list of plants needing a label; the
+  page says how many, and a tick lets them through on purpose. *Label file for these* on
+  the plant list makes no file if any name is too long: it shows the list again, saying
+  how many, with a link to them and another to make the file anyway.
+- **Finding the ones still to do.** *Missing… → Name too long for a label* on the plant
+  list, where a plant's number opens Edit and saving returns to the list. The plant's own
+  page says so too.
+- Nothing is cut by the system. The number of characters is `TALISIA_LABEL_NAME_LENGTH`,
+  27 unless set. Only the name is checked; a long common name is not.
 
 ### Not built yet
 
