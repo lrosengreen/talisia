@@ -339,6 +339,24 @@ class BackupTests(TransactionTestCase):  # the copy cannot run inside a transact
         saved.close()
         self.assertEqual(names, ["Carica papaya"])
 
+    def test_copies_made_before_updates_are_kept_apart_from_the_nightly_ones(self):
+        from collection.management.commands import backup_database
+        self.assertEqual((backup_database.NIGHTLY, backup_database.BEFORE_UPDATES), (30, 10))
+        folder = Path(tempfile.mkdtemp())
+        # A fortnight of nightly copies, and then a busy week of updates.
+        for day in range(1, 15):
+            (folder / f"talisia-2020-01-{day:02d}-032000.sqlite3").touch()
+        for _ in range(3):
+            call_command("backup_database", to=str(folder), before_update=True, keep=2, verbosity=0)
+            import time
+            time.sleep(1.1)  # the copies are named to the second
+        self.assertEqual(len(list(folder.glob("talisia-*.sqlite3"))), 14)  # the nightly ones, untouched
+        self.assertEqual(len(list((folder / "before-updates").glob("talisia-*.sqlite3"))), 2)
+        # And a nightly copy does not count the ones made before updates.
+        call_command("backup_database", to=str(folder), keep=15, verbosity=0)
+        self.assertEqual(len(list(folder.glob("talisia-*.sqlite3"))), 15)
+        self.assertEqual(len(list((folder / "before-updates").glob("talisia-*.sqlite3"))), 2)
+
 
 def user_with(name, *codenames):
     user = User.objects.create_user(name, password="x", is_staff=True)
@@ -2835,3 +2853,106 @@ class ConservationTests(TestCase):
         self.assertContains(page, '<span class="status-danger">Critically Endangered</span>', html=True)
         self.assertContains(page, "https://www.iucnredlist.org/species/34926/2857143")
         self.assertContains(page, "Assessed 2011.")
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class EditRecordsSafetyTests(TestCase):
+    """Edit records cannot delete a record from beside a box, and logins are protected."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.second = User.objects.create_superuser("second", password="x")
+        cls.worker = user_with("worker", "change_plant")
+        family = Family.objects.create(name="Araceae", group="monocot")
+        taxon = Taxon.objects.create(full_name="Monstera deliciosa", botanical_name="Monstera deliciosa", family=family)
+        accession = Accession.objects.create(
+            year=2025, taxon=taxon, source=Source.objects.create(name="A nursery"),
+        )
+        cls.plant = Plant.objects.create(accession=accession, location=Location.objects.create(name="Bench 1"))
+        cls.line = cls.plant.events.create(date=timezone.localdate(), kind="note", note="Repotted.", user=cls.second)
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+
+    def test_no_box_in_edit_records_has_a_delete_cross_beside_it(self):
+        pages = [
+            reverse("admin:collection_plant_change", args=[self.plant.pk]),
+            reverse("admin:collection_accession_change", args=[self.plant.accession_id]),
+            reverse("admin:collection_taxon_change", args=[self.plant.accession.taxon_id]),
+            reverse("admin:collection_event_change", args=[self.line.pk]),
+            reverse("admin:collection_location_add"),
+            reverse("admin:collection_plant_add"),
+            reverse("admin:auth_user_change", args=[self.worker.pk]),
+        ]
+        for address in pages:
+            page = self.client.get(address)
+            self.assertEqual(page.status_code, 200, address)
+            self.assertNotContains(page, "delete-related", msg_prefix=address)
+        # The pencil and the plus are still there, on a page that has boxes for records.
+        plant_page = self.client.get(pages[0])
+        self.assertContains(plant_page, "change-related")
+        self.assertContains(plant_page, "add-related")
+
+    def test_who_made_a_history_line_is_shown_and_cannot_be_chosen(self):
+        page = self.client.get(reverse("admin:collection_plant_change", args=[self.plant.pk]))
+        self.assertContains(page, "second")  # the name is there to read
+        self.assertNotContains(page, 'name="events-0-user"')
+        self.assertNotContains(page, "id_events-0-user")  # no box, so no pencil, plus or cross beside one
+        page = self.client.get(reverse("admin:collection_event_change", args=[self.line.pk]))
+        self.assertNotContains(page, 'name="user"')
+
+    def test_a_line_added_in_edit_records_is_by_the_person_adding_it(self):
+        address = reverse("admin:collection_plant_change", args=[self.plant.pk])
+        form = self.client.get(address).context["adminform"].form
+        sent = {name: "" if value is None else value for name, value in form.initial.items()}
+        sent.update({
+            "events-TOTAL_FORMS": "2", "events-INITIAL_FORMS": "1", "events-MIN_NUM_FORMS": "0", "events-MAX_NUM_FORMS": "1000",
+            "events-0-id": str(self.line.pk), "events-0-plant": str(self.plant.pk),
+            "events-0-date": self.line.date.isoformat(), "events-0-kind": "note", "events-0-result": "", "events-0-note": "Repotted.",
+            "events-1-id": "", "events-1-plant": str(self.plant.pk),
+            "events-1-date": timezone.localdate().isoformat(), "events-1-kind": "note", "events-1-result": "", "events-1-note": "Fed.",
+        })
+        response = self.client.post(address, sent)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", None) and response.context["adminform"].form.errors)
+        self.assertEqual(self.plant.events.get(note="Fed.").user, self.boss)
+        self.assertEqual(self.plant.events.get(note="Repotted.").user, self.second)  # an old line keeps its own
+
+    def test_a_login_cannot_delete_itself(self):
+        mine = reverse("admin:auth_user_delete", args=[self.boss.pk])
+        self.assertEqual(self.client.get(mine).status_code, 403)
+        self.assertEqual(self.client.post(mine, {"post": "yes"}).status_code, 403)
+        # Not from the small window that a box for a record opens, either: the way it happened.
+        self.assertEqual(self.client.post(mine + "?_to_field=id&_popup=1", {"post": "yes"}).status_code, 403)
+        self.assertTrue(User.objects.filter(pk=self.boss.pk).exists())
+        self.assertNotContains(self.client.get(reverse("admin:auth_user_change", args=[self.boss.pk])), "deletelink")
+        # Another login can still be deleted, and its history lines stay, without the name.
+        other = reverse("admin:auth_user_delete", args=[self.second.pk])
+        self.assertEqual(self.client.get(other).status_code, 200)
+        self.client.post(other, {"post": "yes"})
+        self.assertFalse(User.objects.filter(pk=self.second.pk).exists())
+        self.assertIsNone(Event.objects.get(pk=self.line.pk).user)
+
+    def test_delete_selected_leaves_the_login_in_use_alone(self):
+        listing = reverse("admin:auth_user_changelist")
+        chosen = {"action": "delete_selected", "_selected_action": [str(self.boss.pk), str(self.worker.pk)], "post": "yes"}
+        self.client.post(listing, chosen)
+        self.assertTrue(User.objects.filter(pk=self.boss.pk).exists())
+        self.assertTrue(User.objects.filter(pk=self.worker.pk).exists())  # refused as a whole
+        self.client.post(listing, {**chosen, "_selected_action": [str(self.worker.pk)]})
+        self.assertFalse(User.objects.filter(pk=self.worker.pk).exists())
+
+    def test_the_last_administrator_cannot_be_deleted(self):
+        from .admin import may_be_deleted
+        self.assertTrue(may_be_deleted(self.second, by=self.boss))
+        self.assertTrue(may_be_deleted(self.worker, by=self.boss))
+        self.assertFalse(may_be_deleted(self.boss, by=self.boss))
+        # With the other administrator switched off, the one left is the last.
+        User.objects.filter(pk=self.second.pk).update(is_active=False)
+        staff = user_with("clerk", "delete_user", "view_user", "change_user")
+        self.assertFalse(may_be_deleted(self.boss, by=staff))
+        self.client.force_login(staff)
+        self.assertEqual(self.client.post(reverse("admin:auth_user_delete", args=[self.boss.pk]), {"post": "yes"}).status_code, 403)
+        self.assertTrue(User.objects.filter(pk=self.boss.pk).exists())
+        # An administrator who is switched off is not the last of anything, and may go.
+        self.assertTrue(may_be_deleted(User.objects.get(pk=self.second.pk), by=staff))

@@ -8,7 +8,7 @@ as_talisia() { sudo -u talisia "$@"; }
 
 as_talisia git pull --ff-only
 as_talisia .venv/bin/pip install --quiet -r requirements.txt
-as_talisia .venv/bin/python manage.py backup_database
+as_talisia .venv/bin/python manage.py backup_database --before-update
 as_talisia .venv/bin/python manage.py migrate --noinput
 as_talisia .venv/bin/python manage.py collectstatic --noinput
 systemctl restart talisia

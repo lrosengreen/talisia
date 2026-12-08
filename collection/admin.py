@@ -1,6 +1,9 @@
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 
 from . import choices
 from .logins import LoginForm
@@ -35,6 +38,31 @@ def can_see_values(request):
     return request.user.has_perm("collection.view_values")
 
 
+class NoDeleteBesideChoices:
+    """Takes away the red cross that Django puts beside every box for choosing a record.
+
+    The cross does not clear the box, or remove the row it is in. It deletes the record
+    chosen in the box: the family, the location, the login. Beside the box that says who
+    made a line of a plant's history it deleted that person's login, with one small
+    question asked first. Nothing is ever deleted from beside a box now; a record is
+    deleted from its own page. The pencil and the plus beside a box stay.
+    """
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if field is not None and isinstance(field.widget, RelatedFieldWidgetWrapper):
+            field.widget.can_delete_related = False
+        return field
+
+
+class RecordAdmin(NoDeleteBesideChoices, admin.ModelAdmin):
+    """What every editing screen for the collection's records starts from."""
+
+
+class RecordRows(NoDeleteBesideChoices, admin.TabularInline):
+    """What every table of rows inside an editing screen starts from."""
+
+
 class InCollectionFilter(admin.SimpleListFilter):
     """Hides dead, donated and removed plants unless asked for."""
 
@@ -66,14 +94,14 @@ class InCollectionFilter(admin.SimpleListFilter):
 
 
 @admin.register(Family)
-class FamilyAdmin(admin.ModelAdmin):
+class FamilyAdmin(RecordAdmin):
     list_display = ("name", "group")
     list_filter = ("group",)
     search_fields = ("name",)
 
 
 @admin.register(Taxon)
-class TaxonAdmin(admin.ModelAdmin):
+class TaxonAdmin(RecordAdmin):
     list_display = ("full_name", "common_name", "family", "name_status", "is_public")
     list_filter = ("name_status", "is_hybrid", "california_native", "is_public", "family__group")
     search_fields = ("full_name", "common_name", "family__name")
@@ -92,14 +120,14 @@ class TaxonAdmin(admin.ModelAdmin):
 
 
 @admin.register(Source)
-class SourceAdmin(admin.ModelAdmin):
+class SourceAdmin(RecordAdmin):
     list_display = ("name", "kind")
     list_filter = ("kind",)
     search_fields = ("name",)
 
 
 @admin.register(Location)
-class LocationAdmin(admin.ModelAdmin):
+class LocationAdmin(RecordAdmin):
     list_display = ("path", "kind")
     list_filter = ("kind",)
     search_fields = ("name",)
@@ -113,7 +141,7 @@ class PlantRowForm(forms.ModelForm):
         return self.instance._state.adding or super().has_changed()
 
 
-class PlantInline(admin.TabularInline):
+class PlantInline(RecordRows):
     model = Plant
     form = PlantRowForm
     extra = 0
@@ -128,7 +156,7 @@ class PlantInline(admin.TabularInline):
 
 
 @admin.register(Accession)
-class AccessionAdmin(admin.ModelAdmin):
+class AccessionAdmin(RecordAdmin):
     list_display = ("number", "taxon", "date_acquired", "source", "plant_count")
     list_filter = ("year", "received_as")
     search_fields = ("number", "taxon__full_name", "taxon__common_name", "source__name")
@@ -180,14 +208,16 @@ class AccessionAdmin(admin.ModelAdmin):
         return obj.plants.count()
 
 
-class EventInline(admin.TabularInline):
+class EventInline(RecordRows):
     model = Event
     extra = 0
     fields = ("date", "kind", "result", "note", "user")
+    # Who made a line of the history is a fact about it, not something to choose.
+    readonly_fields = ("user",)
 
 
 @admin.register(Plant)
-class PlantAdmin(admin.ModelAdmin):
+class PlantAdmin(RecordAdmin):
     list_display = ("number", "legacy_number", "taxon_name", "location", "status", "last_checked")
     list_filter = (
         InCollectionFilter, "location", "last_check_result", "accession__taxon__family__group",
@@ -220,6 +250,16 @@ class PlantAdmin(admin.ModelAdmin):
     def taxon_name(self, obj):
         return obj.accession.taxon.full_name
 
+    def save_formset(self, request, form, formset, change):
+        # A line added to the history here is by the person adding it.
+        for line in formset.save(commit=False):
+            if isinstance(line, Event) and line._state.adding and line.user_id is None:
+                line.user = request.user
+            line.save()
+        for gone in formset.deleted_objects:
+            gone.delete()
+        formset.save_m2m()
+
     def get_fieldsets(self, request, obj=None):
         fieldsets = without_empty_extra(super().get_fieldsets(request, obj), obj)
         if can_see_values(request):
@@ -235,16 +275,22 @@ class PlantAdmin(admin.ModelAdmin):
 
 
 @admin.register(Event)
-class EventAdmin(admin.ModelAdmin):
+class EventAdmin(RecordAdmin):
     list_display = ("date", "plant", "kind", "result", "user")
     list_filter = ("kind", "result")
     search_fields = ("plant__number", "plant__legacy_number", "note")
     autocomplete_fields = ("plant",)
+    readonly_fields = ("user",)
     date_hierarchy = "date"
+
+    def save_model(self, request, obj, form, change):
+        if not change and obj.user_id is None:
+            obj.user = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Photo)
-class PhotoAdmin(admin.ModelAdmin):
+class PhotoAdmin(RecordAdmin):
     list_display = ("plant", "date", "caption", "is_public", "added_by")
     list_filter = ("is_public",)
     search_fields = ("plant__number", "plant__legacy_number", "caption", "plant__accession__taxon__full_name")
@@ -257,7 +303,7 @@ class PhotoAdmin(admin.ModelAdmin):
 
 
 @admin.register(LoginFailure)
-class LoginFailureAdmin(admin.ModelAdmin):
+class LoginFailureAdmin(RecordAdmin):
     """A list to look at. Deleting rows ends a wait early."""
 
     list_display = ("at", "username", "address")
@@ -269,3 +315,42 @@ class LoginFailureAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+# Logins
+
+User = get_user_model()
+
+
+def administrators():
+    """The logins that can do everything, and are in use."""
+    return User.objects.filter(is_superuser=True, is_active=True)
+
+
+def may_be_deleted(login, by):
+    """Whether one login may delete another. Never itself: a person who deletes the login
+    they are using is thrown out on the spot, with no way back in that they can reach.
+    And never the last administrator, without whom nobody could put anything right."""
+    if login.pk == by.pk:
+        return False
+    return not (login.is_superuser and login.is_active and administrators().count() <= 1)
+
+
+class LoginAdmin(NoDeleteBesideChoices, UserAdmin):
+    """Django's own screen for logins, with those two deletions refused."""
+
+    def has_delete_permission(self, request, obj=None):
+        allowed = super().has_delete_permission(request, obj)
+        return allowed and (obj is None or may_be_deleted(obj, request.user))
+
+    def delete_queryset(self, request, queryset):
+        # "Delete selected" on the list of logins: the same two refusals, said aloud.
+        kept = [login for login in queryset if not may_be_deleted(login, request.user)]
+        for login in kept:
+            why = "it is the login you are using" if login.pk == request.user.pk else "it is the last administrator"
+            messages.error(request, f"{login.get_username()} was not deleted: {why}.")
+        super().delete_queryset(request, queryset.exclude(pk__in=[login.pk for login in kept]))
+
+
+admin.site.unregister(User)
+admin.site.register(User, LoginAdmin)

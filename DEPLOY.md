@@ -195,9 +195,12 @@ The Labels page shows this command and when the file was saved.
 
     cp deploy/talisia.cron /etc/cron.d/talisia
 
-A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 14
-are kept. Those copies are on the same disk as the database, so they protect against
-mistakes, not against losing the server. Photos of plants are files in
+A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 30
+are kept. The update script saves a copy of its own before it changes anything, in
+`backups/before-updates`, and keeps the last 10 of those; they are apart from the nightly
+copies so that a week of many updates cannot push the nightly ones out. All these copies
+are on the same disk as the database, so they protect against mistakes, not against
+losing the server. Photos of plants are files in
 `/srv/talisia/data/photos` and are not part of these copies; a backup of the whole server
 covers them. Also turn on your provider's server backups, and
 now and then pull the newest copy to your Mac. On the server, hand the newest copy to your
@@ -242,6 +245,8 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
 | Look up the conservation status of every name not looked up yet | Run the command `look_up_conservation` as above. It uses a few cents of API credit per species and can be stopped with Ctrl-C and run again; `--limit 20` does twenty |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
+| Get back in when no login works | Set a new password from the server with the command `changepassword NAME` as above; `createsuperuser` makes a new administrator |
+| See who and what a backup holds | The copies in `backups/` are ordinary SQLite files; comparing two of them shows what changed between them |
 
 ## Not handled yet
 
@@ -250,4 +255,6 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
   impossible. Use a long, unique password for every account.
 - **No email.** Talisia cannot send password-reset messages; a manager resets passwords in
   *Edit records → Users*.
+- **Logins can still be switched off.** Edit records refuses to delete the login you are
+  using, or the last administrator, but unticking *Active* on a login is not checked.
 - **Off-site backups are manual**, as described in step 8.

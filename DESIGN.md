@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 26, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 27, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -902,6 +902,29 @@ with many cultivars was too long.)
   acquired, which the list can be sorted by. The old number and the status were dropped
   as columns: the old number still finds a plant in the search box, and a plant that is
   not alive says so beside its name when such plants are listed.
+
+### A login deleted by accident, and what was changed (2026-12-07)
+
+On 7 December the administrator's own login was deleted from the live collection. The
+nightly backups and the server's request log showed how: on a plant's page in Edit
+records, each line of the history had a box for choosing who made it, and Django puts a
+red cross beside every such box. The cross does not clear the box or remove the line; it
+deletes the record chosen in it, here the login, after one small question. No data was
+lost: the history lines stayed, without the name. What was changed:
+
+- **No cross beside any box.** In every editing screen and every table of rows, the cross
+  is gone; the pencil and the plus stay. A record is deleted from its own page, or from
+  its list.
+- **Who made a history line is not editable.** It is shown, and a line added in Edit
+  records is marked as made by the person adding it.
+- **Logins are protected.** Edit records refuses to delete the login in use, by any
+  route, and refuses to delete the last active administrator.
+- **Backups reach further back.** Thirty nightly copies are kept, not fourteen, and the
+  copy the update script makes goes in a folder of its own with the last ten. During a
+  week of many updates the fourteen copies had come to cover only three days.
+
+What made the cause findable is worth keeping: copies of the database that can be compared
+with one another, and a request log with the time and address of every change.
 
 ### Not built yet
 
