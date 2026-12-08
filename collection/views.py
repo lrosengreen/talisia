@@ -411,8 +411,9 @@ def value_report(request):
 
 # Conservation status
 
-# The most names looked up for one press of the button: each takes up to a minute.
-LOOKUPS_AT_ONCE = 25
+# The most names looked up for one press of the button. With the pause between searches
+# a name takes a minute or a little more, so this many take about two hours.
+LOOKUPS_AT_ONCE = 100
 
 
 @login_required
@@ -437,13 +438,21 @@ def conservation_page(request):
         chosen = list(conservation.in_turn(waiting).values_list("pk", flat=True)[:wanted])
         if not chosen:
             messages.info(request, "Every name has been looked up.")
-        elif conservation.start(chosen):
-            messages.success(request, (
-                f"Looking up {len(chosen)} name{'' if len(chosen) == 1 else 's'} in the background. "
-                "Each takes up to a minute; load this page again to see them arrive."
-            ))
         else:
-            messages.error(request, "Looking up conservation status is not set up on this computer.")
+            try:
+                started = conservation.start_batch(chosen)
+            except conservation.Busy:
+                messages.info(request, "Names are already being looked up. Wait until those are done, then ask for more.")
+            else:
+                if started:
+                    minutes = max(1, round(len(chosen) * (conservation.PAUSE + 45) / 60))
+                    messages.success(request, (
+                        f"Looking up {len(chosen)} name{'' if len(chosen) == 1 else 's'} in the background, "
+                        f"one at a time with a pause between: about {minutes} minute{'' if minutes == 1 else 's'} in all. "
+                        "Load this page again to see them arrive."
+                    ))
+                else:
+                    messages.error(request, "Looking up conservation status is not set up on this computer.")
         return redirect("conservation")
 
     listed = sorted(
@@ -462,6 +471,8 @@ def conservation_page(request):
         "may_look_up": may_look_up,
         "available": conservation.available() and settings.CONSERVATION_LOOKUPS,
         "at_once": LOOKUPS_AT_ONCE,
+        "running": conservation.running(),
+        "pause": conservation.PAUSE,
     })
 
 

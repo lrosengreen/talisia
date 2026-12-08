@@ -19,6 +19,7 @@ photos/
 *.sqlite3-wal
 *.sqlite3-shm
 *.building
+.conservation-batch
 
 # Photos of real plant labels, used to test the label reader. Personal data, not source.
 example_labels/

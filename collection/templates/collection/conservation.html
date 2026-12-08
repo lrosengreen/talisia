@@ -38,16 +38,18 @@
     <p class="muted">Next: {% for name in next_up %}{{ name.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if waiting > next_up|length %}, …{% endif %}</p>
     {% if not available %}
     <p class="note">Looking up needs an Anthropic API key, which this computer does not have.</p>
+    {% elif running %}
+    <p class="note">Names are being looked up now, one at a time. Load this page again to see them arrive; more can be asked for when these are done.</p>
     {% elif may_look_up %}
     <form class="actions" method="post">
       {% csrf_token %}
       <label for="count">Look up the next</label>
       <select name="count" id="count">
-        <option>5</option><option selected>10</option><option>{{ at_once }}</option>
+        <option selected>10</option><option>25</option><option>{{ at_once }}</option>
       </select>
       <button class="act yes">Look them up</button>
     </form>
-    <p class="muted">Each name takes up to a minute and costs a few cents of API credit; hybrids and names without a species cost nothing. The work goes on in the background: load this page again to see what has arrived. For the whole collection at once, run the <code>look_up_conservation</code> command on the server.</p>
+    <p class="muted">The names are looked up one at a time in the background, with {{ pause }} seconds between one search and the next, so each takes a minute or a little more: {{ at_once }} take about two hours. Each costs a few cents of API credit; hybrids and names without a species cost nothing and take no time. Load this page again to see what has arrived. Restarting Talisia, as an update does, stops the work; what has not been looked up is still waiting afterwards. The <code>look_up_conservation</code> command on the server does the same from a terminal.</p>
     {% endif %}
   {% else %}
     <p class="muted">Every name in the collection has been looked up. A name added from now on is looked up by itself.</p>

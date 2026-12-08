@@ -210,7 +210,9 @@ The answer comes from an AI reading web pages and can be wrong. To correct one, 
 *Conservation status* and *Listed by* in *The name* on the plant's Edit page; what you set
 is never looked up over. The **Conservation** page lists the collection's plants with a
 special status, where each came from, and the names not looked up yet, with a button to
-look up the next few. Each lookup takes up to a minute and uses a few cents of API credit.
+look up the next 10, 25 or 100. They are looked up one at a time in the background, with
+half a minute between one search and the next, so 100 take about two hours; only one such
+batch runs at a time. Each lookup uses a few cents of API credit.
 A status that comes in with an imported spreadsheet is not taken on trust: it is kept as
 what the spreadsheet said, and the name is looked up before the others.
 It needs the same Anthropic API key as reading labels (below); without one nothing is

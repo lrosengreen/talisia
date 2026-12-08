@@ -1027,6 +1027,17 @@ between them often, in both directions. Each part needs letters of its own on it
   letters its number already had, and changes no number.
 - Not built: limiting a login to one part, and transferring a whole filtered list at once.
 
+### Looking up many names at once (2026-12-08)
+
+With a second spreadsheet's names waiting, 25 at a press was too few. The Conservation
+page now takes up to 100. A batch goes one name at a time in the background and waits 30
+seconds after one search before the next, so that hours of searching ask little of the
+sites being read; a name that needs no search (a hybrid, a cultivar of a species already
+looked up) costs no wait. Only one batch runs at a time on a computer, whichever of the
+site's processes or a terminal started it: the page says when one is running and offers
+no button until it is done. Restarting the site ends a batch, and the names not reached
+are simply still waiting. `look_up_conservation` has the same pause, as `--pause`.
+
 ### The public pages checked for accessibility (2026-12-08)
 
 The pages a visitor sees without logging in (the front page, a plant's page, the pages

@@ -21,10 +21,12 @@ This needs an Anthropic API key in the environment, as ANTHROPIC_API_KEY, like r
 labels does. Without a key nothing is looked up.
 """
 
+import fcntl
 import logging
 import os
 import re
 import threading
+import time
 
 import anthropic
 from django.conf import settings
@@ -40,6 +42,9 @@ log = logging.getLogger(__name__)
 MODEL = "claude-opus-5-5"
 SEARCHES = 5       # the most web searches for one name
 CONTINUATIONS = 3  # how often a long search may be picked up again
+# Seconds between one name's search and the next in a batch, so that a long batch asks
+# little of the sites it reads: with the search itself, about one name a minute.
+PAUSE = 30
 
 INSTRUCTIONS = """\
 You look up the conservation status of plant species for the records of a living plant \
@@ -185,12 +190,7 @@ def record(taxon):
         _save(taxon, note="Not looked up: a hybrid, or a name without a species.")
         return f"{taxon.full_name}: not a species, so nothing to look up."
 
-    # A cultivar shares the listing of its species, and so does the species under another
-    # of the collection's names for it. One answer serves them all.
-    same = (
-        Taxon.objects.filter(botanical_name__iexact=taxon.botanical_name, conservation_checked__isnull=False)
-        .exclude(pk=taxon.pk).first()
-    )
+    same = _twin(taxon)
     if same:
         found = Finding(
             status=same.conservation_status, authority=same.conservation_authority,
@@ -211,6 +211,21 @@ def record(taxon):
     return f"{taxon.full_name}: {status} ({authority})."
 
 
+def _twin(taxon):
+    """A name already looked up that is of the same species: a cultivar shares the listing
+    of its species, and so does the species under another of the collection's names for
+    it. One answer serves them all."""
+    return (
+        Taxon.objects.filter(botanical_name__iexact=taxon.botanical_name, conservation_checked__isnull=False)
+        .exclude(pk=taxon.pk).first()
+    )
+
+
+def needs_search(taxon):
+    """Whether recording this name's status means searching the web for it."""
+    return has_species(taxon) and _twin(taxon) is None
+
+
 def _save(taxon, status="", authority="", source="", note=""):
     """Store what was found, unless the name has been looked up or set since this began.
 
@@ -228,19 +243,28 @@ def _save(taxon, status="", authority="", source="", note=""):
 _one_at_a_time = threading.Lock()
 
 
-def work(taxon_ids):
-    """Look up the names with these ids that have not been looked up yet, one by one."""
+def work(taxon_ids, pause=0):
+    """Look up the names with these ids that have not been looked up yet, one by one.
+
+    `pause` is how many seconds to wait after one search before the next name. Names
+    that need no search (a hybrid, a cultivar of a species already looked up) cost no wait.
+    """
     try:
         with _one_at_a_time:
+            searched = False
             for pk in taxon_ids:
                 taxon = Taxon.objects.select_related("family").filter(pk=pk, conservation_checked__isnull=True).first()
                 if taxon is None:
                     continue
+                search = needs_search(taxon)
+                if search and searched and pause:
+                    time.sleep(pause)
                 try:
                     log.info("Conservation: %s", record(taxon))
                 except LookupFailed as problem:
                     # Left as not looked up; the Conservation page offers it again.
                     log.warning("Conservation status of %s not looked up: %s", taxon.full_name, problem)
+                searched = searched or search
     except Exception:
         log.exception("Conservation lookups stopped unexpectedly.")
 
@@ -250,6 +274,62 @@ def _in_background(taxon_ids):
         work(taxon_ids)
     finally:
         connections.close_all()  # this thread's own connection to the database
+
+
+# A batch: many names, one after another with a pause between, and only one batch at a time
+
+class Busy(Exception):
+    """A batch of lookups is already running on this computer."""
+
+
+def take_turn():
+    """Claim the one batch that may run at a time. Returns what to hand to give_up_turn()
+    when the batch is done. Raises Busy if another batch has it.
+
+    The claim is a lock on a file in the data folder, so it holds between the several
+    processes that serve the site and a command run in a terminal. It lets go by itself
+    if the process holding it stops, as when the site is restarted for an update.
+    """
+    handle = open(settings.DATA_DIR / ".conservation-batch", "w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise Busy()
+    return handle
+
+
+def give_up_turn(turn):
+    turn.close()
+
+
+def running():
+    """Whether a batch is running now."""
+    try:
+        give_up_turn(take_turn())
+    except Busy:
+        return True
+    return False
+
+
+def _batch(taxon_ids, turn):
+    try:
+        work(taxon_ids, pause=PAUSE)
+    finally:
+        give_up_turn(turn)
+        connections.close_all()
+
+
+def start_batch(taxon_ids):
+    """Begin looking up these names in the background, one after another with a pause
+    between, and return at once. False if lookups are not set up or there is nothing to
+    do. Raises Busy if a batch is already running."""
+    taxon_ids = list(taxon_ids)
+    if not (taxon_ids and settings.CONSERVATION_LOOKUPS and available()):
+        return False
+    turn = take_turn()
+    threading.Thread(target=_batch, args=(taxon_ids, turn), daemon=True, name="conservation-batch").start()
+    return True
 
 
 def start(taxon_ids):

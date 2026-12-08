@@ -2761,6 +2761,67 @@ class ConservationTests(TestCase):
         asked.assert_called_once_with("Wollemia nobilis", "Araucariaceae")
         self.assertEqual(Taxon.objects.get(pk=other.pk).conservation_status, "Rare")
 
+    # Many names at once
+
+    def test_a_batch_waits_between_searches_and_only_between_searches(self):
+        other = Taxon.objects.create(full_name="Agathis robusta", botanical_name="Agathis robusta")
+        names = [self.hybrid.pk, self.rare.pk, self.cultivar.pk, other.pk]  # no search, search, same species, search
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as asked, \
+                mock.patch.object(conservation.time, "sleep") as wait:
+            conservation.work(names, pause=30)
+        self.assertEqual(asked.call_count, 2)
+        wait.assert_called_once_with(30)  # once, before the second search; nothing after the last
+        self.assertFalse(Taxon.objects.filter(pk__in=names, conservation_checked__isnull=True).exists())
+
+    def test_only_one_batch_runs_at_a_time(self):
+        self.assertFalse(conservation.running())
+        turn = conservation.take_turn()
+        try:
+            self.assertTrue(conservation.running())
+            with self.assertRaises(conservation.Busy):
+                conservation.take_turn()
+            with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+                with self.assertRaises(conservation.Busy):
+                    conservation.start_batch([self.rare.pk])
+                # The page says so, offers no button, and a second press starts nothing.
+                self.client.force_login(self.manager)
+                page = self.client.get(reverse("conservation"))
+                self.assertContains(page, "Names are being looked up now")
+                self.assertNotContains(page, "Look them up")
+                page = self.client.post(reverse("conservation"), {"count": "10"}, follow=True)
+                self.assertContains(page, "Names are already being looked up.")
+                # So does the command.
+                from django.core.management.base import CommandError
+                with self.assertRaises(CommandError):
+                    call_command("look_up_conservation", pause=0, stdout=io.StringIO())
+        finally:
+            conservation.give_up_turn(turn)
+        self.assertFalse(conservation.running())
+
+    def test_a_batch_gives_up_its_turn_when_it_is_done(self):
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            with mock.patch.object(conservation.threading, "Thread") as thread:
+                self.assertTrue(conservation.start_batch([self.hybrid.pk]))
+            self.assertTrue(conservation.running())  # claimed for the batch
+            target, arguments = thread.call_args.kwargs["target"], thread.call_args.kwargs["args"]
+            with mock.patch.object(conservation.connections, "close_all"):
+                target(*arguments)  # what the thread would do
+        self.assertFalse(conservation.running())
+        self.assertIsNotNone(Taxon.objects.get(pk=self.hybrid.pk).conservation_checked)
+
+    def test_a_hundred_names_can_be_asked_for_and_no_more(self):
+        family = Family.objects.get(name="Araucariaceae")
+        for number in range(120):
+            taxon = Taxon.objects.create(full_name=f"Araucaria number{number}", botanical_name=f"Araucaria number{number}", family=family)
+            Plant.objects.create(accession=Accession.objects.create(year=2020, taxon=taxon))
+        self.client.force_login(self.manager)
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            self.assertContains(self.client.get(reverse("conservation")), "<option>100</option>", html=True)
+            with mock.patch.object(conservation, "start_batch", return_value=True) as start:
+                page = self.client.post(reverse("conservation"), {"count": "500"}, follow=True)
+        self.assertEqual(len(start.call_args.args[0]), 100)
+        self.assertContains(page, "about 125 minutes in all")
+
     # Putting it right by hand
 
     def test_staff_can_correct_it_on_the_edit_page_and_it_is_not_looked_up_over_that(self):
@@ -2828,10 +2889,10 @@ class ConservationTests(TestCase):
         self.client.force_login(self.manager)
         with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
             self.assertContains(self.client.get(reverse("conservation")), "Look them up")
-            with mock.patch.object(conservation, "start", return_value=True) as start:
+            with mock.patch.object(conservation, "start_batch", return_value=True) as start:
                 page = self.client.post(reverse("conservation"), {"count": "2"}, follow=True)
         start.assert_called_once_with([self.hybrid.pk, self.rare.pk])  # the first two by name
-        self.assertContains(page, "Looking up 2 names in the background.")
+        self.assertContains(page, "Looking up 2 names in the background, one at a time with a pause between")
         # Without a key the page says why there is no button.
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
             self.assertContains(self.client.get(reverse("conservation")), "needs an Anthropic API key")
@@ -2840,7 +2901,7 @@ class ConservationTests(TestCase):
         out = io.StringIO()
         answers = [conservation.LookupFailed("The service is busy."), self.found]
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), mock.patch.object(conservation, "look_up", side_effect=answers):
-            call_command("look_up_conservation", stdout=out)
+            call_command("look_up_conservation", pause=0, stdout=out)
         text = out.getvalue()
         self.assertIn("3 names to look up.", text)
         self.assertIn("not a species", text)
@@ -3559,12 +3620,12 @@ class SpreadsheetStatusTests(TestCase):
         with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
             page = self.client.get(reverse("conservation"))
             self.assertContains(page, "3 of them came with a status in a spreadsheet. Those are not taken on trust: they are looked up first.")
-            with mock.patch.object(conservation, "start", return_value=True) as start:
+            with mock.patch.object(conservation, "start_batch", return_value=True) as start:
                 self.client.post(reverse("conservation"), {"count": "5"})
         self.assertEqual(start.call_args.args[0][:3], [self.aloe.pk, self.berberis.pk, self.brugmansia.pk])
         out = io.StringIO()
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), mock.patch.object(conservation, "record", side_effect=lambda taxon: taxon.full_name) as record:
-            call_command("look_up_conservation", limit=2, stdout=out)
+            call_command("look_up_conservation", limit=2, pause=0, stdout=out)
         self.assertEqual([call.args[0] for call in record.call_args_list], [self.aloe, self.berberis])
 
     def test_what_was_looked_up_is_the_status_and_what_the_file_said_is_kept(self):
