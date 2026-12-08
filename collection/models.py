@@ -218,17 +218,6 @@ class Taxon(Record):
         """How the status is shown: "danger", "watch", or "" for nothing special."""
         return conservation_level(self.conservation_status)
 
-    @property
-    def claim_stands(self):
-        """Whether what was looked up agrees with what the spreadsheet said. None until
-        the name has been looked up, or if no spreadsheet said anything."""
-        if not self.conservation_claimed or self.conservation_checked is None:
-            return None
-        said = tuple(part.lower() for part in split_listing(self.conservation_claimed))
-        found = (self.conservation_status.lower(), self.conservation_authority.lower())
-        # A spreadsheet that names no authority is right if the status is.
-        return said == found or (not said[1] and said[0] == found[0])
-
     def save(self, *args, **kwargs):
         if self.california_endemic:
             self.california_native = True  # found nowhere else, so certainly found here

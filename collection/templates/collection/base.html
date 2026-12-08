@@ -39,8 +39,11 @@
   h2 { font-size: 16px; margin: 24px 0 8px; }
   .muted { color: var(--muted); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .status-danger { color: var(--bad); font-weight: 600; }
-  .status-watch { color: var(--warn); font-weight: 600; }
+  /* A conservation status: red for endangered, yellow for threatened, vulnerable and rare.
+     Solid, because as text colours on a light page the two are too alike to tell apart. */
+  .status-danger, .status-watch { display: inline-block; padding: 0 8px; border-radius: 10px; font-weight: 600; }
+  .status-danger { background: #c0271c; color: #fff; }
+  .status-watch { background: #f6cf4a; color: #332800; }
   .position { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
   .position.ready { color: var(--accent); }
   .plantno { font-variant-numeric: tabular-nums; white-space: nowrap; }  /* a plant's number: a name, not an amount */

@@ -3524,7 +3524,7 @@ class SpreadsheetStatusTests(TestCase):
         self.client.force_login(self.manager)
         with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
             page = self.client.get(reverse("conservation"))
-            self.assertContains(page, "3 of them came with a status in a spreadsheet. They are looked up first")
+            self.assertContains(page, "3 of them came with a status in a spreadsheet. Those are not taken on trust: they are looked up first.")
             with mock.patch.object(conservation, "start", return_value=True) as start:
                 self.client.post(reverse("conservation"), {"count": "5"})
         self.assertEqual(start.call_args.args[0][:3], [self.aloe.pk, self.berberis.pk, self.brugmansia.pk])
@@ -3533,38 +3533,31 @@ class SpreadsheetStatusTests(TestCase):
             call_command("look_up_conservation", limit=2, stdout=out)
         self.assertEqual([call.args[0] for call in record.call_args_list], [self.aloe, self.berberis])
 
-    def test_the_page_sets_what_the_file_said_beside_what_was_found(self):
-        self.found(self.aloe, "Endangered")                                   # as the file said
-        self.found(self.brugmansia, "", "", "No assessment found.")           # the file said extinct in the wild
-        self.assertEqual((self.aloe.claim_stands, self.brugmansia.claim_stands, self.berberis.claim_stands, self.zamia.claim_stands),
-                         (True, False, None, None))
-        # What was found is the status; what the file said is still there to compare.
+    def test_what_was_looked_up_is_the_status_and_what_the_file_said_is_kept(self):
+        self.found(self.aloe, "Endangered")                          # as the file said
+        self.found(self.brugmansia, "", "", "No assessment found.")  # the file said extinct in the wild
         self.assertEqual((self.aloe.conservation_status, self.aloe.conservation_claimed), ("Endangered", "Endangered (IUCN Red List)"))
         self.assertEqual((self.brugmansia.conservation_status, self.brugmansia.conservation_claimed), ("", "Extinct in the Wild (IUCN Red List)"))
         self.client.force_login(self.manager)
         page = self.client.get(reverse("conservation"))
-        # Where they differ first, then those still to look up, then those that agree.
-        self.assertEqual([name.full_name for name in page.context["claims"]],
-                         ["Brugmansia sanguinea", "Berberis nevinii", "Aloe polyphylla"])
-        self.assertContains(page, "Checked against the spreadsheet")
-        self.assertContains(page, '<span class="note">differs</span>', html=True)
-        self.assertContains(page, "no listing found")
-        self.assertContains(page, '<a href="https://example.org/x" target="_blank" rel="noopener">Endangered (IUCN Red List)</a>', html=True)
-        # A status under another authority than the file named is a difference worth seeing.
-        self.found(self.berberis, "Endangered", "IUCN Red List")
-        self.assertFalse(self.berberis.claim_stands)
+        self.assertEqual([name.full_name for name in page.context["listed"]], ["Aloe polyphylla"])
+        # One spreadsheet status is still to check; once none is, nothing is said of spreadsheets.
+        self.assertContains(page, "1 of them came with a status in a spreadsheet")
+        self.found(self.berberis, "Endangered", "US Endangered Species Act")
+        self.assertNotContains(self.client.get(reverse("conservation")), "spreadsheet")
 
-    def test_a_file_that_names_no_authority_is_right_if_the_status_is(self):
-        self.zamia.conservation_claimed = "vulnerable"
-        self.zamia.save()
-        self.found(self.zamia, "Vulnerable")
-        self.assertTrue(self.zamia.claim_stands)
-
-    def test_a_collection_with_no_such_statuses_is_shown_no_comparison(self):
-        Taxon.objects.update(conservation_claimed="")
+    def test_the_page_colours_a_status_as_the_public_page_does(self):
+        self.found(self.aloe, "Endangered")
+        self.found(self.berberis, "Vulnerable")
+        self.found(self.zamia, "Least Concern")
         self.client.force_login(self.manager)
         page = self.client.get(reverse("conservation"))
-        self.assertNotContains(page, "spreadsheet")
+        self.assertContains(page, '<span class="status-danger">Endangered</span>', html=True)  # red
+        self.assertContains(page, '<span class="status-watch">Vulnerable</span>', html=True)   # yellow
+        self.assertNotContains(page, "Least Concern")  # no special status, so not listed
+        for taxon, shown in ((self.aloe, "danger"), (self.berberis, "watch")):
+            plant = Plant.objects.get(accession__taxon=taxon)
+            self.assertContains(self.client.get(f"/p/{plant.pk}?view=public"), f'class="status {shown}"')
 
     def test_a_status_with_its_authority_in_brackets_is_taken_apart(self):
         from .models import split_listing

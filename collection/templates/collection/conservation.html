@@ -34,7 +34,7 @@
 <div class="panel">
   <h2>{{ waiting|intcomma }} name{{ waiting|pluralize }} not looked up yet</h2>
   {% if waiting %}
-    {% if claims_waiting %}<p class="note">{{ claims_waiting|intcomma }} of them came with a status in a spreadsheet. {{ claims_waiting|pluralize:"It is,They are" }} looked up first, and the table below shows how the two compare.</p>{% endif %}
+    {% if claims_waiting %}<p class="note">{{ claims_waiting|intcomma }} of them came with a status in a spreadsheet. {{ claims_waiting|pluralize:"That is,Those are" }} not taken on trust: {{ claims_waiting|pluralize:"it is,they are" }} looked up first.</p>{% endif %}
     <p class="muted">Next: {% for name in next_up %}{{ name.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if waiting > next_up|length %}, …{% endif %}</p>
     {% if not available %}
     <p class="note">Looking up needs an Anthropic API key, which this computer does not have.</p>
@@ -54,24 +54,4 @@
   {% endif %}
 </div>
 
-{% if claims %}
-<h2>Checked against the spreadsheet</h2>
-<p class="muted">A status that came in with a spreadsheet is not taken on trust: the name is looked up, and this is how the two compare. Only what was looked up is shown on a plant's pages. Where they differ, the link under Looked up goes to the page it was found on; if the spreadsheet was right, correct the status on the plant's Edit page.</p>
-<div class="scroll">
-<table>
-  <thead><tr><th>Name</th><th>The spreadsheet said</th><th>Looked up</th><th></th><th class="wide">Note</th></tr></thead>
-  <tbody>
-    {% for name in claims %}
-    <tr>
-      <td><a href="{% url 'plant_list' %}?q={{ name.full_name|urlencode:'' }}">{% include "collection/_name.html" with taxon=name %}</a></td>
-      <td>{{ name.conservation_claimed }}</td>
-      <td>{% if name.conservation_checked is None %}<span class="muted">not yet</span>{% elif name.conservation_status %}{% if name.conservation_source %}<a href="{{ name.conservation_source }}" target="_blank" rel="noopener">{{ name.conservation_status }}{% if name.conservation_authority %} ({{ name.conservation_authority }}){% endif %}</a>{% else %}{{ name.conservation_status }}{% if name.conservation_authority %} ({{ name.conservation_authority }}){% endif %}{% endif %}{% else %}<span class="muted">no listing found</span>{% endif %}</td>
-      <td style="white-space:nowrap">{% if name.claim_stands is None %}{% elif name.claim_stands %}<span class="muted">agrees</span>{% else %}<span class="note">differs</span>{% endif %}</td>
-      <td class="wide muted">{{ name.conservation_note }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-{% endif %}
 {% endblock %}

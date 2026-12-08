@@ -14,8 +14,8 @@ background when a name is first added, and for names already in the collection f
 Conservation page or with the look_up_conservation command.
 
 A status that comes in with a spreadsheet is not taken on trust. It is kept beside the name
-as what the spreadsheet said, the name is looked up like any other (and before the others),
-and the Conservation page sets the two side by side.
+as what the spreadsheet said, for anyone who wants to compare, and the name is looked up
+like any other, before the others.
 
 This needs an Anthropic API key in the environment, as ANTHROPIC_API_KEY, like reading
 labels does. Without a key nothing is looked up.

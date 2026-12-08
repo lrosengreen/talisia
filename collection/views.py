@@ -445,12 +445,7 @@ def conservation_page(request):
         "nothing_found": names.filter(conservation_checked__isnull=False, conservation_status="").count(),
         "waiting": waiting.count(),
         "next_up": conservation.in_turn(waiting)[:5],
-        # What a spreadsheet said beside what was found: where they differ first, then
-        # those still to be looked up, then those that agree.
-        "claims": sorted(
-            names.exclude(conservation_claimed=""),
-            key=lambda name: ({False: 0, None: 1, True: 2}[name.claim_stands], name.full_name.lower()),
-        ),
+        # Names whose status came with a spreadsheet and has yet to be checked.
         "claims_waiting": waiting.exclude(conservation_claimed="").count(),
         "may_look_up": may_look_up,
         "available": conservation.available() and settings.CONSERVATION_LOOKUPS,

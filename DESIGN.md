@@ -1014,9 +1014,13 @@ between them often, in both directions. Each part needs letters of its own on it
   a conservation column, and its values were at first taken as they stood. They are no
   longer: what a file says is kept beside the name (`conservation_claimed`), the name
   waits to be looked up like any other, and nothing unchecked reaches a public page.
-  Those names are looked up before the rest. The Conservation page then sets the two side
-  by side, where they differ first, so that a person can judge; a status found wrong is
-  corrected on the Edit page as before. The update takes back the statuses already taken
+  Those names are looked up before the rest; a status found wrong is corrected on the
+  Edit page as before. For a few days the Conservation page set the two side by side;
+  once the first spreadsheet's names had been checked the table was taken away again, and
+  what a file said stays on the name's record under *Edit records → Taxa*. On the staff
+  pages a status is a solid red or yellow mark, by the same rule as the public page's red
+  and yellow, because as text colours on a light page the two were too alike to tell
+  apart. The update takes back the statuses already taken
   from the spreadsheet, which it can tell by their form: "Endangered (IUCN Red List)" in
   the one box and nothing else recorded. The plant list's CSV gained a *Listed By* column.
 - **The update** that brought this in puts every plant in a subcollection made from the

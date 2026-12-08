@@ -212,8 +212,7 @@ is never looked up over. The **Conservation** page lists the collection's plants
 special status, where each came from, and the names not looked up yet, with a button to
 look up the next few. Each lookup takes up to a minute and uses a few cents of API credit.
 A status that comes in with an imported spreadsheet is not taken on trust: it is kept as
-what the spreadsheet said, the name is looked up before the others, and the Conservation
-page shows the two side by side, with the ones that differ first.
+what the spreadsheet said, and the name is looked up before the others.
 It needs the same Anthropic API key as reading labels (below); without one nothing is
 looked up.
 
