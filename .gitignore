@@ -26,3 +26,6 @@ example_labels/
 # Brother P-touch label layouts. They can carry the data they were connected to.
 *.lbx
 *.lbxs
+
+# A personal helper that fetches the label file from one's own server. It names a login.
+download-label-data.sh
