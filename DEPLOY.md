@@ -219,13 +219,25 @@ After pushing changes to GitHub from the Mac, on the server:
 
     sudo sh /srv/talisia/app/deploy/update.sh
 
-It fetches the code, backs up the database, applies any database changes and restarts
-Talisia.
+It fetches the code, backs up the database, applies any database changes, refreshes the
+Worker and Manager groups and restarts Talisia.
 
-If people log in as members of the Worker or Manager groups, and the update added a new
-kind of record, refresh the groups so they are allowed to use it:
+Refreshing the groups (`setup_roles`) is what lets their members use a kind of record
+that an update added. It sets both groups back to their standard permissions each time,
+so a change made to a group by hand does not last past the next update; give a person
+something extra on their own login instead.
 
-    sudo -u talisia /srv/talisia/app/.venv/bin/python /srv/talisia/app/manage.py setup_roles
+## A copy of the server's data on your Mac
+
+To try things out on the real collection without touching the server, bring its database
+and photos to the Mac. In the project folder there:
+
+    sh deploy/pull_from_server.sh ADMIN@SERVER_IP
+
+It asks once for your password on the server, replaces the Mac's database with the
+server's (saving the Mac's own in `backups/` first) and adds the photos. Nothing on the
+server is changed. Afterwards you log in on the Mac with your name and password from the
+server.
 
 ## Everyday commands
 

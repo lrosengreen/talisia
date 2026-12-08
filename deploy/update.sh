@@ -10,6 +10,8 @@ as_talisia git pull --ff-only
 as_talisia .venv/bin/pip install --quiet -r requirements.txt
 as_talisia .venv/bin/python manage.py backup_database --before-update
 as_talisia .venv/bin/python manage.py migrate --noinput
+# So that the Worker and Manager groups may use any kind of record the update added.
+as_talisia .venv/bin/python manage.py setup_roles
 as_talisia .venv/bin/python manage.py collectstatic --noinput
 systemctl restart talisia
 sleep 2

@@ -261,7 +261,8 @@ group, search or filter the **Plants** list and choose *Label file for these*.
 creates two groups, **Worker** and **Manager**. Add people under *Edit records → Users*, tick
 *Staff status*, and put each person in one group. Workers can add and edit but cannot delete,
 and never see plant values. Run the command again after an update that adds a new kind of
-record (photos, for instance), so that the groups are allowed to use it.
+record (photos, for instance), so that the groups are allowed to use it; on a server the
+update script does that by itself.
 
 After five wrong passwords for a login name, or twenty from one internet address, within 15
 minutes, further tries are refused until the oldest is 15 minutes old. Managers can see the
@@ -284,6 +285,7 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/label_reader.py` | Reading a photographed label with Claude |
 | `collection/photos.py` | Saving photos of plants |
 | `photos/` | The photo files themselves. Never in git |
+| `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, for trying things out on real data. See `DEPLOY.md` |
 | `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the Anthropic API key. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
