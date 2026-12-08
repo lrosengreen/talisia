@@ -748,6 +748,9 @@ than of one plant.
   most often a label printed from another copy of the collection, with a box to find
   the plant by its number instead. Other missing pages get a plain "does not exist" page.
 - **Phones.** The header is two lines on a narrow screen, with the current page marked.
+  The second line holds the pages used on foot (Plants, Add plant, Check); the pages
+  used at a desk open as a list from *More*, which is marked when one of them is the
+  current page (2026-12-08; before that Conservation was left off a phone altogether).
   Form fields use text large enough that iPhones do not zoom in, and date fields stay
   inside their box. The pages are checked in the iOS simulator as they are built.
 
