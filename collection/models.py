@@ -107,6 +107,25 @@ def conservation_level(status):
     return "danger" if "endangered" in words or "extinct" in words else "watch"
 
 
+# A status written with who lists it so in brackets after it: Endangered (IUCN Red List).
+LISTING = re.compile(r"^(.+?)\s*\(([^()]+)\)$")
+# Authorities under the names the lookups give them, so that one is not listed two ways.
+AUTHORITIES = {"us esa": "US Endangered Species Act", "esa": "US Endangered Species Act", "iucn": "IUCN Red List"}
+
+
+def split_listing(status, authority=""):
+    """A conservation status and its authority, each in its own place.
+
+    Spreadsheets keep the two in one cell: "Endangered (IUCN Red List)". Where no
+    authority is given separately, one in brackets after the status is taken out of it.
+    """
+    status, authority = " ".join(status.split()), " ".join(authority.split())
+    match = LISTING.match(status)
+    if match and not authority:
+        status, authority = match.group(1), match.group(2).strip()
+    return status, AUTHORITIES.get(authority.lower(), authority)
+
+
 # A position less exact than this many metres says too little to be worth keeping.
 ROUGHEST_POSITION = 100
 
@@ -168,6 +187,13 @@ class Taxon(Record):
         "status looked up", null=True, blank=True,
         help_text="When the status was looked up or set. Blank means it has not been looked up yet.",
     )
+    conservation_claimed = models.CharField(
+        "status in the spreadsheet", max_length=300, blank=True,
+        help_text=(
+            "What an imported spreadsheet gave as the status. It is not taken as the status, "
+            "and not shown to the public: the name is looked up, and this is kept to compare."
+        ),
+    )
     care_notes = models.TextField(blank=True)
     is_public = models.BooleanField(
         default=True, help_text="Untick to hide every plant of this name from public pages."
@@ -191,6 +217,17 @@ class Taxon(Record):
     def conservation_level(self):
         """How the status is shown: "danger", "watch", or "" for nothing special."""
         return conservation_level(self.conservation_status)
+
+    @property
+    def claim_stands(self):
+        """Whether what was looked up agrees with what the spreadsheet said. None until
+        the name has been looked up, or if no spreadsheet said anything."""
+        if not self.conservation_claimed or self.conservation_checked is None:
+            return None
+        said = tuple(part.lower() for part in split_listing(self.conservation_claimed))
+        found = (self.conservation_status.lower(), self.conservation_authority.lower())
+        # A spreadsheet that names no authority is right if the status is.
+        return said == found or (not said[1] and said[0] == found[0])
 
     def save(self, *args, **kwargs):
         if self.california_endemic:

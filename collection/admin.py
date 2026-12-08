@@ -114,7 +114,7 @@ class TaxonAdmin(RecordAdmin):
         )}),
         ("Conservation", {"fields": (
             "conservation_status", "conservation_authority", "conservation_source",
-            "conservation_note", "conservation_checked",
+            "conservation_note", "conservation_checked", "conservation_claimed",
         )}),
         ("Name checking", {"fields": ("name_status", "author", "rank", "powo_id", "accepted_taxon")}),
     ]

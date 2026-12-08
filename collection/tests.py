@@ -185,7 +185,8 @@ class ImportTests(TestCase):
         self.assertEqual(Family.objects.get(name="Piperaceae").group, "magnoliid")
         oak = Taxon.objects.get(full_name="Quercus durata")
         self.assertTrue(oak.california_native)
-        self.assertEqual(oak.conservation_status, "CNPS 1B.2")
+        # What the file says the status is is kept to compare, and the name is looked up.
+        self.assertEqual((oak.conservation_claimed, oak.conservation_status, oak.conservation_checked), ("CNPS 1B.2", "", None))
         self.assertEqual(Taxon.objects.get(full_name="Piper nigrum").botanical_name, "Piper nigrum")
 
     def test_dry_run_saves_nothing(self):
@@ -3112,7 +3113,7 @@ TWO_PARTS = (
     "SP,4,302,Quercus lobata,valley oak,Fagaceae,Eudicots,California,44140,,,,yes,,,,\r\n"      # days, as Excel counts
     "B,5,303,NO ID,,,,,,,,,,,,,\r\n"
     "B,6,304,NO ID,,,,,,,,,,,,,\r\n"
-    "B,7,305,Carica papaya,papaya,Caricaceae,Eudicots,,,,,Least Concern,,,,,\r\n"
+    "B,7,305,Carica papaya,papaya,Caricaceae,Eudicots,,,,,Least Concern (IUCN Red List),,,,,\r\n"
 )
 
 
@@ -3388,8 +3389,10 @@ class SubcollectionTests(TestCase):
         papaya = Plant.objects.get(legacy_number="305").accession.taxon
         self.assertEqual(papaya, self.taxon)
         self.taxon.refresh_from_db()
-        self.assertEqual((self.taxon.common_name, self.taxon.conservation_status), ("papaya", "Least Concern"))
-        self.assertIsNotNone(self.taxon.conservation_checked)  # given by a person, so not looked up over
+        self.assertEqual(self.taxon.common_name, "papaya")
+        # The status in the file is what the file says, not the status: the name is still to look up.
+        self.assertEqual(self.taxon.conservation_claimed, "Least Concern (IUCN Red List)")
+        self.assertEqual((self.taxon.conservation_status, self.taxon.conservation_checked), ("", None))
         oak = Taxon.objects.get(full_name="Quercus durata")
         self.assertEqual((oak.california_native, oak.california_endemic), (True, True))  # endemic is native too
         self.assertNotIn("California", Plant.objects.get(legacy_number="301").extra)
@@ -3469,5 +3472,159 @@ class SubcollectionMigrationTests(TransactionTestCase):
                 made,
             )
             self.assertEqual(sorted(Subcollection.objects.values_list("prefix", "name")), [("", "Collection"), ("LR", "LR")])
+        finally:
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+class SpreadsheetStatusTests(TestCase):
+    """A conservation status that comes in with a spreadsheet is not taken on trust: it is
+    kept as what the spreadsheet said, and the name is looked up like any other."""
+
+    FILE = (
+        "Accession,Scientific Name,Family,Conservation Status\r\n"
+        "1,Aloe polyphylla,Asphodelaceae,Endangered (IUCN Red List)\r\n"
+        "2,Berberis nevinii,Berberidaceae,Endangered (US ESA)\r\n"
+        "3,Brugmansia sanguinea,Solanaceae,Extinct in the Wild (IUCN Red List)\r\n"
+        "4,Zamia furfuracea,Zamiaceae,\r\n"
+        "5,Abutilon palmeri,Malvaceae,\r\n"
+    )
+
+    @classmethod
+    def setUpTestData(cls):
+        run_import(write_csv(cls.FILE, "utf-8"))
+        cls.aloe, cls.berberis, cls.brugmansia, cls.zamia, cls.abutilon = (
+            Taxon.objects.get(full_name=name) for name in
+            ("Aloe polyphylla", "Berberis nevinii", "Brugmansia sanguinea", "Zamia furfuracea", "Abutilon palmeri")
+        )
+        cls.manager = user_with("manager", "change_taxon", "change_plant", "change_accession")
+
+    def found(self, taxon, status, authority="IUCN Red List", note="Assessed 2020."):
+        with mock.patch.object(conservation, "look_up", return_value=finding(status, authority, "https://example.org/x", note)):
+            conservation.record(taxon)
+        taxon.refresh_from_db()
+
+    def test_the_import_keeps_what_the_file_said_and_leaves_the_name_to_be_looked_up(self):
+        self.assertEqual(
+            [(t.conservation_claimed, t.conservation_status, t.conservation_checked) for t in (self.aloe, self.berberis, self.zamia)],
+            [("Endangered (IUCN Red List)", "", None), ("Endangered (US Endangered Species Act)", "", None), ("", "", None)],
+        )
+        # Nothing unchecked reaches the public page.
+        plant = Plant.objects.get(accession__taxon=self.brugmansia)
+        self.assertNotContains(self.client.get(f"/p/{plant.pk}"), "Extinct")
+        # Staff see that it is waiting, and what the file said.
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(plant.get_absolute_url()), "not looked up yet · the spreadsheet said Extinct in the Wild (IUCN Red List)")
+
+    def test_those_names_are_looked_up_before_the_others(self):
+        waiting = Taxon.objects.filter(conservation_checked__isnull=True)
+        self.assertEqual(
+            [name.full_name for name in conservation.in_turn(waiting)],
+            ["Aloe polyphylla", "Berberis nevinii", "Brugmansia sanguinea", "Abutilon palmeri", "Zamia furfuracea"],
+        )
+        self.client.force_login(self.manager)
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            page = self.client.get(reverse("conservation"))
+            self.assertContains(page, "3 of them came with a status in a spreadsheet. They are looked up first")
+            with mock.patch.object(conservation, "start", return_value=True) as start:
+                self.client.post(reverse("conservation"), {"count": "5"})
+        self.assertEqual(start.call_args.args[0][:3], [self.aloe.pk, self.berberis.pk, self.brugmansia.pk])
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), mock.patch.object(conservation, "record", side_effect=lambda taxon: taxon.full_name) as record:
+            call_command("look_up_conservation", limit=2, stdout=out)
+        self.assertEqual([call.args[0] for call in record.call_args_list], [self.aloe, self.berberis])
+
+    def test_the_page_sets_what_the_file_said_beside_what_was_found(self):
+        self.found(self.aloe, "Endangered")                                   # as the file said
+        self.found(self.brugmansia, "", "", "No assessment found.")           # the file said extinct in the wild
+        self.assertEqual((self.aloe.claim_stands, self.brugmansia.claim_stands, self.berberis.claim_stands, self.zamia.claim_stands),
+                         (True, False, None, None))
+        # What was found is the status; what the file said is still there to compare.
+        self.assertEqual((self.aloe.conservation_status, self.aloe.conservation_claimed), ("Endangered", "Endangered (IUCN Red List)"))
+        self.assertEqual((self.brugmansia.conservation_status, self.brugmansia.conservation_claimed), ("", "Extinct in the Wild (IUCN Red List)"))
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("conservation"))
+        # Where they differ first, then those still to look up, then those that agree.
+        self.assertEqual([name.full_name for name in page.context["claims"]],
+                         ["Brugmansia sanguinea", "Berberis nevinii", "Aloe polyphylla"])
+        self.assertContains(page, "Checked against the spreadsheet")
+        self.assertContains(page, '<span class="note">differs</span>', html=True)
+        self.assertContains(page, "no listing found")
+        self.assertContains(page, '<a href="https://example.org/x" target="_blank" rel="noopener">Endangered (IUCN Red List)</a>', html=True)
+        # A status under another authority than the file named is a difference worth seeing.
+        self.found(self.berberis, "Endangered", "IUCN Red List")
+        self.assertFalse(self.berberis.claim_stands)
+
+    def test_a_file_that_names_no_authority_is_right_if_the_status_is(self):
+        self.zamia.conservation_claimed = "vulnerable"
+        self.zamia.save()
+        self.found(self.zamia, "Vulnerable")
+        self.assertTrue(self.zamia.claim_stands)
+
+    def test_a_collection_with_no_such_statuses_is_shown_no_comparison(self):
+        Taxon.objects.update(conservation_claimed="")
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("conservation"))
+        self.assertNotContains(page, "spreadsheet")
+
+    def test_a_status_with_its_authority_in_brackets_is_taken_apart(self):
+        from .models import split_listing
+        self.assertEqual(split_listing("Endangered (IUCN Red List)"), ("Endangered", "IUCN Red List"))
+        self.assertEqual(split_listing("Extinct in the  Wild (IUCN Red List) "), ("Extinct in the Wild", "IUCN Red List"))
+        self.assertEqual(split_listing("Endangered (US ESA)"), ("Endangered", "US Endangered Species Act"))
+        # Left alone: nothing in brackets, or an authority given separately already.
+        self.assertEqual(split_listing("CNPS 1B.2"), ("CNPS 1B.2", ""))
+        self.assertEqual(split_listing("Rare (in the wild)", "State list"), ("Rare (in the wild)", "State list"))
+        self.assertEqual(split_listing(""), ("", ""))
+
+    def test_the_edit_page_takes_one_apart_too(self):
+        plant = Plant.objects.get(accession__taxon=self.zamia)
+        self.client.force_login(self.manager)
+        address = reverse("edit_plant", args=[plant.pk])
+        data = {k: ("" if v is None else v) for k, v in self.client.get(address).context["form"].initial.items()}
+        data.update(conservation_status="Vulnerable (IUCN Red List)", conservation_authority="")
+        self.client.post(address, data)
+        self.zamia.refresh_from_db()
+        self.assertEqual((self.zamia.conservation_status, self.zamia.conservation_authority), ("Vulnerable", "IUCN Red List"))
+
+    def test_the_list_as_a_file_gives_the_authority_in_a_column_of_its_own(self):
+        self.found(self.aloe, "Endangered")
+        self.client.force_login(self.manager)
+        import csv
+        text = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
+        rows = {row["Scientific Name"]: row for row in csv.DictReader(io.StringIO(text))}
+        self.assertEqual((rows["Aloe polyphylla"]["Conservation Status"], rows["Aloe polyphylla"]["Listed By"]), ("Endangered", "IUCN Red List"))
+        self.assertEqual(rows["Brugmansia sanguinea"]["Conservation Status"], "")  # not looked up, so nothing is claimed
+
+
+class SpreadsheetStatusMigrationTests(TransactionTestCase):
+    def test_statuses_taken_from_a_spreadsheet_before_this_are_taken_back(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        before, after = [("collection", "0017_greenhouse_kind")], [("collection", "0018_conservation_claimed")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        old = executor.loader.project_state(before).apps.get_model("collection", "Taxon")
+        today = timezone.localdate()
+        # As the import left them: both parts in the one box, and nothing else.
+        old.objects.create(full_name="Aloe polyphylla", conservation_status="Endangered (IUCN Red List)", conservation_checked=today)
+        old.objects.create(full_name="Berberis nevinii", conservation_status="Endangered (US ESA)", conservation_checked=today)
+        # A lookup, and a status set by hand: both left exactly as they are.
+        old.objects.create(
+            full_name="Begonia ferox", conservation_status="Endangered", conservation_authority="Red List of Chinese Plants",
+            conservation_note="A 2023 paper cites it.", conservation_checked=today,
+        )
+        old.objects.create(full_name="Rare thing", conservation_status="Rare (in the wild)", conservation_note="Set by hand.", conservation_checked=today)
+        try:
+            MigrationExecutor(connection).migrate(after)
+            self.assertEqual(
+                {t.full_name: (t.conservation_status, t.conservation_authority, t.conservation_claimed, t.conservation_checked) for t in Taxon.objects.all()},
+                {
+                    "Aloe polyphylla": ("", "", "Endangered (IUCN Red List)", None),
+                    "Berberis nevinii": ("", "", "Endangered (US Endangered Species Act)", None),
+                    "Begonia ferox": ("Endangered", "Red List of Chinese Plants", "", today),
+                    "Rare thing": ("Rare (in the wild)", "", "", today),
+                },
+            )
         finally:
             MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())

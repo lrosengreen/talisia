@@ -1010,6 +1010,15 @@ between them often, in both directions. Each part needs letters of its own on it
   endemic (native there and nowhere else); the spreadsheet's word "endemic" sets both.
   Either is shown on the plant's public page, and nothing is said of a plant that is not
   native or not known to be. Set under *Edit records → Taxa*.
+- **A status from a spreadsheet is a claim, not the status.** The second spreadsheet had
+  a conservation column, and its values were at first taken as they stood. They are no
+  longer: what a file says is kept beside the name (`conservation_claimed`), the name
+  waits to be looked up like any other, and nothing unchecked reaches a public page.
+  Those names are looked up before the rest. The Conservation page then sets the two side
+  by side, where they differ first, so that a person can judge; a status found wrong is
+  corrected on the Edit page as before. The update takes back the statuses already taken
+  from the spreadsheet, which it can tell by their form: "Endangered (IUCN Red List)" in
+  the one box and nothing else recorded. The plant list's CSV gained a *Listed By* column.
 - **The update** that brought this in puts every plant in a subcollection made from the
   letters its number already had, and changes no number.
 - Not built: limiting a login to one part, and transferring a whole filtered list at once.

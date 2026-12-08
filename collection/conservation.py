@@ -13,6 +13,10 @@ A lookup takes up to a minute and costs a few cents, so it is done once per name
 background when a name is first added, and for names already in the collection from the
 Conservation page or with the look_up_conservation command.
 
+A status that comes in with a spreadsheet is not taken on trust. It is kept beside the name
+as what the spreadsheet said, the name is looked up like any other (and before the others),
+and the Conservation page sets the two side by side.
+
 This needs an Anthropic API key in the environment, as ANTHROPIC_API_KEY, like reading
 labels does. Without a key nothing is looked up.
 """
@@ -25,6 +29,7 @@ import threading
 import anthropic
 from django.conf import settings
 from django.db import connections, transaction
+from django.db.models import Case, IntegerField, When
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
@@ -90,6 +95,13 @@ class LookupFailed(Exception):
 
 def available():
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def in_turn(names):
+    """Names in the order they are looked up: first those that an imported spreadsheet
+    gave a status, which is waiting to be checked, and then by name."""
+    first = Case(When(conservation_claimed="", then=1), default=0, output_field=IntegerField())
+    return names.annotate(claimed_first=first).order_by("claimed_first", "full_name")
 
 
 def has_species(taxon):

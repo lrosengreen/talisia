@@ -216,7 +216,7 @@ def plants_csv(plants, with_values):
     several = bool(subcollections())
     header = [
         "Number", *(["Subcollection"] if several else []), "Old Number", "Scientific Name", "ID Qualifier", "Common Name", "Family",
-        "Group", "Where Native", "California Native", "Conservation Status",
+        "Group", "Where Native", "California Native", "Conservation Status", "Listed By",
         "Date Acquired", "Acquired From", "Location", "Status",
     ]
     if with_values:
@@ -236,7 +236,7 @@ def plants_csv(plants, with_values):
             taxon.common_name, taxon.family.name if taxon.family else "",
             taxon.family.get_group_display() if taxon.family else "",
             taxon.native_range, "endemic" if taxon.california_endemic else yes_no[taxon.california_native],
-            taxon.conservation_status,
+            taxon.conservation_status, taxon.conservation_authority,
             accession.date_acquired or "", accession.source.name if accession.source else "",
             plant.location.path if plant.location else "", plant.get_status_display(),
         ]
@@ -422,7 +422,7 @@ def conservation_page(request):
             wanted = max(1, min(int(request.POST.get("count", "")), LOOKUPS_AT_ONCE))
         except ValueError:
             wanted = 10
-        chosen = list(waiting.order_by("full_name").values_list("pk", flat=True)[:wanted])
+        chosen = list(conservation.in_turn(waiting).values_list("pk", flat=True)[:wanted])
         if not chosen:
             messages.info(request, "Every name has been looked up.")
         elif conservation.start(chosen):
@@ -444,7 +444,14 @@ def conservation_page(request):
         "unremarkable": names.exclude(conservation_status="").count() - len(listed),
         "nothing_found": names.filter(conservation_checked__isnull=False, conservation_status="").count(),
         "waiting": waiting.count(),
-        "next_up": waiting.order_by("full_name")[:5],
+        "next_up": conservation.in_turn(waiting)[:5],
+        # What a spreadsheet said beside what was found: where they differ first, then
+        # those still to be looked up, then those that agree.
+        "claims": sorted(
+            names.exclude(conservation_claimed=""),
+            key=lambda name: ({False: 0, None: 1, True: 2}[name.claim_stands], name.full_name.lower()),
+        ),
+        "claims_waiting": waiting.exclude(conservation_claimed="").count(),
         "may_look_up": may_look_up,
         "available": conservation.available() and settings.CONSERVATION_LOOKUPS,
         "at_once": LOOKUPS_AT_ONCE,

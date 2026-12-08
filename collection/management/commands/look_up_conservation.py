@@ -25,7 +25,7 @@ class Command(BaseCommand):
         names = Taxon.objects.select_related("family").filter(conservation_checked__isnull=True)
         if not options["all"]:
             names = names.filter(accessions__plants__status__in=choices.IN_COLLECTION).distinct()
-        names = list(names.order_by("full_name")[:limit or None])
+        names = list(conservation.in_turn(names)[:limit or None])
         self.stdout.write(f"{len(names)} name{'' if len(names) == 1 else 's'} to look up.")
         failed = 0
         for position, taxon in enumerate(names, start=1):

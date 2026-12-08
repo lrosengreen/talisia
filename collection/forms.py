@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from . import checklist, choices, conservation
 from .family_groups import group_for
-from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, this_year
+from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, split_listing, this_year
 from .names import clean_range, clean_text, parse_name
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
@@ -623,7 +623,8 @@ class EditPlantForm(forms.Form):
                         f"need{'s' if count == 1 else ''} a new label."
                     )
             target.family = family_named(data["family"], data["group"])
-            listing = (clean_text(data["conservation_status"]), clean_text(data["conservation_authority"]))
+            # Typed as "Endangered (IUCN Red List)" in the one box, it is put in the two.
+            listing = split_listing(clean_text(data["conservation_status"]), clean_text(data["conservation_authority"]))
             if listing != (target.conservation_status, target.conservation_authority):
                 # Put right by a person. Marked as looked up, so that it is not looked up
                 # over what they set; the page it once came from no longer applies.

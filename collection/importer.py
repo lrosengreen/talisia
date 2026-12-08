@@ -19,10 +19,11 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils import timezone
 
 from . import choices
-from .models import Accession, Event, Family, Location, Plant, Source, Subcollection, Taxon, numbers_given
+from .models import (
+    Accession, Event, Family, Location, Plant, Source, Subcollection, Taxon, numbers_given, split_listing,
+)
 from .names import clean_range, clean_text, parse_name
 
 # Spreadsheet header (lower case, letters only) -> what it holds. None means "ignore".
@@ -42,6 +43,7 @@ HEADERS = {
     "loc": "loc",
     "location": "loc",
     "conservationstatus": "conservation_status",
+    "listedby": "conservation_authority",
     "california": "california",
     "serial": None,  # only there so Excel can sort
 }
@@ -222,7 +224,11 @@ def tidy_row(line, raw, report):
     row["common_name"] = get("common_name")
     row["family"] = get("family")
     row["native_range"] = clean_range(raw.get("native_range", ""))
-    row["conservation_status"] = get("conservation_status")
+    # A conservation status in a file is not taken as the status. It is what the file
+    # says, kept beside the name so that it can be compared with what a lookup finds.
+    # Written as the spreadsheets write it: "Endangered (IUCN Red List)".
+    status, authority = split_listing(get("conservation_status"), get("conservation_authority"))
+    row["conservation_claimed"] = f"{status} ({authority})" if status and authority else status
     row["source"] = get("source")
     row["notes"] = get("notes")
     row["loc"] = get("loc")
@@ -408,9 +414,7 @@ class _Lookup:
                 family=family,
                 common_name=row["common_name"],
                 native_range=row["native_range"],
-                conservation_status=row["conservation_status"],
-                # A status in the spreadsheet was set by a person, so it is not looked up again.
-                conservation_checked=timezone.localdate() if row["conservation_status"] else None,
+                conservation_claimed=row["conservation_claimed"],
                 california_native=row["california"],
                 california_endemic=row["california_endemic"],
             )
@@ -422,14 +426,12 @@ class _Lookup:
         for attr, column in (
             ("common_name", "Common Name"),
             ("native_range", "Where Native"),
-            ("conservation_status", "Conservation Status"),
+            ("conservation_claimed", "Conservation Status"),
         ):
             new, old = row[attr], getattr(taxon, attr)
             if new and not old:
                 setattr(taxon, attr, new)
                 changed = True
-                if attr == "conservation_status":
-                    taxon.conservation_checked = timezone.localdate()  # set by a person
             elif new and new != old:
                 plant_extra[column] = new
         if family and taxon.family is None:
