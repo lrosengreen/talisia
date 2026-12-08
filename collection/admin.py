@@ -7,7 +7,7 @@ from django.contrib.auth.admin import UserAdmin
 
 from . import choices
 from .logins import LoginForm
-from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon
+from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon
 
 admin.site.site_header = "Talisia"
 admin.site.site_title = "Talisia"
@@ -103,13 +103,14 @@ class FamilyAdmin(RecordAdmin):
 @admin.register(Taxon)
 class TaxonAdmin(RecordAdmin):
     list_display = ("full_name", "common_name", "family", "name_status", "is_public")
-    list_filter = ("name_status", "is_hybrid", "california_native", "is_public", "family__group")
+    list_filter = ("name_status", "is_hybrid", "california_native", "california_endemic", "is_public", "family__group")
     search_fields = ("full_name", "common_name", "family__name")
     autocomplete_fields = ("family", "accepted_taxon")
     fieldsets = [
         (None, {"fields": ("full_name", "botanical_name", "cultivar", "is_hybrid", "family")}),
         ("About", {"fields": (
-            "common_name", "label_name", "native_range", "california_native", "care_notes", "is_public",
+            "common_name", "label_name", "native_range", ("california_native", "california_endemic"),
+            "care_notes", "is_public",
         )}),
         ("Conservation", {"fields": (
             "conservation_status", "conservation_authority", "conservation_source",
@@ -132,6 +133,26 @@ class LocationAdmin(RecordAdmin):
     list_filter = ("kind",)
     search_fields = ("name",)
     autocomplete_fields = ("parent",)
+
+
+@admin.register(Subcollection)
+class SubcollectionAdmin(RecordAdmin):
+    """The parts of the collection. A plant is passed from one to another on its own page,
+    with Transfer, which also notes it in the plant's history."""
+
+    list_display = ("name", "prefix", "plant_count")
+    search_fields = ("name", "prefix")
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        # The letters are in every number of its plants, and on their labels.
+        if obj and obj.plants.exists():
+            fields = (*fields, "prefix")
+        return fields
+
+    @admin.display(description="plants")
+    def plant_count(self, obj):
+        return obj.plants.count()
 
 
 class PlantRowForm(forms.ModelForm):
@@ -220,7 +241,7 @@ class EventInline(RecordRows):
 class PlantAdmin(RecordAdmin):
     list_display = ("number", "legacy_number", "taxon_name", "location", "status", "last_checked")
     list_filter = (
-        InCollectionFilter, "location", "last_check_result", "accession__taxon__family__group",
+        InCollectionFilter, "subcollection", "location", "last_check_result", "accession__taxon__family__group",
     )
     search_fields = (
         "number", "legacy_number", "former_numbers",
@@ -233,7 +254,8 @@ class PlantAdmin(RecordAdmin):
     inlines = [EventInline]
     fieldsets = [
         (None, {"fields": (
-            "number", ("accession", "suffix"), "legacy_number", "former_numbers", "propagated_from",
+            "number", ("accession", "suffix"), "subcollection", "legacy_number", "former_numbers",
+            "propagated_from",
         )}),
         ("Where and how it is", {"fields": (
             "location", "status", ("last_checked", "last_check_result"),
@@ -271,6 +293,9 @@ class PlantAdmin(RecordAdmin):
         # Moving a plant to another accession, or changing its letter, changes its number.
         if obj and not settings.NUMBERS_MAY_CHANGE:
             fields = (*fields, "accession", "suffix")
+        if obj:
+            # Changed on the plant's own page, with Transfer, which notes it in the history.
+            fields = (*fields, "subcollection")
         return fields
 
 

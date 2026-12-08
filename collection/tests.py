@@ -18,7 +18,9 @@ from django.utils import timezone
 from . import checklist, conservation, label_reader, logins
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
-from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Taxon, conservation_level
+from .models import (
+    Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon, conservation_level,
+)
 from .names import clean_name, clean_range, parse_name
 
 
@@ -1242,8 +1244,9 @@ class PrefixTests(TestCase):
             other = Accession.objects.create(year=2027, taxon=self.taxon)
         plant.refresh_from_db()
         self.assertEqual((first.number, plant.number, plant.former_numbers), ("LR2027-1", "LR2027-1/A", ""))
-        self.assertEqual(other.number, "XX2027-1")  # each prefix counts for itself
-        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "LR2027-2")
+        # One run of numbers for the year, whatever the letters: see SubcollectionTests.
+        self.assertEqual(other.number, "XX2027-2")
+        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "LR2027-3")
 
     def test_a_number_is_found_however_it_is_typed(self):
         plant = Plant.objects.create(accession=Accession.objects.create(year=2027, serial=12, taxon=self.taxon))
@@ -3098,3 +3101,373 @@ class PositionTests(TestCase):
         self.assertAlmostEqual(metres_between("37.335210", "-121.881040", "37.338000", "-121.881040"), 310, delta=2)
         self.assertAlmostEqual(metres_between("37.335210", "-121.881040", "37.335210", "-121.880000"), 92, delta=2)
         self.assertEqual(metres_between("37.3", "-121.9", "37.3", "-121.9"), 0)
+
+
+TWO_PARTS = (
+    "Loc,Serial,Accession,Scientific Name,Common Name,Family,Group,Where Native,Date Acquired,"
+    "Acquired From,Value,Conservation Status,California,Notes,,,\r\n"
+    "12,1,2024-1,Coffea arabica,coffee,Rubiaceae,Eudicots,,,,,,,,,,\r\n"       # 2024-1 is taken
+    "12,2,2024-5,Piper nigrum,,Piperaceae,Magnoliids,,,,,,,,,,\r\n"            # 2024-5 is free
+    "SP,3,301,Quercus durata,leather oak,Fagaceae,Eudicots,California,2025,,,,endemic,,,,\r\n"  # a year only
+    "SP,4,302,Quercus lobata,valley oak,Fagaceae,Eudicots,California,44140,,,,yes,,,,\r\n"      # days, as Excel counts
+    "B,5,303,NO ID,,,,,,,,,,,,,\r\n"
+    "B,6,304,NO ID,,,,,,,,,,,,,\r\n"
+    "B,7,305,Carica papaya,papaya,Caricaceae,Eudicots,,,,,Least Concern,,,,,\r\n"
+)
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class SubcollectionTests(TestCase):
+    """Two parts of one collection, LR and GH. A plant's letters say which it is in; the
+    rest of its number is its own for good, so the parts share one run of numbers."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.taxon = Taxon.objects.create(full_name="Carica papaya")
+        cls.mine = Subcollection.default()
+        cls.glass = Subcollection.objects.create(name="Glasshouse", prefix="GH")
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+        Accession.objects.create(year=2024, serial=1, taxon=cls.taxon)  # LR2024-1, from an earlier year
+        cls.accession = Accession.objects.create(year=2027, taxon=cls.taxon)
+        cls.a, cls.b, cls.c = (
+            Plant.objects.create(accession=cls.accession, label_exported_on=timezone.localdate()) for _ in range(3)
+        )
+        cls.editor = user_with("editor", "change_plant", "add_plant", "add_location", "view_values")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.editor)
+
+    def test_a_plant_starts_where_its_accession_was_entered(self):
+        self.assertEqual((self.mine.prefix, self.mine.name), ("LR", "LR"))
+        self.assertEqual((self.a.subcollection, self.a.number), (self.mine, "LR2027-1/A"))
+
+    def test_every_part_draws_its_numbers_from_the_same_run(self):
+        theirs = Accession.objects.create(year=2027, prefix="GH", taxon=self.taxon)
+        plant = Plant.objects.create(accession=theirs)
+        self.assertEqual((theirs.number, plant.number, plant.subcollection), ("GH2027-2", "GH2027-2/A", self.glass))
+        self.assertEqual(Accession.objects.create(year=2027, taxon=self.taxon).number, "LR2027-3")
+        from django.db import IntegrityError, transaction
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Accession.objects.create(year=2027, serial=2, taxon=self.taxon)
+
+    def test_a_number_once_given_is_not_given_again_under_other_letters(self):
+        with override_settings(NUMBERS_MAY_CHANGE=True):
+            from datetime import date
+            later = Accession.objects.create(year=2027, serial=9, taxon=self.taxon)
+            plant = Plant.objects.create(accession=later)
+            later.date_acquired = date(2026, 3, 1)
+            later.save()  # 2027-9 becomes 2026-1
+        plant.refresh_from_db()
+        self.assertEqual((plant.number, plant.former_numbers), ("LR2026-1/A", "LR2027-9/A"))
+        self.assertEqual(Accession.objects.create(year=2027, prefix="GH", taxon=self.taxon).number, "GH2027-10")
+
+    def test_a_transfer_changes_only_the_letters(self):
+        event = self.a.transfer(self.glass, user=self.editor)
+        self.a.refresh_from_db()
+        self.assertEqual((self.a.number, self.a.subcollection, self.a.former_numbers),
+                         ("GH2027-1/A", self.glass, "LR2027-1/A"))
+        self.assertIsNone(self.a.label_exported_on)  # the label shows the number
+        self.assertEqual(self.a.accession.number, "LR2027-1")  # where it was first entered
+        self.assertEqual([(e.kind, e.user) for e in self.a.events.all()], [("transferred", self.editor)])
+        self.assertEqual(event.note, "From LR to Glasshouse. Was LR2027-1/A; now GH2027-1/A.")
+        # The others of its accession are untouched.
+        self.b.refresh_from_db()
+        self.assertEqual((self.b.number, self.b.label_exported_on), ("LR2027-1/B", timezone.localdate()))
+
+    def test_a_transfer_is_undone_by_transferring_back(self):
+        self.a.transfer(self.glass)
+        self.a.transfer(self.mine)
+        self.a.refresh_from_db()
+        self.assertEqual((self.a.number, self.a.former_numbers), ("LR2027-1/A", "GH2027-1/A"))
+        self.assertEqual(self.a.events.filter(kind="transferred").count(), 2)
+        with self.assertRaises(ValueError):
+            self.a.transfer(self.mine)
+
+    def test_every_number_it_has_had_finds_it(self):
+        self.a.transfer(self.glass)
+        Plant.objects.create(accession=Accession.objects.create(year=2027, serial=7, taxon=self.taxon))
+        for typed in ("GH2027-1/A", "gh2027-1a", "LR2027-1/A", "2027-1/A"):
+            found = self.client.get(reverse("plant_list"), {"q": typed}).context["page"].object_list
+            self.assertEqual(list(found), [self.a], typed)
+        # The accession's number finds all its plants, whatever letters each has now.
+        found = self.client.get(reverse("plant_list"), {"q": "LR2027-1"}).context["page"].object_list
+        self.assertEqual(list(found), [self.a, self.b, self.c])
+
+    def test_the_transfer_page(self):
+        address = reverse("transfer_plant", args=[self.a.pk])
+        self.assertContains(self.client.get(self.a.get_absolute_url()), f'href="{address}"')
+        page = self.client.get(address)
+        self.assertContains(page, "GH2027-1/A")
+        self.assertContains(page, "LR2027-1/B")  # offered to go too
+        response = self.client.post(address, {
+            "to": str(self.glass.pk), "others": [str(self.b.pk)], "new_location": "Glasshouse > Bay 2",
+            "note": "On loan for the spring course.",
+        }, follow=True)
+        self.assertContains(response, "2 plants are now in Glasshouse: GH2027-1/A, GH2027-1/B.")
+        self.a.refresh_from_db(), self.b.refresh_from_db(), self.c.refresh_from_db()
+        self.assertEqual([self.a.number, self.b.number, self.c.number], ["GH2027-1/A", "GH2027-1/B", "LR2027-1/C"])
+        self.assertEqual(self.a.location.path, "Glasshouse > Bay 2")
+        event = self.b.events.get()
+        self.assertEqual((event.kind, event.user), ("transferred", self.editor))
+        self.assertIn("Moved from no recorded location to Glasshouse > Bay 2. On loan for the spring course.", event.note)
+        # Its own page says where it belongs, and which accession it came in with.
+        page = self.client.get(self.a.get_absolute_url())
+        self.assertContains(page, "<dt>Subcollection</dt>")
+        self.assertContains(page, "accession LR2027-1")
+
+    def test_only_someone_who_may_change_plants_can_transfer(self):
+        self.client.force_login(self.viewer)
+        address = reverse("transfer_plant", args=[self.a.pk])
+        self.assertNotContains(self.client.get(self.a.get_absolute_url()), address)
+        self.assertEqual(self.client.post(address, {"to": str(self.glass.pk)}).status_code, 403)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.number, "LR2027-1/A")
+
+    def test_plants_added_from_a_transferred_plant_join_it(self):
+        self.a.transfer(self.glass)
+        self.client.post(reverse("add_to_accession", args=[self.a.pk]), {"count": 1, "origin": "propagated"})
+        new = Plant.objects.get(propagated_from=self.a)
+        self.assertEqual((new.number, new.subcollection), ("GH2027-1/D", self.glass))
+
+    def test_the_list_can_be_narrowed_to_one_part_and_the_file_says_which(self):
+        self.a.transfer(self.glass)
+        page = self.client.get(reverse("plant_list"), {"sub": str(self.glass.pk)})
+        self.assertEqual(list(page.context["page"].object_list), [self.a])
+        self.assertContains(page, "Any subcollection")
+        self.assertEqual(self.client.get(reverse("plant_list"), {"sub": "nonsense"}).context["total"], 0)
+        import csv
+        text = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
+        rows = {row["Number"]: row for row in csv.DictReader(io.StringIO(text))}
+        self.assertEqual((rows["GH2027-1/A"]["Subcollection"], rows["LR2027-1/B"]["Subcollection"]), ("Glasshouse", "LR"))
+
+    def test_a_collection_all_of_a_piece_is_not_asked_about_parts(self):
+        self.glass.delete()
+        page = self.client.get(reverse("plant_list"))
+        self.assertNotContains(page, "subcollection")
+        self.assertNotContains(self.client.get(self.a.get_absolute_url()), "Transfer")
+        self.assertNotIn("Subcollection", self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode())
+        self.assertNotContains(self.client.get(reverse("labels")), "Labels for")
+        build_sample_checklist()
+        form = self.client.get(reverse("add_plant"), {"name": "Carica papaya"}).context["form"]
+        self.assertNotIn("subcollection", form.fields)
+        self.assertRedirects(self.client.get(reverse("transfer_plant", args=[self.a.pk])), self.a.get_absolute_url())
+
+    def test_add_plant_asks_which_part_and_remembers(self):
+        build_sample_checklist()
+        page = self.client.get(reverse("add_plant"), {"name": "Carica papaya"})
+        form = page.context["form"]
+        self.assertEqual(form.initial["subcollection"], self.mine.pk)  # this computer's own, to begin with
+        data = {k: ("" if v is None else v) for k, v in form.initial.items()}
+        data["subcollection"] = str(self.glass.pk)
+        self.client.post(reverse("add_plant"), data)
+        plant = Plant.objects.order_by("created").last()
+        self.assertEqual((plant.number, plant.accession.number, plant.subcollection),
+                         (f"GH{timezone.localdate().year}-1/A", f"GH{timezone.localdate().year}-1", self.glass))
+        again = self.client.get(reverse("add_plant"), {"name": "Carica papaya"}).context["form"]
+        self.assertEqual(again.initial["subcollection"], self.glass.pk)
+
+    def test_labels_are_made_for_one_part_at_a_time(self):
+        Plant.objects.update(label_exported_on=None)
+        self.a.transfer(self.glass)
+        self.a.location = self.bench
+        self.a.save()
+        today = timezone.localdate().isoformat()
+        self.assertContains(self.client.get(reverse("labels")), "3 of 3 plants need a label")
+        page = self.client.get(reverse("labels"), {"sub": str(self.glass.pk)}, follow=True)  # remembered
+        self.assertContains(page, "1 of 1 plants in Glasshouse need a label")
+        self.client.post(reverse("labels"), {"action": "export", "sub": str(self.glass.pk), "location": str(self.bench.pk)})
+        self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=False)), [self.a])
+        # The plants nobody has placed yet can be asked for by themselves.
+        Plant.objects.filter(pk=self.b.pk).update(location=self.bench)
+        self.assertContains(self.client.get(reverse("labels"), {"sub": str(self.mine.pk)}, follow=True), "No location recorded (1)")
+        self.client.post(reverse("labels"), {"action": "export", "sub": str(self.mine.pk), "location": "none"})
+        self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.b])
+        self.client.post(reverse("labels"), {"action": "export", "sub": str(self.mine.pk)})
+        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=True).exists())
+        # Made on the same day, and still two files: one for each colour of label.
+        file = lambda part: self.client.get(reverse("labels"), {"download": today, "sub": str(part.pk)}).content.decode("utf-8-sig")  # noqa: E731
+        self.assertIn("GH2027-1/A", file(self.glass))
+        self.assertNotIn("LR2027-1/B", file(self.glass))
+        self.assertEqual(file(self.mine).count("LR2027-1/"), 2)
+        self.assertNotIn("GH2027-1/A", file(self.mine))
+        self.client.post(reverse("labels"), {"action": "undo", "date": today, "sub": str(self.glass.pk)})
+        self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.a])
+
+    def test_the_value_report_says_what_each_part_is_worth(self):
+        Plant.objects.filter(pk=self.a.pk).update(value=Decimal("40"))
+        Plant.objects.filter(pk=self.b.pk).update(value=Decimal("15"))
+        self.a.refresh_from_db()
+        self.a.transfer(self.glass)
+        page = self.client.get(reverse("value_report"))
+        self.assertContains(page, "By subcollection")
+        self.assertEqual(
+            {row["label"]: (row["plants"], row["total"]) for row in page.context["by_subcollection"]},
+            {"Glasshouse": (1, Decimal("40")), "LR": (2, Decimal("15"))},
+        )
+
+    def test_letters_are_letters(self):
+        from django.core.exceptions import ValidationError
+        part = Subcollection(name="Orchard", prefix=" or ")
+        part.full_clean()
+        self.assertEqual(part.prefix, "OR")
+        for wrong in ("G2", "MAR", "LR"):  # not letters; a month to a spreadsheet; taken
+            with self.assertRaises(ValidationError, msg=wrong):
+                Subcollection(name="Wrong", prefix=wrong).full_clean()
+
+    def test_the_editing_screens(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        self.assertContains(self.client.get(reverse("admin:collection_subcollection_changelist")), "Glasshouse")
+        # Letters that are on labels are not changed here; a part with no plants can be set up freely.
+        used = self.client.get(reverse("admin:collection_subcollection_change", args=[self.mine.pk]))
+        self.assertNotIn("prefix", used.context["adminform"].form.fields)
+        empty = self.client.get(reverse("admin:collection_subcollection_change", args=[self.glass.pk]))
+        self.assertIn("prefix", empty.context["adminform"].form.fields)
+        # A plant changes hands on its own page, where the history is written.
+        plant = self.client.get(reverse("admin:collection_plant_change", args=[self.a.pk]))
+        self.assertNotIn("subcollection", plant.context["adminform"].form.fields)
+        self.assertContains(plant, "LR")
+
+    def test_set_prefix_renames_the_part_and_its_numbers(self):
+        self.a.transfer(self.glass)
+        call_command("set_prefix", "pal", was="gh", stdout=io.StringIO())
+        self.a.refresh_from_db(), self.b.refresh_from_db(), self.glass.refresh_from_db()
+        self.assertEqual((self.glass.prefix, self.glass.name), ("PAL", "Glasshouse"))
+        self.assertEqual((self.a.number, self.b.number, self.a.accession.number), ("PAL2027-1/A", "LR2027-1/B", "LR2027-1"))
+        self.a.save()  # and the number is what the plant would be given anyway
+        self.assertEqual(self.a.number, "PAL2027-1/A")
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            call_command("set_prefix", "LR", was="PAL", stdout=io.StringIO())
+
+    # Bringing in a spreadsheet beside the plants already there
+
+    def add(self, **options):
+        options.setdefault("places", {"12": "Glasshouse > Room 12", "sp": "Glasshouse > Small Patio"})
+        return run_import(write_csv(TWO_PARTS, "utf-8"), add=True, subcollection="gh", import_year=2027, **options)
+
+    def test_a_spreadsheet_is_added_beside_the_plants_already_there(self):
+        before = list(Plant.objects.order_by("number").values_list("number", "updated"))
+        with self.assertRaises(ImportProblem):
+            run_import(write_csv(TWO_PARTS, "utf-8"), subcollection="GH")  # neither adding nor replacing
+        report = self.add()
+        self.assertEqual((report.plants, report.accessions, report.subcollection), (7, 7, "GH · Glasshouse"))
+        self.assertEqual(list(Plant.objects.filter(subcollection=self.mine).order_by("number").values_list("number", "updated")), before)
+        number = lambda legacy: Plant.objects.get(legacy_number=legacy).number  # noqa: E731
+        # 2024-1 is one of ours, so that plant takes the next free number in the same year;
+        # 2024-5 was free and is kept. The old numbers stay, to find the pots by.
+        self.assertEqual((number("2024-1"), number("2024-5")), ("GH2024-6/A", "GH2024-5/A"))
+        self.assertEqual(report.taken, [("2024-1", "2024-6")])
+        self.assertEqual(report.kept_numbers, 1)
+        self.assertEqual(Plant.objects.get(legacy_number="2024-5").accession.number, "GH2024-5")
+        # A year alone is no date, but says which year's number to give; Excel's day count is a date.
+        oak = Plant.objects.get(legacy_number="301")
+        self.assertEqual((oak.number, oak.accession.date_acquired, oak.extra["Date Acquired"]), ("GH2025-1/A", None, "2025"))
+        self.assertEqual(Plant.objects.get(legacy_number="302").accession.date_acquired.isoformat(), "2020-11-05")
+        # With no year at all, the year the import was told.
+        self.assertEqual(number("305"), "GH2027-4/A")
+        self.assertTrue(all("could not read" not in warning for warning in report.warnings), report.warnings)
+        self.assertEqual(report.extra_columns, [])  # the unnamed columns at the right are not kept
+
+    def test_location_codes_go_where_they_are_told(self):
+        report = self.add()
+        self.assertEqual(Plant.objects.get(legacy_number="2024-5").location.path, "Glasshouse > Room 12")
+        self.assertEqual(Plant.objects.get(legacy_number="301").location.path, "Glasshouse > Small Patio")
+        self.assertEqual(Plant.objects.get(legacy_number="305").location.path, "Greenhouse > B")  # not told
+        self.assertEqual(report.places["B"], "Greenhouse > B")
+        self.assertEqual(Location.objects.filter(name="Glasshouse").count(), 1)
+
+    def test_plants_nobody_has_named_are_not_taken_for_one_accession(self):
+        self.add()
+        unnamed = Plant.objects.filter(accession__taxon__full_name="NO ID")
+        self.assertEqual(unnamed.count(), 2)
+        self.assertEqual(unnamed.values("accession").distinct().count(), 2)
+
+    def test_a_name_already_here_is_shared_and_only_its_gaps_are_filled(self):
+        self.add()
+        papaya = Plant.objects.get(legacy_number="305").accession.taxon
+        self.assertEqual(papaya, self.taxon)
+        self.taxon.refresh_from_db()
+        self.assertEqual((self.taxon.common_name, self.taxon.conservation_status), ("papaya", "Least Concern"))
+        self.assertIsNotNone(self.taxon.conservation_checked)  # given by a person, so not looked up over
+        oak = Taxon.objects.get(full_name="Quercus durata")
+        self.assertEqual((oak.california_native, oak.california_endemic), (True, True))  # endemic is native too
+        self.assertNotIn("California", Plant.objects.get(legacy_number="301").extra)
+        valley = Taxon.objects.get(full_name="Quercus lobata")
+        self.assertEqual((valley.california_native, valley.california_endemic), (True, False))
+
+    def test_a_california_native_says_so_on_its_public_page(self):
+        self.add()
+        self.client.logout()
+        page = lambda legacy: self.client.get(f"/p/{Plant.objects.get(legacy_number=legacy).pk}")  # noqa: E731
+        self.assertContains(page("301"), "<dt>California</dt><dd>Endemic: it grows wild nowhere else</dd>", html=True)
+        self.assertContains(page("302"), "<dt>California</dt><dd>Native</dd>", html=True)
+        self.assertNotContains(page("2024-5"), "California")  # not native, or not known: nothing is said
+        # The list as a file says which, and reading the file back would understand it.
+        self.client.force_login(self.editor)
+        import csv
+        text = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
+        said = {row["Old Number"]: row["California Native"] for row in csv.DictReader(io.StringIO(text))}
+        self.assertEqual((said["301"], said["302"], said["2024-5"]), ("endemic", "yes", ""))
+        # Ticking endemic by hand makes the name native as well.
+        papaya = Taxon.objects.create(full_name="Dudleya stolonifera", california_endemic=True)
+        self.assertTrue(papaya.california_native)
+
+    def test_a_trial_saves_nothing_and_unknown_letters_are_refused(self):
+        counts = lambda: (Plant.objects.count(), Location.objects.count(), Taxon.objects.count(), Subcollection.objects.count())  # noqa: E731
+        before = counts()
+        report = self.add(dry_run=True)
+        self.assertEqual((report.plants, counts()), (7, before))
+        with self.assertRaises(ImportProblem):
+            run_import(write_csv(TWO_PARTS, "utf-8"), add=True, subcollection="ZZ")
+        with self.assertRaises(ImportProblem):
+            run_import(write_csv(TWO_PARTS, "utf-8"), add=True, replace=True)
+        self.assertEqual(counts(), before)
+
+    def test_the_command_takes_the_same_choices(self):
+        out = io.StringIO()
+        call_command(
+            "import_csv", write_csv(TWO_PARTS, "utf-8"), "--add", "--subcollection", "GH", "--year", "2027",
+            "--place", "12=Glasshouse > Room 12", "--dry-run", stdout=out,
+        )
+        said = out.getvalue()
+        self.assertIn("Subcollection: GH · Glasshouse.", said)
+        self.assertIn("2024-1 is now 2024-6", said)
+        self.assertIn("12 is Glasshouse > Room 12", said)
+        self.assertIn("Dry run: nothing was saved.", said)
+        self.assertEqual(Plant.objects.count(), 3)
+
+
+class SubcollectionMigrationTests(TransactionTestCase):
+    """The update that brings subcollections in must not change a single number."""
+
+    def test_every_plant_is_placed_by_its_letters_and_keeps_its_number(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        before, after = [("collection", "0014_position_recorded")], [("collection", "0015_subcollections")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        old = executor.loader.project_state(before).apps
+        taxon = old.get_model("collection", "Taxon").objects.create(full_name="Carica papaya")
+        made = {}
+        for prefix, year, serial in (("LR", 2026, 1), ("LR", 2026, 2), ("", 2025, 1)):
+            number = f"{prefix}{year}-{serial}"
+            accession = old.get_model("collection", "Accession").objects.create(
+                prefix=prefix, year=year, serial=serial, number=number, taxon=taxon,
+            )
+            for suffix, letter in ((1, "A"), (2, "B")):
+                plant = old.get_model("collection", "Plant").objects.create(
+                    accession=accession, suffix=suffix, number=f"{number}/{letter}",
+                )
+                made[plant.pk] = (plant.number, prefix)
+        try:
+            executor = MigrationExecutor(connection)
+            executor.migrate(after)
+            self.assertEqual(
+                {plant.pk: (plant.number, plant.subcollection.prefix) for plant in Plant.objects.select_related("subcollection")},
+                made,
+            )
+            self.assertEqual(sorted(Subcollection.objects.values_list("prefix", "name")), [("", "Collection"), ("LR", "LR")])
+        finally:
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())

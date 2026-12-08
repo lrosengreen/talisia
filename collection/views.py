@@ -28,9 +28,10 @@ from django.views.decorators.http import require_POST
 from . import checklist, choices, conservation, label_reader, photos
 from .family_groups import group_for
 from .forms import (
-    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, suggestions, tidy_name,
+    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
+    suggestions, tidy_name,
 )
-from .models import ROUGHEST_POSITION, Family, Location, Photo, Plant, Source, Taxon
+from .models import ROUGHEST_POSITION, Family, Location, Photo, Plant, Source, Subcollection, Taxon
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -85,6 +86,20 @@ def name_too_long(accession="accession__"):
     return Q(GreaterThan(name + doubt, settings.LABEL_NAME_LENGTH))
 
 
+def _subcollection(value):
+    """The subcollection with this id, or None for a blank or unknown one."""
+    try:
+        return Subcollection.objects.filter(pk=value or None).first()
+    except (ValidationError, ValueError):
+        return None
+
+
+def subcollections():
+    """The subcollections to choose between; none when the collection is all of a piece."""
+    parts = list(Subcollection.objects.all())
+    return parts if len(parts) > 1 else []
+
+
 def missing_choices(with_values):
     """The details that can be filtered on. Values are only for those who may see them."""
     return [(key, label) for key, (label, _) in MISSING.items() if with_values or key != "value"]
@@ -101,6 +116,9 @@ def filtered_plants(params, with_values=False):
     elif status != "all":
         plants = plants.filter(status=status)
 
+    if params.get("sub"):
+        part = _subcollection(params["sub"])
+        plants = plants.filter(subcollection=part) if part else plants.none()
     if params.get("location"):
         plants = plants.filter(
             Q(location_id=params["location"]) | Q(location__parent_id=params["location"])
@@ -122,6 +140,8 @@ def filtered_plants(params, with_values=False):
         plants = plants.filter(
             Q(number__icontains=word) | Q(number__icontains=slashed)
             | Q(former_numbers__icontains=word) | Q(former_numbers__icontains=slashed)
+            # The accession's own number: its letters may differ from the plant's.
+            | Q(accession__number__icontains=word)
             | Q(legacy_number__iexact=word)
             | Q(accession__taxon__full_name__icontains=word)
             | Q(accession__taxon__common_name__icontains=word)
@@ -183,6 +203,7 @@ def plant_list(request):
         "groups": choices.GROUPS,
         "families": Family.objects.all(),
         "locations": Location.objects.select_related("parent"),
+        "subcollections": subcollections(),
         "sorts": SORTS,
     })
 
@@ -192,8 +213,9 @@ def plants_csv(plants, with_values):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="talisia-plants.csv"'
     response.write("﻿")  # tells Excel the file is UTF-8
+    several = bool(subcollections())
     header = [
-        "Number", "Old Number", "Scientific Name", "ID Qualifier", "Common Name", "Family",
+        "Number", *(["Subcollection"] if several else []), "Old Number", "Scientific Name", "ID Qualifier", "Common Name", "Family",
         "Group", "Where Native", "California Native", "Conservation Status",
         "Date Acquired", "Acquired From", "Location", "Status",
     ]
@@ -203,14 +225,18 @@ def plants_csv(plants, with_values):
     writer = csv.writer(response)
     writer.writerow(header)
     yes_no = {True: "yes", False: "no", None: ""}
+    if several:
+        plants = plants.select_related("subcollection")
     for plant in plants:
         accession = plant.accession
         taxon = accession.taxon
         row = [
-            plant.number, plant.legacy_number, taxon.full_name, accession.id_qualifier,
+            plant.number, *([plant.subcollection.name] if several else []),
+            plant.legacy_number, taxon.full_name, accession.id_qualifier,
             taxon.common_name, taxon.family.name if taxon.family else "",
             taxon.family.get_group_display() if taxon.family else "",
-            taxon.native_range, yes_no[taxon.california_native], taxon.conservation_status,
+            taxon.native_range, "endemic" if taxon.california_endemic else yes_no[taxon.california_native],
+            taxon.conservation_status,
             accession.date_acquired or "", accession.source.name if accession.source else "",
             plant.location.path if plant.location else "", plant.get_status_display(),
         ]
@@ -248,11 +274,13 @@ def _next(request):
 def plant_detail(request, pk):
     plant = get_object_or_404(
         Plant.objects.select_related(
-            "accession__taxon__family", "accession__source", "location__parent", "propagated_from"
+            "accession__taxon__family", "accession__source", "location__parent", "propagated_from",
+            "subcollection",
         ),
         pk=pk,
     )
     return render(request, "collection/plant_detail.html", {
+        "several": bool(subcollections()),
         "roughest_position": ROUGHEST_POSITION,
         "plant": plant,
         "accession": plant.accession,
@@ -358,6 +386,7 @@ def value_report(request):
         "unvalued": summary["plants"] - summary["valued"],
         "total": summary["total"] or 0,
         "by_group": by_group,
+        "by_subcollection": _breakdown(living, "subcollection__name") if subcollections() else [],
         "by_location": _breakdown(living, "location__name"),
         "by_family": _breakdown(living, "accession__taxon__family__name"),
         "lost": [
@@ -674,17 +703,32 @@ def _kept_label_file():
 @permission_required("collection.change_plant", raise_exception=True)
 def labels(request):
     """Export label files for plants that need a label, and keep track of what was exported."""
-    living = Plant.objects.filter(status__in=choices.IN_COLLECTION)
-    needing = living.filter(label_exported_on__isnull=True)
-
     if request.GET.get("encoding") in dict(LABEL_ENCODINGS):
         request.session["label_encoding"] = request.GET["encoding"]
         return redirect("labels")
     encoding = request.session.get("label_encoding", LABEL_ENCODINGS[0][0])
 
+    # Each subcollection has labels of its own colour, so its labels are made apart from
+    # the others'. The page is about one subcollection at a time, or about all of them;
+    # which is remembered. A form or link on the page says which it was made for.
+    parts = subcollections()
+    if parts and "sub" in request.GET and not request.GET.get("download"):
+        request.session["label_sub"] = request.GET["sub"]
+        return redirect("labels")
+    if request.method == "POST" or request.GET.get("download"):
+        part = _subcollection(request.POST.get("sub") or request.GET.get("sub"))
+    else:
+        part = _subcollection(request.session.get("label_sub")) if parts else None
+
+    def of_part(plants):
+        return plants.filter(subcollection=part) if part else plants
+
+    living = of_part(Plant.objects.filter(status__in=choices.IN_COLLECTION))
+    needing = living.filter(label_exported_on__isnull=True)
+
     def batch(value):
         try:
-            return Plant.objects.filter(label_exported_on=date.fromisoformat(value or ""))
+            return of_part(Plant.objects.filter(label_exported_on=date.fromisoformat(value or "")))
         except ValueError:
             return Plant.objects.none()
 
@@ -697,6 +741,8 @@ def labels(request):
             location = _location(request.POST.get("location"))
             if location:
                 chosen = chosen.filter(Q(location=location) | Q(location__parent=location))
+            elif request.POST.get("location") == "none":
+                chosen = chosen.filter(location__isnull=True)  # the plants nobody has placed yet
             # The last check before a file is made: a plant whose name is too long for a
             # label is left needing one, unless the person chose to let those through.
             held = [] if request.POST.get("long") else list(chosen.filter(name_too_long()).values_list("pk", flat=True))
@@ -739,7 +785,7 @@ def labels(request):
     ]
     rows.sort(key=lambda row: row["location"].path.lower())
     exports = (
-        Plant.objects.filter(label_exported_on__isnull=False)
+        of_part(Plant.objects.filter(label_exported_on__isnull=False))
         .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")[:LABEL_FILES_KEPT]
     )
     return render(request, "collection/labels.html", {
@@ -747,6 +793,8 @@ def labels(request):
         # Plants about to get a label whose name will not fit on it.
         "too_long": needing.filter(name_too_long()).count(),
         "living": living.count(),
+        "subcollections": parts,
+        "part": part,
         "rows": rows,
         "unplaced": by_location.get(None),
         "exports": exports,
@@ -879,6 +927,8 @@ def add_plant(request):
                 + (f" Position saved, to within {position[2]:.0f} m." if position else "")
             ))
             request.session.pop("label_reading", None)
+            # The next plant is probably for the same subcollection.
+            request.session["subcollection"] = str(plants[0].subcollection_id)
             if with_photos:
                 _save_photos(request, plants[0])
             if plants[0].location:
@@ -903,6 +953,10 @@ def add_plant(request):
         same_place = _last_location(request)
         if same_place:
             initial["location"] = same_place.pk
+        # The subcollection of the plant added before; failing that, this computer's own.
+        initial["subcollection"] = (
+            _subcollection(request.session.get("subcollection")) or Subcollection.default()
+        ).pk
         form = AddPlantForm(initial=initial, with_values=with_values, new_locations=new_locations)
         if same_place:
             form.fields["location"].help_text = (
@@ -1066,6 +1120,38 @@ def add_to_accession(request, pk):
     return render(request, "collection/add_to_accession.html", {
         "parent": parent, "accession": parent.accession, "taxon": parent.accession.taxon, "form": form,
         "existing": parent.accession.plants.count(),
+    })
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+def transfer_plant(request, pk):
+    """Pass a plant to another subcollection. Only the letters in front of its number change."""
+    plant = get_object_or_404(
+        Plant.objects.select_related("accession__taxon", "location__parent", "subcollection"), pk=pk
+    )
+    if not subcollections():
+        messages.info(request, "There is only one subcollection, so there is nowhere to transfer a plant to.")
+        return redirect(plant)
+    form = TransferForm(
+        request.POST or None, plant=plant, new_locations=request.user.has_perm("collection.add_location"),
+    )
+    if request.method == "POST" and form.is_valid():
+        done = form.save(request.user)
+        to = form.cleaned_data["to"]
+        if len(done) == 1:
+            messages.success(request, f"{done[0][1]} is now {done[0][0].number}, in {to.name}. It needs a new label.")
+        else:
+            messages.success(request, (
+                f"{len(done)} plants are now in {to.name}: "
+                + ", ".join(moved.number for moved, _ in done) + ". They need new labels."
+            ))
+        return redirect(done[0][0])
+    # What each number would become, for the page to show beside the choice.
+    bare = plant.number[len(plant.subcollection.prefix):]
+    return render(request, "collection/transfer.html", {
+        "plant": plant, "accession": plant.accession, "taxon": plant.accession.taxon, "form": form,
+        "becomes": [(part, f"{part.prefix}{bare}") for part in form.fields["to"].queryset],
     })
 
 

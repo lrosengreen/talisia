@@ -1,0 +1,40 @@
+{% extends "collection/base.html" %}
+{% block title %}Transfer {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<h1>Transfer {{ plant.number }}</h1>
+<p>
+  {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %} is in
+  <strong>{{ plant.subcollection.name }}</strong>{% if plant.location %}, at {{ plant.location.path }}{% endif %}.
+</p>
+<p class="muted">
+  A transfer changes only the letters in front of the number:
+  {% for part, number in becomes %}{% if not forloop.first %}, or {% endif %}<strong>{{ number }}</strong> in {{ part.name }}{% endfor %}.
+  The plant keeps its record, its history and its photos, and the QR code on its label goes on working.
+  It will need a new label, because the number is printed on it. To undo a transfer, transfer the plant back.
+</p>
+
+<form method="post">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
+  <div class="panel">
+    <div class="entry">
+      {% include "collection/_field.html" with field=form.to %}
+      {% include "collection/_field.html" with field=form.location %}
+      {% if form.new_location %}{% include "collection/_field.html" with field=form.new_location %}{% endif %}
+      {% if form.others %}
+      <div class="full">
+        <label>{{ form.others.label }}</label>
+        {% for choice in form.others %}
+        <label style="display:block;color:inherit;font-size:inherit;margin:4px 0"><input type="checkbox" name="{{ form.others.html_name }}" value="{{ choice.data.value }}" {% if choice.data.selected %}checked{% endif %} style="width:auto"> {{ choice.choice_label }}</label>
+        {% endfor %}
+        {% for error in form.others.errors %}<div class="error">{{ error }}</div>{% endfor %}
+        <div class="help">{{ form.others.help_text }}</div>
+      </div>
+      {% endif %}
+      {% include "collection/_field.html" with field=form.note wide=True %}
+    </div>
+  </div>
+  <div class="actions"><button class="act yes">Transfer</button></div>
+</form>
+{% endblock %}

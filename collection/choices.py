@@ -50,6 +50,7 @@ SOURCE_KINDS = [
 LOCATION_KINDS = [
     ("site", "Site"),
     ("building", "Building"),
+    ("greenhouse", "Greenhouse"),
     ("room", "Room"),
     ("bench", "Bench"),
     ("garden", "Garden"),
@@ -71,6 +72,7 @@ EVENT_KINDS = [
     ("moved", "Moved"),
     ("relabelled", "Relabelled"),
     ("renumbered", "Renumbered"),
+    ("transferred", "Transferred"),
     ("died", "Died"),
     ("note", "Note"),
     ("test", "Test"),

@@ -5,6 +5,9 @@ The work is done in four steps:
     2. group rows that arrived together into batches (one batch = one accession)
     3. give every batch a new-format accession number
     4. create the records
+
+A spreadsheet can fill an empty collection, replace what is there, or be added beside it
+as the plants of one subcollection. All of it is saved or none of it.
 """
 
 import csv
@@ -14,11 +17,12 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from . import choices
-from .models import Accession, Event, Family, Location, Plant, Source, Taxon, number_prefix
+from .models import Accession, Event, Family, Location, Plant, Source, Subcollection, Taxon, numbers_given
 from .names import clean_range, clean_text, parse_name
 
 # Spreadsheet header (lower case, letters only) -> what it holds. None means "ignore".
@@ -45,7 +49,10 @@ HEADERS = {
 DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y")
 LEGACY_WITH_YEAR = re.compile(r"^(\d{4})-(\d{1,4})$")
 GROUPS = {key for key, _ in choices.GROUPS}
-TRUE_WORDS = {"yes", "y", "true", "x", "1", "native"}
+TRUE_WORDS = {"yes", "y", "true", "x", "1", "native", "endemic"}  # endemic: native, and to nowhere else
+# What a spreadsheet calls a plant nobody has put a name to. No two of them are known to
+# be the same thing, so they are never grouped into one accession.
+UNNAMED = {"no id", "unidentified", "unknown", "?"}
 FALSE_WORDS = {"no", "n", "false", "0"}
 _TELLTALE = set("‘’“”×–—°áàâäéèêëíìîïóòôöúùûüñç")
 
@@ -68,6 +75,11 @@ class Report:
     extra_columns: list = field(default_factory=list)
     batches: list = field(default_factory=list)    # (number, name, [legacy numbers])
     warnings: list = field(default_factory=list)
+    subcollection: str = ""
+    kept_numbers: int = 0                          # accessions that keep their old year and serial
+    new_numbers: dict = field(default_factory=dict)   # year -> accessions numbered afresh in it
+    taken: list = field(default_factory=list)      # (old number, new number): the old one was in use
+    places: dict = field(default_factory=dict)     # location code in the file -> where its plants went
 
     def warn(self, line, message):
         self.warnings.append(f"row {line}: {message}" if line else message)
@@ -78,6 +90,14 @@ class Report:
             f"{self.plants} plants in {self.accessions} accessions, {self.taxa} names, "
             f"{self.families} families, {self.sources} sources, {self.locations} locations."
         )
+        if self.subcollection:
+            yield f"Subcollection: {self.subcollection}."
+        if self.kept_numbers:
+            yield f"{self.kept_numbers} of the accessions keep the year and number of their old number."
+        for year, count in sorted(self.new_numbers.items()):
+            yield f"{count} get{'s a new number' if count == 1 else ' new numbers'} in {year}."
+        if self.places:
+            yield "Locations: " + "; ".join(f"{code} is {path}" for code, path in sorted(self.places.items()))
         if self.ignored_columns:
             yield "Columns ignored: " + ", ".join(self.ignored_columns)
         if self.extra_columns:
@@ -88,6 +108,11 @@ class Report:
             yield f"{len(self.batches)} batches group {grouped} plants:"
             for number, name, legacy in self.batches:
                 yield f"  {number}  {len(legacy):2d} x {name}  (was {', '.join(legacy)})"
+        if self.taken:
+            yield ""
+            yield f"{len(self.taken)} old numbers were already in use, so these got the next free number in their year:"
+            for old, new in self.taken:
+                yield f"  {old} is now {new}"
         if self.warnings:
             yield ""
             yield f"{len(self.warnings)} things to look at:"
@@ -117,6 +142,11 @@ def parse_date(text):
             return datetime.datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+    if re.fullmatch(r"[2-5]\d{4}", text):
+        # A date that the spreadsheet saved as its own count of days: 44140 is 5 Nov 2020.
+        day = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(text))
+        if day <= datetime.date.today():
+            return day
     return None
 
 
@@ -151,7 +181,9 @@ def read_rows(path, report):
     columns = []
     for title in header:
         key = re.sub(r"[^a-z]", "", title.lower())
-        if key in HEADERS:
+        if not title.strip():
+            columns.append(None)  # a column without a heading, as spreadsheets leave at the right
+        elif key in HEADERS:
             columns.append(HEADERS[key])
             if HEADERS[key] is None:
                 report.ignored_columns.append(title)
@@ -204,9 +236,14 @@ def tidy_row(line, raw, report):
 
     text = get("date_acquired")
     row["date_acquired"] = parse_date(text) if text else None
+    row["year_acquired"] = row["date_acquired"].year if row["date_acquired"] else None
     if text and row["date_acquired"] is None:
-        report.warn(line, f"could not read date '{text}'")
         row["extra"]["Date Acquired"] = text
+        if re.fullmatch(r"(19|20)\d\d", text) and int(text) <= datetime.date.today().year:
+            # Only the year is known. That is no date, but it does say which year's number to give.
+            row["year_acquired"] = int(text)
+        else:
+            report.warn(line, f"could not read date '{text}'")
 
     text = re.sub(r"[$,\s]", "", get("value"))
     try:
@@ -224,6 +261,7 @@ def tidy_row(line, raw, report):
 
     text = get("california").lower()
     row["california"] = True if text in TRUE_WORDS else False if text in FALSE_WORDS else None
+    row["california_endemic"] = text == "endemic"
     if text and row["california"] is None:
         report.warn(line, f"could not read California value '{get('california')}'")
         row["extra"]["California"] = get("california")
@@ -243,6 +281,10 @@ def make_batches(rows, group_batches=True):
         return [[row] for row in rows]
     batches, by_key, previous = [], {}, None
     for row in rows:
+        if row["full_name"].lower() in UNNAMED:
+            batches.append([row])
+            previous = None
+            continue
         if row["date_acquired"] or row["source"]:
             key = (row["full_name"], row["date_acquired"], row["source"].lower())
             if key not in by_key:
@@ -274,31 +316,43 @@ def _follows(previous, row):
 # -------------------------------------------------------------- 3. numbering
 
 def assign_numbers(batches, import_year, report):
-    """Give each batch a (year, serial). See DESIGN.md section 5 for the rules."""
+    """Give each batch a (year, serial). See DESIGN.md section 5 for the rules.
+
+    A year and serial belong to one accession in the whole collection, whatever letters
+    stand in front. So a number already in use, or ever given, is not given again.
+    """
     used = {}
-    for year, serial in Accession.objects.filter(prefix=number_prefix()).values_list("year", "serial"):
+    for year, serial in numbers_given():
         used.setdefault(year, set()).add(serial)
 
     numbers = [None] * len(batches)
     this_year = datetime.date.today().year
+    wanted = {}  # batches whose old number names a year and serial that cannot be kept
     # First the legacy numbers that already carry a year: 2019-31 keeps 2019 and 31.
     for index, batch in enumerate(batches):
         match = LEGACY_WITH_YEAR.match(batch[0]["legacy_number"])
         if not match:
             continue
         year, serial = int(match.group(1)), int(match.group(2))
-        if 1900 <= year <= this_year and serial > 0 and serial not in used.get(year, ()):
-            used.setdefault(year, set()).add(serial)
-            numbers[index] = (year, serial)
+        if not (1900 <= year <= this_year and serial > 0):
+            continue
+        if serial in used.get(year, ()):
+            wanted[index] = year  # taken: it stays in its year, with the next free number
+            continue
+        used.setdefault(year, set()).add(serial)
+        numbers[index] = (year, serial)
+        report.kept_numbers += 1
     # Then everything else, above the highest number already taken in its year.
     for index, batch in enumerate(batches):
         if numbers[index]:
             continue
-        date = batch[0]["date_acquired"]
-        year = date.year if date else import_year
+        year = wanted.get(index) or batch[0]["year_acquired"] or import_year
         serial = max(used.get(year, {0})) + 1
         used.setdefault(year, set()).add(serial)
         numbers[index] = (year, serial)
+        report.new_numbers[year] = report.new_numbers.get(year, 0) + 1
+        if index in wanted:
+            report.taken.append((batch[0]["legacy_number"], f"{year}-{serial}"))
     return numbers
 
 
@@ -316,8 +370,10 @@ def clear_collection():
 class _Lookup:
     """Finds or creates the shared records (families, names, sources, places)."""
 
-    def __init__(self, report):
+    def __init__(self, report, places=None):
         self.report = report
+        # Where the plants of each location code in the file go: {"12": "Greenhouse > Room 12"}.
+        self.places = {code.lower(): path for code, path in (places or {}).items()}
         self.families = {f.name.lower(): f for f in Family.objects.all()}
         self.taxa = {t.full_name: t for t in Taxon.objects.all()}
         self.sources = {s.name.lower(): s for s in Source.objects.all()}
@@ -356,6 +412,7 @@ class _Lookup:
                 # A status in the spreadsheet was set by a person, so it is not looked up again.
                 conservation_checked=timezone.localdate() if row["conservation_status"] else None,
                 california_native=row["california"],
+                california_endemic=row["california_endemic"],
             )
             self.taxa[row["full_name"]] = taxon
             self.report.taxa += 1
@@ -371,6 +428,8 @@ class _Lookup:
             if new and not old:
                 setattr(taxon, attr, new)
                 changed = True
+                if attr == "conservation_status":
+                    taxon.conservation_checked = timezone.localdate()  # set by a person
             elif new and new != old:
                 plant_extra[column] = new
         if family and taxon.family is None:
@@ -382,6 +441,8 @@ class _Lookup:
             )
         if row["california"] is not None and taxon.california_native is None:
             taxon.california_native, changed = row["california"], True
+        if row["california_endemic"] and not taxon.california_endemic and taxon.california_native is not False:
+            taxon.california_endemic, changed = True, True
         if changed:
             taxon.save()
         return taxon
@@ -408,18 +469,31 @@ class _Lookup:
         return location
 
     def room(self, code):
+        """Where the plants with this location code are. A code that was given a place
+        goes there; any other is a room of that name in the greenhouse."""
         if not code:
             return None
-        greenhouse = self.location("Greenhouse", kind="site")
-        return self.location(code, parent=greenhouse, kind="room")
+        if code.lower() in self.places:
+            before = Location.objects.count()
+            place = Location.named(self.places[code.lower()])
+            self.report.locations += Location.objects.count() - before
+            if not place.kind:
+                place.kind = "room"
+                place.save()
+        else:
+            greenhouse = self.location("Greenhouse", kind="greenhouse")
+            place = self.location(code, parent=greenhouse, kind="room")
+        self.report.places[code] = place.path
+        return place
 
 
-def create_records(batches, numbers, report):
-    lookup = _Lookup(report)
+def create_records(batches, numbers, report, part, places=None):
+    lookup = _Lookup(report, places)
     seen_legacy = {}
     for batch, (year, serial) in zip(batches, numbers):
         first = batch[0]
         accession = Accession.objects.create(
+            prefix=part.prefix,
             year=year,
             serial=serial,
             taxon=lookup.taxon(first, {}),
@@ -435,6 +509,7 @@ def create_records(batches, numbers, report):
             location = lookup.room(row["loc"]) or lookup.location(row["status_location"])
             Plant.objects.create(
                 accession=accession,
+                subcollection=part,
                 suffix=suffix,
                 legacy_number=row["legacy_number"],
                 location=location,
@@ -457,21 +532,46 @@ def create_records(batches, numbers, report):
             )
 
 
-def run_import(path, *, group_batches=True, import_year=None, replace=False, dry_run=False):
-    """Import the CSV at `path` and return a Report. Nothing is saved on a dry run."""
+def run_import(path, *, group_batches=True, import_year=None, replace=False, add=False,
+               subcollection=None, places=None, dry_run=False):
+    """Import the CSV at `path` and return a Report. Nothing is saved on a dry run.
+
+    `add` puts the plants beside those already there. `subcollection` is the letters of
+    the subcollection they belong to; left out, it is this computer's own. `places` says
+    where the plants of each location code in the file are: {"12": "Greenhouse > Room 12"}.
+    """
+    if replace and add:
+        raise ImportProblem("Choose one: --replace clears the collection first, --add keeps what is there.")
+    for path_given in (places or {}).values():
+        try:
+            if not Location.names_in(path_given):
+                raise ImportProblem("A location code was given no place.")
+        except ValidationError as problem:
+            raise ImportProblem(f"{path_given}: {problem.messages[0]}")
     report = Report()
     rows = read_rows(path, report)
     batches = make_batches(rows, group_batches)
     with transaction.atomic():
         if replace:
             clear_collection()
-        elif Plant.objects.exists():
+        elif Plant.objects.exists() and not add:
             raise ImportProblem(
-                "The database already holds plants. Importing again would duplicate them. "
-                "Use --replace to clear the collection first."
+                "The database already holds plants. Importing the same file again would duplicate them. "
+                "Use --add to put these plants beside the ones there, or --replace to clear the "
+                "collection first."
             )
+        if subcollection is None:
+            part = Subcollection.default()
+        else:
+            part = Subcollection.objects.filter(prefix=subcollection.strip().upper()).first()
+            if part is None:
+                raise ImportProblem(
+                    f"No subcollection has the letters {subcollection.strip().upper()}. "
+                    "Add it first, under Edit records, Subcollections."
+                )
+        report.subcollection = part.label
         numbers = assign_numbers(batches, import_year or datetime.date.today().year, report)
-        create_records(batches, numbers, report)
+        create_records(batches, numbers, report, part, places)
         if dry_run:
             transaction.set_rollback(True)
     return report

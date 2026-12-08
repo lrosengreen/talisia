@@ -5,31 +5,44 @@
 <h1>Labels</h1>
 <p class="muted">Talisia makes a file with one row per plant. Brother P-touch merges it into a label template and draws the QR code.</p>
 
+{% if subcollections %}
+<form class="actions" method="get" style="margin-bottom:12px">
+  <label for="sub" class="muted">Labels for</label>
+  <select id="sub" name="sub" onchange="this.form.submit()">
+    <option value="">All subcollections</option>
+    {% for each in subcollections %}<option value="{{ each.pk }}" {% if each == part %}selected{% endif %}>{{ each.label }}</option>{% endfor %}
+  </select>
+  <noscript><button class="go">Show</button></noscript>
+</form>
+{% endif %}
+
 <div class="panel">
-  <h2>{{ needing|intcomma }} of {{ living|intcomma }} plants need a label</h2>
+  <h2>{{ needing|intcomma }} of {{ living|intcomma }} plants {% if part %}in {{ part.name }} {% endif %}need a label</h2>
   {% if needing %}
   <form class="actions" method="post">
     {% csrf_token %}
     <input type="hidden" name="action" value="export">
+    {% if part %}<input type="hidden" name="sub" value="{{ part.pk }}">{% endif %}
     <select name="location" aria-label="Location">
       <option value="">Everywhere ({{ needing|intcomma }})</option>
       {% for row in rows %}<option value="{{ row.location.pk }}">{{ row.location.path }} ({{ row.plants|intcomma }})</option>{% endfor %}
+      {% if unplaced and rows %}<option value="none">No location recorded ({{ unplaced|intcomma }})</option>{% endif %}
     </select>
     <button class="act yes">Make a label file</button>
     {% if too_long %}<label style="flex-basis:100%"><input type="checkbox" name="long" style="width:auto"> Include the {{ too_long|intcomma }} whose name{{ too_long|pluralize:" is,s are" }} too long for a label</label>{% endif %}
   </form>
   <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the file below and they come back.</p>
   {% else %}
-  <p class="muted">Every plant in the collection has had a label exported.</p>
+  <p class="muted">Every plant {% if part %}in {{ part.name }}{% else %}in the collection{% endif %} has had a label exported.</p>
   {% endif %}
   {% if too_long %}
   <p class="note">{{ too_long|intcomma }} of them {{ too_long|pluralize:"has,have" }} a name longer than {{ name_length }} characters, which is about what fits on a label. {{ too_long|pluralize:"It is,They are" }} left out of the file, and stay{{ too_long|pluralize:"s," }} on this list, until
-    <a href="{% url 'plant_list' %}?missing=label_name">{{ too_long|pluralize:"it has a shorter name,they have shorter names" }} for labels</a>.</p>
+    <a href="{% url 'plant_list' %}?missing=label_name{% if part %}&amp;sub={{ part.pk }}{% endif %}">{{ too_long|pluralize:"it has a shorter name,they have shorter names" }} for labels</a>.</p>
   {% endif %}
-  {% if unplaced %}<p class="note">{{ unplaced }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere" to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}
+  {% if unplaced %}<p class="note">{{ unplaced|intcomma }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere"{% if rows %} or "No location recorded"{% endif %} to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}
 </div>
 
-<h2>Label files</h2>
+<h2>Label files{% if part %} for {{ part.name }}{% endif %}</h2>
 {% if exports %}
 {% if kept %}
 <div class="panel found" style="margin-top:0">
@@ -48,11 +61,12 @@
     <tr {% if row.label_exported_on == today %}class="done"{% endif %}>
       <td>{{ row.label_exported_on }}{% if row.label_exported_on == today %} <span class="tag">today</span>{% endif %}</td>
       <td class="num">{{ row.plants|intcomma }}</td>
-      <td><a href="?download={{ row.label_exported_on|date:'Y-m-d' }}">Download file</a></td>
+      <td><a href="?download={{ row.label_exported_on|date:'Y-m-d' }}{% if part %}&amp;sub={{ part.pk }}{% endif %}">Download file</a></td>
       <td>
         <form method="post">{% csrf_token %}
           <input type="hidden" name="action" value="undo">
           <input type="hidden" name="date" value="{{ row.label_exported_on|date:'Y-m-d' }}">
+          {% if part %}<input type="hidden" name="sub" value="{{ part.pk }}">{% endif %}
           <button class="link" title="These plants go back on the list of plants that need a label">Undo</button>
         </form>
       </td>

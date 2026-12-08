@@ -15,6 +15,11 @@
 <p class="muted">Every living plant has a value.</p>
 {% endif %}
 
+{% if by_subcollection %}
+<h2>By subcollection</h2>
+{% include "collection/_value_table.html" with rows=by_subcollection first="Subcollection" %}
+{% endif %}
+
 <h2>By group</h2>
 {% include "collection/_value_table.html" with rows=by_group first="Group" %}
 

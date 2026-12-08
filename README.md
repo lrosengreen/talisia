@@ -37,12 +37,21 @@ When it looks right, run the same command without `--dry-run`.
 |---|---|
 | `--dry-run` | Show the result, save nothing |
 | `--replace` | Delete every collection record first, then import. Logins are kept |
+| `--add` | Put the file's plants beside the ones already there, which are left as they are |
+| `--subcollection GH` | The letters of the subcollection the plants belong to. It must exist already |
+| `--place "12=Greenhouse > Room 12"` | Where the plants with location code `12` in the file are. Repeat for each code |
 | `--no-batches` | One accession per row; no grouping |
 | `--year 2027` | Year used in the numbers of plants with no acquisition date |
 
-Importing into a database that already holds plants is refused unless `--replace` is given,
-because it would create duplicates. Updating existing plants from a re-imported file is not
-built yet.
+Importing into a database that already holds plants is refused unless `--replace` or
+`--add` is given, because importing the same file twice would create duplicates. Updating
+existing plants from a re-imported file is not built yet.
+
+`--add` is for a second spreadsheet: the plants of another part of the collection, which
+go in beside the first (see "Subcollections" below). Either everything in the file is
+saved or nothing is. Numbers are never shared between the two: where an old number such
+as `2019-65` is already in use, that plant gets the next free number in 2019, and the
+report lists every such change.
 
 ## Adding plants
 
@@ -78,7 +87,8 @@ when several plants are added at once they go on the first.
 
 ### Plant numbers
 
-A number such as `LR2026-42/A` has four parts: a prefix for the collection, the year the
+A number such as `LR2026-42/A` has four parts: letters for the collection (or the part of
+it the plant belongs to, see "Subcollections"), the year the
 plant was acquired, a serial within that year, and after the slash a letter for each plant
 of the accession. Everything before the slash is the accession number. Search finds a
 plant however the number is typed: with or without the prefix, with or without the slash.
@@ -93,6 +103,21 @@ collection is first being entered: while it is there, correcting an accession's
 acquisition date to another year gives it a new number in that year. The old number still
 finds the plant and is noted in its history. Remove that line when the collection is
 entered, and numbers never change again.
+
+### Subcollections
+
+A collection can have parts that belong to different owners, each with letters of its
+own: `LR2024-12/A` and `GH2024-13/A`. Add the second part under *Edit records →
+Subcollections*, with a name and its letters. From then on Add plant asks which part a new
+plant is for, the plant list can be narrowed to one part, and the Value page says what
+each is worth. With only one subcollection none of this is shown.
+
+All parts share one run of numbers, so that a plant can change hands and keep the rest of
+its number. **Transfer**, on a plant's page, passes it to another part: `LR2024-12/A`
+becomes `GH2024-12/A`. Its history, photos and QR code stay; it needs a new label, since
+the number is printed on it; and the old number still finds it. The same step can record
+where the plant has gone, and take other plants of its accession along. To undo a
+transfer, transfer the plant back.
 
 Name checking needs a lookup file that is built once, and again whenever you want Kew's
 latest names. It downloads about 85 MB from Kew and takes a minute or two:
@@ -216,7 +241,9 @@ the file. *Missing… → Name too long for a label* on the Plants list finds th
 question. To change the 32, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`.
 
 There are two ways to choose the plants. **Labels** takes the plants that have never had a
-label, everywhere or in one location, and remembers that they were exported. The page
+label, everywhere, in one location, or with no location yet, and remembers that they were
+exported. In a collection with subcollections the page is about one of them at a time,
+chosen at the top, so that each one's labels come out as a file of their own. The page
 offers the latest file and the one before it. Every file downloads as `talisia-labels.csv`,
 so a layout linked to a file of that name picks up the new one without being changed.
 On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved

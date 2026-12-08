@@ -9,6 +9,7 @@
   <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
   {% if perms.collection.change_plant %}· <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
   {% if perms.collection.add_plant %}· <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
+  {% if several and perms.collection.change_plant %}· <a href="{% url 'transfer_plant' plant.pk %}">Transfer</a>{% endif %}
   · <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
 </p>
 
@@ -70,10 +71,11 @@
   {% if plant.label_name_too_long %}<dt>Name on labels</dt><dd>{% if taxon.label_name %}{{ plant.label_name }} · {% endif %}<span class="note">too long to fit ({{ plant.label_name|length }} characters)</span>{% if perms.collection.change_taxon and perms.collection.change_plant %} · <a href="{% url 'edit_plant' plant.pk %}">Give it a shorter name for labels</a>{% endif %}</dd>
   {% elif taxon.label_name %}<dt>Name on labels</dt><dd>{{ plant.label_name }}</dd>{% endif %}
   {% if taxon.powo_url %}<dt>Name</dt><dd>{{ taxon.get_name_status_display }} · <a href="{{ taxon.powo_url }}" target="_blank" rel="noopener">Plants of the World Online</a></dd>{% endif %}
-  {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}</dd>{% endif %}
+  {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}{% if taxon.california_endemic %}, and endemic{% endif %}{% if taxon.california_native %} <span class="muted">(on the public page)</span>{% endif %}</dd>{% endif %}
   {% if taxon.conservation_status %}<dt>Conservation</dt><dd><span{% if taxon.conservation_level %} class="status-{{ taxon.conservation_level }}"{% endif %}>{{ taxon.conservation_status }}</span>{% if taxon.conservation_authority %} · {% if taxon.conservation_source %}<a href="{{ taxon.conservation_source }}" target="_blank" rel="noopener">{{ taxon.conservation_authority }}</a>{% else %}{{ taxon.conservation_authority }}{% endif %}{% endif %}{% if taxon.conservation_level %} <span class="muted">(on the public page)</span>{% endif %}{% if taxon.conservation_note %}<br><span class="muted">{{ taxon.conservation_note }}</span>{% endif %}</dd>
   {% elif taxon.conservation_checked %}<dt>Conservation</dt><dd><span class="muted">no listing found{% if taxon.conservation_note %}: {{ taxon.conservation_note }}{% endif %}</span></dd>
   {% else %}<dt>Conservation</dt><dd><span class="muted">not looked up yet</span></dd>{% endif %}
+  {% if several %}<dt>Subcollection</dt><dd>{{ plant.subcollection.name }}{% if accession.prefix != plant.subcollection.prefix %} <span class="muted">· accession {{ accession.number }}</span>{% endif %}</dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
   <dt>Position</dt><dd>{% if plant.map_url %}<a href="{{ plant.map_url }}" target="_blank" rel="noopener">{{ plant.latitude }}, {{ plant.longitude }}</a>{% if plant.gps_accuracy_m is not None %} <span class="muted">to within {{ plant.gps_accuracy_m|floatformat:0 }} m</span>{% endif %}{% if plant.position_recorded %} <span class="muted">· found {{ plant.position_recorded|date:"j M Y" }}</span>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}

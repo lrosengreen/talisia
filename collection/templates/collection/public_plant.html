@@ -24,6 +24,8 @@
 <dl>
   {% if taxon.family %}<dt>Family</dt><dd>{{ taxon.family.name }}</dd>{% endif %}
   {% if taxon.native_range %}<dt>Native to</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
+  {% if taxon.california_endemic %}<dt>California</dt><dd>Endemic: it grows wild nowhere else</dd>
+  {% elif taxon.california_native %}<dt>California</dt><dd>Native</dd>{% endif %}
   <dt>Plant number</dt><dd>{{ plant.number }}</dd>
 </dl>
 {% if not plant.in_collection %}<p class="muted">This plant is no longer in the collection.</p>{% endif %}

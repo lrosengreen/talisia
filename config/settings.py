@@ -47,7 +47,8 @@ HOSTS = [h.strip() for h in os.environ.get('TALISIA_HOSTS', '').split(',') if h.
 # TALISIA_NUMBER_PREFIX: a few letters put in front of every new accession number, so
 # that LR gives LR2026-42. It says whose plant it is, and it stops spreadsheets reading
 # a number such as 2024-12 as a date. Each accession keeps the prefix it was given, so
-# changing this later only affects new ones (see `manage.py set_prefix`).
+# changing this later only affects new ones (see `manage.py set_prefix`). In a collection
+# with several subcollections these are the letters of the one used when none is chosen.
 NUMBER_PREFIX = os.environ.get('TALISIA_NUMBER_PREFIX', '').strip().upper()
 if NUMBER_PREFIX and (not NUMBER_PREFIX.isascii() or not NUMBER_PREFIX.isalpha() or len(NUMBER_PREFIX) > 8):
     raise ImproperlyConfigured('TALISIA_NUMBER_PREFIX must be one to eight letters, for example LR.')

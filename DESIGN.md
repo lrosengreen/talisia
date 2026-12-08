@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 28, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 29, 2026-12-08. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -62,6 +62,7 @@ and testing use the author's own plant collection.
 | Sensitive plants | Public by default; a manager can hide individual plants or whole taxa |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
 | Label content | Scientific name, family, where native, plant number, date acquired, QR code; the file also carries common name, source, location and old number. One template for all plants |
+| Subcollections | One collection can have parts with letters of their own (`LR`, `GH`). All parts share one run of numbers, so a plant passed from one to another changes only its letters (§10) |
 | Loans | Not recorded. Built at first and removed on 2026-12-04: too little use for the complexity |
 | Passwords | Repeated wrong passwords make that login, or that internet address, wait (§10) |
 | Provenance | No dedicated fields for now; wild-origin and collector detail goes in notes. To be revisited |
@@ -131,7 +132,9 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 ### Accession
 One acquisition: a plant or batch that arrived together from one source.
 
-- `prefix`, `year`, `serial` — the three parts of the number. The serial restarts each year
+- `prefix`, `year`, `serial` — the three parts of the number. The serial restarts each year,
+  and a year and serial belong to one accession whatever its letters. The prefix is that of
+  the subcollection the plants were first entered in, and stays
 - `number` — the three together, e.g. `LR2026-42`; stored, so it can be searched
 - `taxon`
 - `id_qualifier` — doubt about the identification, e.g. `?`, `cf.`, `aff.`
@@ -160,6 +163,9 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `id` — UUID, permanent, encoded in the QR code
 - `accession`, `suffix` — displayed together as `LR2026-42/A`; the suffix is stored as a
   position (1, 2, 3 …) and shown as a letter
+- `subcollection` — the part of the collection the plant belongs to now (a name and its
+  letters). Its letters start the plant's number, so a plant that has been passed to
+  another part reads `GH2026-42/A` while its accession is still `LR2026-42`
 - `former_numbers` — numbers the plant had in Talisia before a renumbering; still searchable
 - `legacy_number` — the old serial or `2019-042` style number
 - `propagated_from` — link to the parent plant, for divisions and cuttings; blank for plants
@@ -202,7 +208,7 @@ Grounds > Garden > Bed 4
 Grounds > Courtyard
 ```
 
-- `name`, `parent`, `kind` (site, building, room, bench, garden, bed, area)
+- `name`, `parent`, `kind` (site, building, greenhouse, room, bench, garden, bed, area)
 - `latitude`, `longitude` — optional centre point, used when a plant has no point of its own
 
 A location is made by typing its name where one is needed: `Greenhouse > Bench 3` makes
@@ -284,8 +290,9 @@ the number as text, so `2026-9/A` comes before `2026-10/A`.
 only for serials 1 to 12, so the damage is easy to miss. A few letters in front end that,
 and say whose plant it is when collections meet. The prefix is one line in `talisia.env`
 (`TALISIA_NUMBER_PREFIX=LR`); nothing about any institution is in the code. Each accession
-stores the prefix it was given, so a number survives a change of setting or a merging of
-collections, and serials count separately for each prefix. A prefix that spells a month
+stores the prefix it was given, so a number survives a change of setting. Serials do not
+count separately for each prefix: a collection with several sets of letters shares one
+run of numbers (§10, subcollections). A prefix that spells a month
 (`MAR`, `DEC`) is refused, because it would bring the date problem back.
 
 **Why a slash.** Everything before it is the accession number and everything after it is
@@ -429,6 +436,8 @@ points below are the fuller design; §10 lists what is still missing.*
 - **Re-import updates rather than duplicates:** rows are matched on UUID, then accession
   number, then legacy number. This allows export → edit in Excel → re-import.
 - **First import** is a one-off script fitted to the existing spreadsheet, then generalised.
+- **A second spreadsheet beside the first** (built, §10): `--add` imports a file as the
+  plants of one subcollection and leaves the plants already there alone.
 - **Encoding is detected, not assumed.** The sample file is Mac Roman with Windows line
   endings, not UTF-8; reading it as UTF-8 corrupts quotes and accents.
 
@@ -953,6 +962,57 @@ positions to draw.
 - Not built: the map itself, positions for locations (a bench or a room, which would give
   indoor plants a place more exact than a phone can find), and putting a plant on a map by
   hand.
+
+### Subcollections and transfers (2026-12-08)
+
+The collection is kept in two parts that belong to different owners, and plants pass
+between them often, in both directions. Each part needs letters of its own on its labels.
+
+- **The idea.** A subcollection is a name and its letters. A plant belongs to one, and its
+  letters start the plant's number. Everything after the letters is the plant's for good:
+  `LR2024-12/A` passed to the other part is `GH2024-12/A`, and passed back is
+  `LR2024-12/A` again. An earlier plan gave a transferred plant a new accession and a new
+  number each time; that was dropped, because it left the question of which year the new
+  number should take and what a plant should be called when it came back.
+- **One run of numbers.** For that to work a year and serial must mean one accession in
+  the whole collection, so every part draws from the same run: `LR2026-17`, then
+  `GH2026-18`. Each part's own numbers therefore have gaps, which costs nothing. The
+  database enforces it, and a number once given is not given again under other letters.
+- **The accession keeps its own letters**, those of the part its plants were first entered
+  in, so `LR2024-12` can have the plants `LR2024-12/A` and `GH2024-12/B`. Searching for
+  the accession's number finds all of them.
+- **A transfer** is made on the plant's page. It changes the letters, can move the plant
+  to a new location in the same step, can take other plants of the accession with it, and
+  writes one line in the history: from where to where, the number before and after, and
+  who did it. The plant goes back on the list of plants needing a label, since the number
+  is printed there; its QR code is its UUID and goes on working. The old number still
+  finds the plant. A mistaken transfer is undone by transferring the plant back.
+- **Everyone sees every part.** The plant list can be narrowed to one, its CSV says which
+  part each plant is in, the value report has a table by subcollection, and Add plant
+  asks which part a new plant is for, starting from the one chosen last.
+- **Labels are made a part at a time**, because each part has labels of its own colour.
+  The Labels page is about one subcollection or about all of them, and remembers which;
+  two parts' labels made on the same day are two files. Within a part, labels can be made
+  for one location, or for the plants that have no location yet.
+- **Nothing shows until there are two.** A collection with one subcollection is not asked
+  about parts anywhere. The second is added under *Edit records → Subcollections*; its
+  letters cannot be changed there once it has plants.
+- **Bringing in the second part's spreadsheet.** `import_csv --add --subcollection GH`
+  adds a file's plants beside those already there, all or nothing, after a dry run. An old
+  number that names a year keeps its year, and its serial too if that is free; if the
+  serial is taken the plant gets the next free number in that year, and the report lists
+  each such change. A plain old number takes the year of the acquisition date, or of a
+  date that is only a year, or else the year given with `--year`. `--place CODE=LOCATION`
+  says where the plants with each location code of the file are. Plants nobody has named
+  are never grouped into one accession. A name already in the collection is shared, and
+  only its blanks are filled.
+- **Native and endemic.** A name can be marked as native to California, and now also as
+  endemic (native there and nowhere else); the spreadsheet's word "endemic" sets both.
+  Either is shown on the plant's public page, and nothing is said of a plant that is not
+  native or not known to be. Set under *Edit records → Taxa*.
+- **The update** that brought this in puts every plant in a subcollection made from the
+  letters its number already had, and changes no number.
+- Not built: limiting a login to one part, and transferring a whole filtered list at once.
 
 ### Not built yet
 

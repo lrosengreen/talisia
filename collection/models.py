@@ -1,11 +1,12 @@
 """The Talisia data model. See DESIGN.md section 4.
 
     Family --< Taxon --< Accession --< Plant >-- Location
-                            |            |
-                         Source        Event
+                            |          |   \
+                         Source     Event   Subcollection
 """
 
 import math
+import re
 import uuid
 from urllib.parse import quote
 
@@ -23,8 +24,30 @@ def this_year():
 
 
 def number_prefix():
-    """The letters in front of new accession numbers on this computer. See settings.py."""
+    """The letters in front of new numbers unless a subcollection is chosen. See settings.py."""
     return settings.NUMBER_PREFIX
+
+
+# Letters that a spreadsheet would turn into a date when they stand in front of a number.
+MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "SEPT", "OCT", "NOV", "DEC")
+
+# A plant number Talisia gave: letters, a year, a serial, and the plant's own letters.
+NUMBER = re.compile(r"^[A-Za-z]*(\d{4})-(\d+)(?:/|$)")
+
+
+def numbers_given():
+    """Every (year, serial) that is in use or ever was, whatever letters stood in front.
+
+    A number that was ever given is not given again, so those that plants have since
+    lost through renumbering count too.
+    """
+    given = set(Accession.objects.values_list("year", "serial"))
+    for former in Plant.objects.exclude(former_numbers="").values_list("former_numbers", flat=True):
+        for number in former.split():
+            match = NUMBER.match(number)
+            if match:
+                given.add((int(match.group(1)), int(match.group(2))))
+    return given
 
 
 # Letters for the plants within an accession. I and O are left out because they
@@ -121,7 +144,11 @@ class Taxon(Record):
     )
     native_range = models.CharField("where native", max_length=300, blank=True)
     california_native = models.BooleanField(
-        null=True, blank=True, help_text="Unknown if left blank."
+        null=True, blank=True, help_text="Unknown if left blank. Shown on the public page when ticked."
+    )
+    california_endemic = models.BooleanField(
+        default=False,
+        help_text="Native to California and to nowhere else. An endemic plant is a native one too.",
     )
     conservation_status = models.CharField(
         max_length=100, blank=True,
@@ -164,6 +191,11 @@ class Taxon(Record):
     def conservation_level(self):
         """How the status is shown: "danger", "watch", or "" for nothing special."""
         return conservation_level(self.conservation_status)
+
+    def save(self, *args, **kwargs):
+        if self.california_endemic:
+            self.california_native = True  # found nowhere else, so certainly found here
+        super().save(*args, **kwargs)
 
     @property
     def powo_url(self):
@@ -256,6 +288,52 @@ class Location(Record):
         return place
 
 
+class Subcollection(Record):
+    """A part of the collection with letters of its own in front of its plants' numbers.
+
+    The letters say whose plant it is. The rest of a number never changes: every part of
+    the collection draws its numbers from the same run, so a plant can pass from one part
+    to another and only the letters in front change. LR2024-12/A becomes XY2024-12/A.
+    """
+
+    name = models.CharField(max_length=100, help_text="What this part of the collection is called.")
+    prefix = models.CharField(
+        "letters", max_length=8, blank=True, unique=True,
+        help_text="The letters in front of its plants' numbers, for example LR.",
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def label(self):
+        """For a list to choose from: the letters, and the name if it says more."""
+        if not self.prefix or self.name == self.prefix:
+            return self.name
+        return f"{self.prefix} · {self.name}"
+
+    def clean(self):
+        self.prefix = (self.prefix or "").strip().upper()
+        if self.prefix and not (self.prefix.isascii() and self.prefix.isalpha()):
+            raise ValidationError({"prefix": "Letters only, for example LR."})
+        if self.prefix in MONTHS:
+            raise ValidationError({"prefix": "Spreadsheets would read that as a month. Choose other letters."})
+
+    @staticmethod
+    def with_prefix(prefix):
+        """The subcollection with these letters, made now if there is none yet."""
+        found = Subcollection.objects.filter(prefix=prefix).first()
+        return found or Subcollection.objects.create(prefix=prefix, name=prefix or "Collection")
+
+    @staticmethod
+    def default():
+        """Where a new plant goes when nothing else is said: this computer's own letters."""
+        return Subcollection.with_prefix(number_prefix())
+
+
 class Accession(Record):
     """One acquisition: a plant or batch that arrived together from one source."""
 
@@ -268,7 +346,10 @@ class Accession(Record):
     )
     prefix = models.CharField(
         max_length=8, blank=True, default=number_prefix,
-        help_text="The letters in front of the number. They say whose plant it is.",
+        help_text=(
+            "The letters of the subcollection the plants were first entered in. A plant that "
+            "has since passed to another subcollection carries that one's letters instead."
+        ),
     )
     number = models.CharField(max_length=24, unique=True, editable=False)
     taxon = models.ForeignKey(Taxon, on_delete=models.PROTECT, related_name="accessions")
@@ -292,7 +373,9 @@ class Accession(Record):
     class Meta:
         ordering = ["year", "serial"]
         constraints = [
-            models.UniqueConstraint(fields=["prefix", "year", "serial"], name="unique_accession_number")
+            # Whatever the letters: so that a plant can change subcollection and keep the
+            # rest of its number, a year and serial belong to one accession only.
+            models.UniqueConstraint(fields=["year", "serial"], name="unique_accession_year_serial")
         ]
 
     # Set by save(): the number this accession had before, if saving changed it.
@@ -301,18 +384,18 @@ class Accession(Record):
     def __str__(self):
         return self.number
 
+    @property
+    def bare_number(self):
+        """The number without its letters: 2024-12. The part that never changes."""
+        return f"{self.year}-{self.serial}"
+
     @staticmethod
-    def next_serial(year, prefix=None):
-        """The next unused number for a year. A number that was ever given is not given again."""
-        prefix = number_prefix() if prefix is None else prefix
-        highest = Accession.objects.filter(prefix=prefix, year=year).aggregate(m=models.Max("serial"))["m"] or 0
-        start = f"{prefix}{year}-"
-        for former in Plant.objects.filter(former_numbers__contains=start).values_list("former_numbers", flat=True):
-            for number in former.split():
-                serial = number[len(start):].split("/")[0]
-                if number.startswith(start) and serial.isdigit():
-                    highest = max(highest, int(serial))
-        return highest + 1
+    def next_serial(year):
+        """The next unused number for a year, across every subcollection.
+
+        A number that was ever given is not given again.
+        """
+        return max((serial for given, serial in numbers_given() if given == year and serial), default=0) + 1
 
     def save(self, *args, **kwargs):
         if self.extra is None:
@@ -332,7 +415,7 @@ class Accession(Record):
             # is still being entered: the number moves to that year.
             self.year, self.serial = self.date_acquired.year, None
         if self.serial is None:
-            self.serial = Accession.next_serial(self.year, self.prefix)
+            self.serial = Accession.next_serial(self.year)
         self.number = f"{self.prefix}{self.year}-{self.serial}"
         self.renumbered_from = before["number"] if before and before["number"] != self.number else None
         with transaction.atomic():
@@ -347,6 +430,10 @@ class Plant(Record):
     """One individual pot, tree or clump: the thing a label is attached to."""
 
     accession = models.ForeignKey(Accession, on_delete=models.PROTECT, related_name="plants")
+    subcollection = models.ForeignKey(
+        Subcollection, on_delete=models.PROTECT, related_name="plants", blank=True,
+        help_text="The part of the collection the plant belongs to. Its letters start the plant's number.",
+    )
     suffix = models.PositiveSmallIntegerField(
         "position in accession", null=True, blank=True,
         help_text="1 is plant A, 2 is plant B, and so on. Leave blank for the next free letter.",
@@ -508,19 +595,58 @@ class Plant(Record):
         if self.suffix is None:
             highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
             self.suffix = (highest or 0) + 1
+        if self.subcollection_id is None:
+            # Unless told otherwise, a plant belongs where its accession was entered.
+            self.subcollection = Subcollection.with_prefix(self.accession.prefix)
         was = None
         if not self._state.adding:
             was = Plant.objects.filter(pk=self.pk).values_list("number", flat=True).first()
-        # Everything before the slash is the accession; the letters after it are this plant.
-        self.number = f"{self.accession.number}/{plant_letters(self.suffix)}"
+        # The subcollection's letters, then the accession, then this plant's own letters.
+        self.number = f"{self.subcollection.prefix}{self.accession.bare_number}/{plant_letters(self.suffix)}"
         renumbered = bool(was) and was != self.number
         if renumbered:
-            self.former_numbers = " ".join([*self.former_numbers.split(), was])[-300:].lstrip()
+            # The numbers it had before still find it. One it has gone back to is not "before".
+            former = [number for number in self.former_numbers.split() if number not in (was, self.number)]
+            self.former_numbers = " ".join([*former, was])[-300:].lstrip()
             self.label_exported_on = None  # the label shows the number, so a new one is needed
         with transaction.atomic():
             super().save(*args, **kwargs)
-            if renumbered:
+            if renumbered and not self._transferring:
                 self.events.create(date=timezone.localdate(), kind="renumbered", note=f"Was {was}.")
+
+    # Set while transfer() saves, which writes a history line of its own.
+    _transferring = False
+
+    def transfer(self, to, user=None, location=None, note=""):
+        """Pass the plant to another subcollection. Returns the line added to its history.
+
+        Only the letters in front of its number change. Its record, its history, its
+        photos and the QR code on its label stay as they are; the number printed on the
+        label does not, so the plant goes back on the list of plants that need one.
+        `location` is where it is from now on, if the transfer also moved it. A mistaken
+        transfer is put right by transferring the plant back.
+        """
+        was, was_number = self.subcollection, self.number
+        if to == was:
+            raise ValueError(f"{self.number} is already in {to.name}.")
+        notes = [f"From {was.name} to {to.name}."]
+        if location is not None and location != self.location:
+            before = self.location.path if self.location else "no recorded location"
+            notes.append(f"Moved from {before} to {location.path}.")
+            self.location = location
+        self.subcollection = to
+        self._transferring = True
+        try:
+            with transaction.atomic():
+                self.save()
+                notes.insert(1, f"Was {was_number}; now {self.number}.")
+                if note:
+                    notes.append(note)
+                return self.events.create(
+                    date=timezone.localdate(), user=user, kind="transferred", note=" ".join(notes)
+                )
+        finally:
+            self._transferring = False
 
 
 class Event(Record):

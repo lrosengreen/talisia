@@ -14,6 +14,9 @@ class Command(BaseCommand):
 
         worker, _ = Group.objects.get_or_create(name="Worker")
         codenames = [f"{action}_{model}" for model in WORKER_MODELS for action in WORKER_ACTIONS]
+        # The parts of the collection are set up by a manager. A worker passes a plant from
+        # one to another on the plant's page, which needs no more than changing a plant.
+        codenames.append("view_subcollection")
         worker.permissions.set(everything.filter(codename__in=codenames))
 
         manager, _ = Group.objects.get_or_create(name="Manager")

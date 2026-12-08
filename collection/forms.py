@@ -8,14 +8,14 @@ from django.utils import timezone
 
 from . import checklist, choices, conservation
 from .family_groups import group_for
-from .models import Accession, Family, Location, Plant, Source, Taxon, this_year
+from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, this_year
 from .names import clean_range, clean_text, parse_name
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
 # Looked up by Talisia itself, and so only on the Edit page, for putting right.
 CONSERVATION_FIELDS = ("conservation_status", "conservation_authority")
 ACQUISITION_FIELDS = (
-    "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
+    "subcollection", "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
     "legacy_number",
     "value", "value_basis", "description", "notes",
 )
@@ -250,6 +250,10 @@ class AddPlantForm(forms.Form):
     name_status = forms.CharField(required=False, widget=forms.HiddenInput)
 
     # This acquisition
+    subcollection = forms.ModelChoiceField(
+        Subcollection.objects.all(), empty_label=None,
+        help_text="Whose plant it is. Its letters go in front of the plant's number.",
+    )
     id_qualifier = forms.CharField(
         label="Doubt about the name", max_length=20, required=False,
         help_text="Leave blank if the name is certain. Otherwise ?, cf. or aff.",
@@ -282,6 +286,9 @@ class AddPlantForm(forms.Form):
     def __init__(self, *args, with_values=False, new_locations=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].label_from_instance = lambda place: place.path
+        self.fields["subcollection"].label_from_instance = lambda part: part.label
+        if Subcollection.objects.count() < 2:  # nothing to choose between
+            del self.fields["subcollection"]
         if not with_values:
             del self.fields["value"], self.fields["value_basis"]
         if not new_locations:  # only for people allowed to add locations
@@ -345,14 +352,15 @@ class AddPlantForm(forms.Form):
         source = source_named(data["source"])
         location = chosen_location(data)
         acquired = data["date_acquired"]
+        part = data.get("subcollection") or Subcollection.default()
         accession = Accession.objects.create(
-            year=acquired.year if acquired else this_year(),
+            year=acquired.year if acquired else this_year(), prefix=part.prefix,
             taxon=taxon, id_qualifier=data["id_qualifier"].strip(), date_acquired=acquired,
             source=source, received_as=data["received_as"], description=data["description"].strip(),
         )
         return [
             Plant.objects.create(
-                accession=accession, location=location, notes=data["notes"].strip(),
+                accession=accession, subcollection=part, location=location, notes=data["notes"].strip(),
                 value=data.get("value"), value_basis=data.get("value_basis", ""),
                 legacy_number=self.old_numbers[position],
             )
@@ -403,7 +411,9 @@ class AddToAccessionForm(forms.Form):
         location = chosen_location(data)
         return [
             Plant.objects.create(
-                accession=parent.accession,
+                # In the subcollection of the plant they were added from, which may not be
+                # the one the accession was first entered in.
+                accession=parent.accession, subcollection=parent.subcollection,
                 propagated_from=parent if data["origin"] == "propagated" else None,
                 location=location, notes=data["notes"].strip(), legacy_number=self.old_numbers[position],
             )
@@ -656,6 +666,54 @@ class EditPlantForm(forms.Form):
             )
         self.plant = plant
         return told
+
+
+class TransferForm(forms.Form):
+    """Passing a plant to another subcollection, with any of its accession that go too."""
+
+    to = forms.ModelChoiceField(Subcollection.objects.none(), label="Transfer to", empty_label=None)
+    others = forms.ModelMultipleChoiceField(
+        Plant.objects.none(), label="Also transfer", required=False, widget=forms.CheckboxSelectMultiple,
+        help_text="The other plants of this accession that are in the same subcollection now.",
+    )
+    location = forms.ModelChoiceField(
+        Location.objects.select_related("parent"), required=False, empty_label="It stays where it is",
+        label="Where it is going",
+    )
+    new_location = NewLocationField()
+    note = forms.CharField(required=False, max_length=300)
+
+    def __init__(self, *args, plant, new_locations=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.plant = plant
+        elsewhere = Subcollection.objects.exclude(pk=plant.subcollection_id)
+        self.fields["to"].queryset = elsewhere
+        self.fields["to"].label_from_instance = lambda part: part.label
+        if len(elsewhere) == 1:
+            self.fields["to"].initial = elsewhere[0]
+        together = plant.accession.plants.filter(subcollection=plant.subcollection).exclude(pk=plant.pk)
+        self.fields["others"].queryset = together
+        self.fields["others"].label_from_instance = lambda other: (
+            other.number + (f" · {other.location.path}" if other.location else "")
+            + ("" if other.in_collection else f" · {other.get_status_display().lower()}")
+        )
+        if not together.exists():
+            del self.fields["others"]
+        self.fields["location"].label_from_instance = lambda place: place.path
+        if not new_locations:
+            del self.fields["new_location"]
+
+    @transaction.atomic
+    def save(self, user=None):
+        """Transfer the plants. Returns them with what each was called before: (plant, old number)."""
+        data = self.cleaned_data
+        location = chosen_location(data)
+        done = []
+        for plant in [self.plant, *data.get("others", [])]:
+            was = plant.number
+            plant.transfer(data["to"], user=user, location=location, note=clean_text(data["note"]))
+            done.append((plant, was))
+        return done
 
 
 def moved_note(was, now):

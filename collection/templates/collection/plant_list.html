@@ -13,6 +13,14 @@
       <option value="{{ value }}" {% if params.status == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
+  {% if subcollections %}
+  <select name="sub" aria-label="Subcollection">
+    <option value="">Any subcollection</option>
+    {% for part in subcollections %}
+      <option value="{{ part.pk }}" {% if params.sub == part.pk|stringformat:"s" %}selected{% endif %}>{{ part.label }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
   <select name="location" aria-label="Location">
     <option value="">Any location</option>
     {% for location in locations %}
