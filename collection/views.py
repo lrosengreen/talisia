@@ -6,7 +6,7 @@ import re
 import tempfile
 import uuid
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -30,7 +30,7 @@ from .family_groups import group_for
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, suggestions, tidy_name,
 )
-from .models import Family, Location, Photo, Plant, Source, Taxon
+from .models import ROUGHEST_POSITION, Family, Location, Photo, Plant, Source, Taxon
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -59,6 +59,7 @@ MISSING = {
     "common_name": ("No common name", Q(accession__taxon__common_name="")),
     "native_range": ("No native range", Q(accession__taxon__native_range="")),
     "photo": ("No photo", Q(photos__isnull=True)),
+    "position": ("No position", Q(latitude__isnull=True) | Q(longitude__isnull=True)),
     # Not missing for every plant: only a name too long to fit on a label needs a shorter
     # one. Worked out when asked, because how long is too long is a setting.
     "label_name": ("Name too long for a label", lambda: name_too_long()),
@@ -155,10 +156,11 @@ def plant_list(request):
     if request.session.get("plant_list") != request.get_full_path():
         request.session["plant_list"] = request.get_full_path()
     # Looking for what plants lack is for filling it in, so there a plant's number opens the
-    # Edit page, which returns to this list. Photos are added on the plant's own page.
+    # Edit page, which returns to this list. Photos are added on the plant's own page, and
+    # a position is found by standing at the plant and marking it as here.
     gap = request.GET.get("missing", "")
     to_edit = (
-        gap in dict(missing_choices(with_values)) and gap != "photo"
+        gap in dict(missing_choices(with_values)) and gap not in ("photo", "position")
         and request.user.has_perm("collection.change_plant")
     )
     counts = plants.order_by().aggregate(
@@ -197,7 +199,7 @@ def plants_csv(plants, with_values):
     ]
     if with_values:
         header += ["Value", "Value Basis"]
-    header += ["Last Checked", "Notes", "UUID"]
+    header += ["Last Checked", "Latitude", "Longitude", "Position Accuracy (m)", "Notes", "UUID"]
     writer = csv.writer(response)
     writer.writerow(header)
     yes_no = {True: "yes", False: "no", None: ""}
@@ -214,7 +216,12 @@ def plants_csv(plants, with_values):
         ]
         if with_values:
             row += ["" if plant.value is None else plant.value, plant.get_value_basis_display()]
-        row += [plant.last_checked or "", plant.notes, plant.id]
+        row += [
+            plant.last_checked or "",
+            "" if plant.latitude is None else plant.latitude, "" if plant.longitude is None else plant.longitude,
+            "" if plant.gps_accuracy_m is None else plant.gps_accuracy_m,
+            plant.notes, plant.id,
+        ]
         writer.writerow(row)
     return response
 
@@ -246,6 +253,7 @@ def plant_detail(request, pk):
         pk=pk,
     )
     return render(request, "collection/plant_detail.html", {
+        "roughest_position": ROUGHEST_POSITION,
         "plant": plant,
         "accession": plant.accession,
         "taxon": plant.accession.taxon,
@@ -414,6 +422,27 @@ def conservation_page(request):
     })
 
 
+# Positions
+
+def position_sent(request):
+    """Where a phone said it was when a form was sent: (latitude, longitude, accuracy in
+    metres), or None if it said nothing that can be used.
+
+    The page fills these in only on a device where someone chose to record positions.
+    """
+    try:
+        latitude, longitude, accuracy = (
+            Decimal(request.POST[name].strip()) for name in ("latitude", "longitude", "accuracy")
+        )
+    except (KeyError, InvalidOperation):
+        return None
+    if not (latitude.is_finite() and longitude.is_finite() and accuracy.is_finite()):
+        return None
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180 and 0 < accuracy <= ROUGHEST_POSITION):
+        return None
+    return latitude.quantize(Decimal("0.000001")), longitude.quantize(Decimal("0.000001")), accuracy.quantize(Decimal("0.1"))
+
+
 # Inventory checks
 
 def _location(value):
@@ -455,15 +484,21 @@ def plant_check(request, pk):
                 note=request.POST.get("note", "").strip(),
                 location=location,
             )
+            # Whoever says a plant is here is standing at it.
+            position = position_sent(request) if result in ("present", "wrong_location") else None
+            placed = bool(position) and plant.take_position(*position, moved=result == "wrong_location")
+            if placed:
+                plant.save()
     except (ValueError, ValidationError) as problem:
         text = problem.messages[0] if isinstance(problem, ValidationError) else problem
         messages.error(request, f"{plant.number}: nothing recorded. {text}")
     else:
         found = event.get_result_display().lower()
+        where = f" Its position was saved, to within {plant.gps_accuracy_m:.0f} m." if placed else ""
         if getattr(event, "repeated", False):
-            messages.info(request, f"{plant.number} was already recorded as {found} today.")
+            messages.info(request, f"{plant.number} was already recorded as {found} today.{where}")
         else:
-            messages.success(request, f"{plant.number} recorded as {found}.")
+            messages.success(request, f"{plant.number} recorded as {found}.{where}")
     return _back(request, plant, anchor=f"#p-{plant.pk}")
 
 
@@ -531,6 +566,7 @@ def check(request):
         place_id=location.pk if location else "none",
         plants=plants, totals=totals, todo_only=todo_only,
     )
+    context["roughest_position"] = ROUGHEST_POSITION
     return render(request, "collection/check_location.html", context)
 
 
@@ -832,7 +868,16 @@ def add_plant(request):
         if form.is_valid():
             plants = form.save()
             numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
-            messages.success(request, f"Added {numbers}: {plants[0].accession.taxon.full_name}.")
+            position = position_sent(request)
+            if position:
+                # Plants that arrive together are put down together.
+                for plant in plants:
+                    plant.take_position(*position)
+                    plant.save()
+            messages.success(request, (
+                f"Added {numbers}: {plants[0].accession.taxon.full_name}."
+                + (f" Position saved, to within {position[2]:.0f} m." if position else "")
+            ))
             request.session.pop("label_reading", None)
             if with_photos:
                 _save_photos(request, plants[0])
@@ -864,6 +909,7 @@ def add_plant(request):
                 "Where you put the last plant you added. Change it if this one is going somewhere else."
             )
     return render(request, "collection/add_plant.html", {
+        "roughest_position": ROUGHEST_POSITION,
         "name": name,
         "label_reader": label_reader.available(),
         "form": form,

@@ -229,7 +229,7 @@ class PlantAdmin(RecordAdmin):
     )
     list_select_related = ("accession__taxon", "location__parent")
     autocomplete_fields = ("accession", "location", "propagated_from")
-    readonly_fields = ("number", "former_numbers", "id")
+    readonly_fields = ("number", "former_numbers", "id", "position_recorded")
     inlines = [EventInline]
     fieldsets = [
         (None, {"fields": (
@@ -240,7 +240,7 @@ class PlantAdmin(RecordAdmin):
         )}),
         ("Value", {"fields": VALUE_FIELDS}),
         ("Map position", {"classes": ("collapse",), "fields": (
-            ("latitude", "longitude"), "gps_accuracy_m",
+            ("latitude", "longitude"), "gps_accuracy_m", "position_recorded",
         )}),
         ("Label and public pages", {"fields": ("label_exported_on", "is_public", "id")}),
         ("Notes", {"fields": ("notes", "extra")}),

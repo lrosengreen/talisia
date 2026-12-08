@@ -5,7 +5,9 @@
                          Source        Event
 """
 
+import math
 import uuid
+from urllib.parse import quote
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -80,6 +82,17 @@ def conservation_level(status):
     if not words or any(phrase in words for phrase in NOT_SPECIAL):
         return ""
     return "danger" if "endangered" in words or "extinct" in words else "watch"
+
+
+# A position less exact than this many metres says too little to be worth keeping.
+ROUGHEST_POSITION = 100
+
+
+def metres_between(latitude, longitude, other_latitude, other_longitude):
+    """The distance between two positions near each other, in metres."""
+    lat1, lon1, lat2, lon2 = map(math.radians, map(float, (latitude, longitude, other_latitude, other_longitude)))
+    east = (lon2 - lon1) * math.cos((lat1 + lat2) / 2)
+    return 6_371_000 * math.hypot(east, lat2 - lat1)
 
 
 class Taxon(Record):
@@ -363,7 +376,11 @@ class Plant(Record):
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     gps_accuracy_m = models.DecimalField(
-        "GPS accuracy (m)", max_digits=6, decimal_places=1, null=True, blank=True
+        "GPS accuracy (m)", max_digits=6, decimal_places=1, null=True, blank=True,
+        help_text="How far out the position may be, as the phone that found it reckoned.",
+    )
+    position_recorded = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text="When the position was last found.",
     )
     last_checked = models.DateField(null=True, blank=True)
     last_check_result = models.CharField(
@@ -420,6 +437,32 @@ class Plant(Record):
     def qr_url(self):
         """The permanent address encoded in this plant's QR code."""
         return f"{settings.PUBLIC_URL}/p/{self.pk}"
+
+    @property
+    def map_url(self):
+        """An address that shows the plant's position on a map, for staff."""
+        if self.latitude is None or self.longitude is None:
+            return ""
+        return f"https://maps.apple.com/?ll={self.latitude},{self.longitude}&q={quote(self.number, safe='')}"
+
+    def take_position(self, latitude, longitude, accuracy, moved=False):
+        """Note where the plant is, as a phone found it. Returns whether that was kept.
+
+        Every fix comes with how far out it may be: a few metres under open sky, tens of
+        metres under glass. So a position already recorded gives way only when there is
+        reason: the new one is at least as exact; or the plant has been moved; or the two
+        are further apart than their doubts allow, which means the plant is not where it
+        was. Otherwise the more exact one stays. Call save() afterwards.
+        """
+        if self.latitude is not None and self.longitude is not None and not moved:
+            if self.gps_accuracy_m is None:
+                return False  # typed in by hand, so known better than a phone knows it
+            apart = metres_between(self.latitude, self.longitude, latitude, longitude)
+            if accuracy > self.gps_accuracy_m and apart <= float(accuracy + self.gps_accuracy_m):
+                return False
+        self.latitude, self.longitude, self.gps_accuracy_m = latitude, longitude, accuracy
+        self.position_recorded = timezone.now()
+        return True
 
     def record_check(self, result, user=None, note="", location=None):
         """Record an inventory check and bring the plant's record into line with it.

@@ -13,7 +13,7 @@
 </p>
 
 {% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" %}
-<form class="panel check" method="post" action="{% url 'plant_check' plant.pk %}">
+<form class="panel check" method="post" action="{% url 'plant_check' plant.pk %}" data-position="{{ roughest_position }}">
   {% csrf_token %}
   <h2>Inventory check</h2>
   <p class="muted">
@@ -42,6 +42,7 @@
   </details>
   {% endif %}
   <textarea name="note" rows="1" placeholder="Note (optional)" aria-label="Note"></textarea>
+  <p class="position" data-position-status hidden></p>
 </form>
 {% endif %}{% endif %}
 
@@ -74,6 +75,7 @@
   {% elif taxon.conservation_checked %}<dt>Conservation</dt><dd><span class="muted">no listing found{% if taxon.conservation_note %}: {{ taxon.conservation_note }}{% endif %}</span></dd>
   {% else %}<dt>Conservation</dt><dd><span class="muted">not looked up yet</span></dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
+  <dt>Position</dt><dd>{% if plant.map_url %}<a href="{{ plant.map_url }}" target="_blank" rel="noopener">{{ plant.latitude }}, {{ plant.longitude }}</a>{% if plant.gps_accuracy_m is not None %} <span class="muted">to within {{ plant.gps_accuracy_m|floatformat:0 }} m</span>{% endif %}{% if plant.position_recorded %} <span class="muted">· found {{ plant.position_recorded|date:"j M Y" }}</span>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
   <dt>Acquired</dt><dd>{{ accession.date_acquired|default:"date unknown" }}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}

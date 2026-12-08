@@ -41,6 +41,8 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .status-danger { color: var(--bad); font-weight: 600; }
   .status-watch { color: var(--warn); font-weight: 600; }
+  .position { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .position.ready { color: var(--accent); }
   .plantno { font-variant-numeric: tabular-nums; white-space: nowrap; }  /* a plant's number: a name, not an amount */
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; background: var(--panel); }
@@ -172,6 +174,79 @@ document.querySelectorAll("input[data-limit]").forEach(function (box) {
   box.addEventListener("input", show);
   show();
 });
+</script>
+<script>
+// Where the person is standing, for a form that records where a plant is: an inventory
+// check, or a new plant. The phone is asked only on a device where someone has chosen
+// "Record positions", because a desk computer's idea of where it is says nothing about
+// where the plant is. The page works without any of this.
+(function () {
+  var forms = document.querySelectorAll("form[data-position]");
+  var lines = document.querySelectorAll("[data-position-status]");
+  if (!forms.length || !lines.length || !navigator.geolocation) return;
+  var limit = Number(forms[0].dataset.position) || 100, on = false, watching = null, found = 0;
+  var KEY = "talisia-record-positions";
+
+  var boxes = [];
+  forms.forEach(function (form) {
+    ["latitude", "longitude", "accuracy"].forEach(function (name) {
+      var box = document.createElement("input");
+      box.type = "hidden"; box.name = name;
+      form.appendChild(box);
+      boxes.push(box);
+    });
+    // A position found a while ago may be of somewhere else by now.
+    form.addEventListener("submit", function () { if (Date.now() - found > 120000) fill("", "", ""); });
+  });
+  function fill(latitude, longitude, accuracy) {
+    boxes.forEach(function (box) {
+      box.value = {latitude: latitude, longitude: longitude, accuracy: accuracy}[box.name];
+    });
+  }
+  function say(text, button, good) {
+    lines.forEach(function (line) {
+      line.hidden = false;
+      line.textContent = text + " ";
+      line.classList.toggle("ready", Boolean(good));
+      var toggle = document.createElement("button");
+      toggle.type = "button"; toggle.className = "link"; toggle.textContent = button;
+      toggle.addEventListener("click", on ? stop : start);
+      line.appendChild(toggle);
+    });
+  }
+  function stop() {
+    if (watching !== null) navigator.geolocation.clearWatch(watching);
+    watching = null;
+    on = false;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    fill("", "", "");
+    say("Positions are not being recorded on this device.", "Record positions");
+  }
+  function start() {
+    try { localStorage.setItem(KEY, "on"); } catch (e) {}
+    on = true;
+    say("Finding where you are…", "Stop");
+    watching = navigator.geolocation.watchPosition(function (fix) {
+      var accuracy = fix.coords.accuracy;
+      found = Date.now();
+      if (accuracy > limit) {
+        fill("", "", "");
+        say("Your position is only known to within " + Math.round(accuracy) + " m here, which is too rough to save.", "Stop");
+      } else {
+        fill(fix.coords.latitude.toFixed(6), fix.coords.longitude.toFixed(6), accuracy.toFixed(1));
+        say("Your position, to within " + Math.max(1, Math.round(accuracy)) + " m, will be saved with the plant.", "Stop", true);
+      }
+    }, function (problem) {
+      fill("", "", "");
+      say(problem.code === 1
+        ? "This device does not let Talisia use its position. Allow it for this site in the browser's settings."
+        : "No position can be found here just now.", "Stop");
+    }, {enableHighAccuracy: true, maximumAge: 5000, timeout: 30000});
+  }
+  var wanted = false;
+  try { wanted = localStorage.getItem(KEY) === "on"; } catch (e) {}
+  if (wanted) start(); else say("Positions are not being recorded on this device.", "Record positions");
+})();
 </script>
 </body>
 </html>

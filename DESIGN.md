@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 27, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** draft 28, 2026-12-07. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -37,7 +37,7 @@ and testing use the author's own plant collection.
 | Taxonomy | Names checked against a local copy of Kew's World Checklist of Vascular Plants; every suggestion can be overridden |
 | Adding plants | One Add plant screen checks the name and creates the family, name, source and accession as needed |
 | Locations | Nested named places, created by typing them where they are needed; outdoor plants will carry GPS points |
-| Mapping | Map of outdoor plants and GPS capture from a phone; planned, not built (phase 4) |
+| Mapping | Every plant's position, indoors and out, is captured from a phone when it is marked as here or added (§10); positions are for staff only. A map is planned, not built (phase 4) |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
 | Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login |
@@ -574,7 +574,7 @@ option of offline support open without committing to it.
 | 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report | Built |
 | 2 | Name checking against Kew's World Checklist of Vascular Plants | Built, except a review of names already recorded |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
-| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not started |
+| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Position capture is built, for all plants; the map is not |
 | 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
 | 6 | Swift iPhone app | Not started |
 
@@ -926,6 +926,34 @@ lost: the history lines stayed, without the name. What was changed:
 What made the cause findable is worth keeping: copies of the database that can be compared
 with one another, and a request log with the time and address of every change.
 
+### Positions (2026-12-07)
+
+Every plant is to be mapped, indoors and out, so that staff who do not know the collection
+can find a plant. Collecting the positions comes first; a map comes when there are
+positions to draw.
+
+- **Where it comes from.** The phone of whoever is standing at the plant: when a plant is
+  marked *Here*, when it is moved to another place, and when a new plant is added. The
+  browser asks the phone where it is (this needs HTTPS, which the site has) and the
+  position travels with the form. Nothing else is asked of the person.
+- **Chosen per device.** A phone is asked only where someone has tapped *Record
+  positions*, which that phone then remembers. A desk computer's idea of where it is says
+  nothing about where a plant is, so it is not asked unless someone chooses that.
+- **Every position has its doubt.** The phone says how far out it may be: a few metres
+  under open sky, tens of metres under glass. That is stored with the position and shown
+  beside it. A fix rougher than 100 m is not kept.
+- **Which fix wins.** A position already recorded gives way to a new one when the new one
+  is at least as exact, when the plant has been moved, or when the two are further apart
+  than their doubts allow, which means the plant is not where it was. Otherwise the more
+  exact one stays, so a rough fix indoors never spoils a good one. A position typed in by
+  hand in Edit records is never replaced by a phone.
+- **Private.** Positions are shown on the plant's working page, with a link to a map, and
+  are in the CSV download. They are never on the public page or in the label file.
+- **Finding the plants still to do:** *Missing… → No position* on the plant list.
+- Not built: the map itself, positions for locations (a bench or a room, which would give
+  indoor plants a place more exact than a phone can find), and putting a plant on a map by
+  hand.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -938,7 +966,7 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for the plant list only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.
-- **The map and GPS** (phase 4), the **public catalogue** (phase 5; the plant page from a QR
+- **The map** (phase 4; positions are being collected), the **public catalogue** (phase 5; the plant page from a QR
   code is built) and the **Swift app** with its API (phase 6).
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of
   existing pictures.

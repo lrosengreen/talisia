@@ -2956,3 +2956,145 @@ class EditRecordsSafetyTests(TestCase):
         self.assertTrue(User.objects.filter(pk=self.boss.pk).exists())
         # An administrator who is switched off is not the last of anything, and may go.
         self.assertTrue(may_be_deleted(User.objects.get(pk=self.second.pk), by=staff))
+
+
+@override_settings(NUMBER_PREFIX="LR")
+class PositionTests(TestCase):
+    """Where a plant is, as found by the phone of whoever marks it as here or adds it."""
+
+    HERE = {"latitude": "37.335210", "longitude": "-121.881040", "accuracy": "4.6"}
+
+    @classmethod
+    def setUpTestData(cls):
+        family = Family.objects.create(name="Araceae", group="monocot")
+        cls.taxon = Taxon.objects.create(full_name="Monstera deliciosa", botanical_name="Monstera deliciosa", family=family)
+        cls.bench = Location.objects.create(name="Bench 1")
+        cls.shelf = Location.objects.create(name="Shelf 2")
+        cls.plant = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.taxon), location=cls.bench)
+        cls.other = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.taxon), location=cls.bench)
+        cls.worker = user_with("worker", "add_event", "add_plant", "view_values")
+
+    def setUp(self):
+        self.client.force_login(self.worker)
+        self.check = reverse("plant_check", args=[self.plant.pk])
+
+    def position(self):
+        plant = Plant.objects.get(pk=self.plant.pk)
+        return plant.latitude, plant.longitude, plant.gps_accuracy_m
+
+    def test_marking_a_plant_as_here_saves_where_the_phone_is(self):
+        page = self.client.post(self.check, {"result": "present", **self.HERE}, follow=True)
+        self.assertEqual(self.position(), (Decimal("37.335210"), Decimal("-121.881040"), Decimal("4.6")))
+        self.assertIsNotNone(Plant.objects.get(pk=self.plant.pk).position_recorded)
+        self.assertContains(page, "Its position was saved, to within 5 m.")
+        # The plant's page shows it to staff, with a way to see it on a map.
+        self.assertContains(page, "37.335210, -121.881040")
+        self.assertContains(page, "https://maps.apple.com/?ll=37.335210,-121.881040")
+        self.assertContains(page, "to within 5 m")
+
+    def test_without_a_position_a_check_is_recorded_as_before(self):
+        page = self.client.post(self.check, {"result": "present"}, follow=True)
+        self.assertEqual(self.position(), (None, None, None))
+        self.assertNotContains(page, "position was saved")
+        self.assertContains(page, "not recorded")
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).last_check_result, "present")
+
+    def test_not_found_and_dead_save_no_position(self):
+        for result in ("not_found", "dead"):
+            self.client.post(self.check, {"result": result, **self.HERE})
+            self.assertEqual(self.position(), (None, None, None), result)
+
+    def test_what_cannot_be_a_position_is_left_out_and_the_check_still_counts(self):
+        for wrong in (
+            {"latitude": "north", "longitude": "-121.88", "accuracy": "5"},
+            {"latitude": "97", "longitude": "-121.88", "accuracy": "5"},
+            {"latitude": "37.3", "longitude": "-221.88", "accuracy": "5"},
+            {"latitude": "37.3", "longitude": "-121.88", "accuracy": "0"},
+            {"latitude": "37.3", "longitude": "-121.88", "accuracy": "101"},   # too rough to be worth keeping
+            {"latitude": "37.3", "longitude": "-121.88", "accuracy": "NaN"},
+            {"latitude": "37.3", "longitude": "-121.88"},
+            {"latitude": "", "longitude": "", "accuracy": ""},
+        ):
+            self.client.post(self.check, {"result": "present", "note": str(wrong), **wrong})
+            self.assertEqual(self.position(), (None, None, None), wrong)
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).events.count(), 8)
+        # A hundred metres exactly is the roughest that is kept.
+        self.client.post(self.check, {"result": "present", "note": "edge", "latitude": "37.3", "longitude": "-121.88", "accuracy": "100"})
+        self.assertEqual(self.position()[2], Decimal("100.0"))
+
+    def test_the_more_exact_position_is_the_one_kept(self):
+        self.client.post(self.check, {"result": "present", **self.HERE}, follow=True)  # and its message read
+        # A rougher fix of about the same spot, as under glass on another day, changes nothing.
+        rough = {"latitude": "37.335300", "longitude": "-121.881100", "accuracy": "35"}
+        page = self.client.post(self.check, {"result": "present", "note": "again", **rough}, follow=True)
+        self.assertEqual(self.position()[2], Decimal("4.6"))
+        self.assertNotContains(page, "position was saved")
+        # A more exact one replaces it.
+        fine = {"latitude": "37.335215", "longitude": "-121.881045", "accuracy": "3.1"}
+        self.client.post(self.check, {"result": "present", "note": "third", **fine})
+        self.assertEqual(self.position(), (Decimal("37.335215"), Decimal("-121.881045"), Decimal("3.1")))
+
+    def test_a_position_that_disagrees_means_the_plant_has_moved(self):
+        self.client.post(self.check, {"result": "present", **self.HERE})
+        # About 300 m away and rougher: further apart than the two doubts allow.
+        far = {"latitude": "37.338000", "longitude": "-121.881040", "accuracy": "20"}
+        self.client.post(self.check, {"result": "present", "note": "elsewhere", **far})
+        self.assertEqual(self.position(), (Decimal("37.338000"), Decimal("-121.881040"), Decimal("20.0")))
+
+    def test_moving_a_plant_takes_the_new_position_however_rough(self):
+        self.client.post(self.check, {"result": "present", **self.HERE})
+        rough = {"latitude": "37.335300", "longitude": "-121.881100", "accuracy": "35"}
+        self.client.post(self.check, {"result": "wrong_location", "location": str(self.shelf.pk), **rough})
+        self.assertEqual(Plant.objects.get(pk=self.plant.pk).location, self.shelf)
+        self.assertEqual(self.position()[2], Decimal("35.0"))
+
+    def test_a_position_typed_in_by_hand_is_not_replaced_by_a_phone(self):
+        Plant.objects.filter(pk=self.plant.pk).update(latitude=Decimal("37.3"), longitude=Decimal("-121.9"))
+        self.client.post(self.check, {"result": "present", **self.HERE})
+        self.assertEqual(self.position(), (Decimal("37.300000"), Decimal("-121.900000"), None))
+
+    def test_checking_a_whole_location_saves_each_plant_where_it_was_ticked(self):
+        listing = reverse("check") + f"?location={self.bench.pk}"
+        page = self.client.get(listing)
+        self.assertContains(page, 'data-position="100"')
+        self.assertContains(page, "data-position-status")
+        self.client.post(reverse("plant_check", args=[self.other.pk]), {"result": "present", "next": listing, **self.HERE})
+        self.assertEqual(Plant.objects.get(pk=self.other.pk).latitude, Decimal("37.335210"))
+        self.assertIsNone(Plant.objects.get(pk=self.plant.pk).latitude)
+
+    def test_a_new_plant_is_put_where_it_was_added(self):
+        page = self.client.get(reverse("add_plant"), {"name": "Monstera deliciosa"})
+        self.assertContains(page, 'data-position="100"')
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        added = self.client.post(reverse("add_plant"), {**data, "count": "2", **self.HERE}, follow=True)
+        self.assertContains(added, "Position saved, to within 5 m.")
+        new = Plant.objects.exclude(pk__in=[self.plant.pk, self.other.pk])
+        self.assertEqual({(plant.latitude, plant.longitude) for plant in new}, {(Decimal("37.335210"), Decimal("-121.881040"))})
+        self.assertEqual(new.count(), 2)
+
+    def test_positions_are_for_staff_only(self):
+        self.client.post(self.check, {"result": "present", **self.HERE})
+        self.client.logout()
+        page = self.client.get(f"/p/{self.plant.pk}")
+        self.assertEqual(page.status_code, 200)
+        for private in ("37.335", "121.881", "maps.apple", "Position"):
+            self.assertNotContains(page, private)
+
+    def test_the_list_finds_plants_with_no_position_and_the_file_has_the_positions(self):
+        self.client.post(self.check, {"result": "present", **self.HERE})
+        page = self.client.get(reverse("plant_list"), {"missing": "position"})
+        self.assertEqual(list(page.context["page"].object_list), [self.other])
+        # Its number leads to the plant's page, where marking it as here finds the position.
+        self.assertContains(page, f'<a href="{self.other.get_absolute_url()}">{self.other.number}</a>', html=True)
+        import csv
+        text = self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode("utf-8-sig")
+        rows = {row["Number"]: row for row in csv.DictReader(io.StringIO(text))}
+        mapped = rows[self.plant.number]
+        self.assertEqual((mapped["Latitude"], mapped["Longitude"], mapped["Position Accuracy (m)"]), ("37.335210", "-121.881040", "4.6"))
+        self.assertEqual(rows[self.other.number]["Latitude"], "")
+
+    def test_distances_are_worked_out_in_metres(self):
+        from .models import metres_between
+        self.assertAlmostEqual(metres_between("37.335210", "-121.881040", "37.338000", "-121.881040"), 310, delta=2)
+        self.assertAlmostEqual(metres_between("37.335210", "-121.881040", "37.335210", "-121.880000"), 92, delta=2)
+        self.assertEqual(metres_between("37.3", "-121.9", "37.3", "-121.9"), 0)

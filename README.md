@@ -143,6 +143,16 @@ by one. A wrong tap is fixed by checking the plant again.
 Pressing the same button twice for a plant on the same day adds only one entry to its
 history. A different answer, or a note, is always recorded.
 
+**Positions.** On a phone, tap *Record positions* under the inventory check once; that phone
+then sends where it is whenever you mark a plant as here, move it or add a new one, and
+the page says how exact the position is before you save. Outdoors that is a few metres;
+under glass it can be tens of metres, and Talisia keeps the more exact position when two
+agree. A plant's page shows its position to staff with a link to a map, the CSV download
+includes it, and *Missing… → No position* finds the plants not yet mapped. Positions are
+never shown to the public. The first time, the phone asks whether talisia.org may use
+its location; on an iPhone, setting Location to *Allow* in Safari's settings stops it
+asking every time.
+
 **Editing.** *Edit* on a plant's page changes its name, its acquisition and the plant
 itself on one screen. To give a plant a different name, type it and choose Check name; the
 page then asks whether only this accession is meant or every plant of the old name. To work
