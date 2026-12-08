@@ -4,6 +4,9 @@ from django.views.generic import TemplateView
 
 from collection import views
 
+# An address that leads nowhere: see views.not_found.
+handler404 = "collection.views.not_found"
+
 # Everything a person works in lives under /collection/. Two addresses stay at
 # the top level: the bare domain, and the short link printed in QR codes.
 urlpatterns = [

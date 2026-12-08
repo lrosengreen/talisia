@@ -1027,6 +1027,25 @@ between them often, in both directions. Each part needs letters of its own on it
   letters its number already had, and changes no number.
 - Not built: limiting a login to one part, and transferring a whole filtered list at once.
 
+### The public pages checked for accessibility (2026-12-08)
+
+The pages a visitor sees without logging in (the front page, a plant's page, the pages
+for a label or an address that leads nowhere) were checked against WCAG 2.1 level AA, the
+standard the ADA rule for public institutions names. They pass on what matters most:
+every image has alternative text, all text has enough contrast in light and dark, the
+photos can be gone through from the keyboard, nothing scrolls sideways on a narrow
+screen, and zooming is not blocked. No screen reader was run.
+
+- **Fixed:** each public page now marks its main part, with the link home in a header
+  and the footer after it, so a screen reader can go straight to the plant.
+- **Fixed, and not about accessibility:** a mistyped address showed a visitor the staff
+  "not found" page, whose links led to the login. A visitor now gets a public page that
+  leads only to the front page; someone logged in still gets the way back to the list.
+- **Left for later, by choice,** to keep Talisia simple: a description of its own for
+  each photo (every photo's text is "Photo of" and the name); saying aloud which photo
+  is showing when another is chosen; a bolder outline on whatever has the keyboard's
+  attention; and tying the front page's caption to its photo.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

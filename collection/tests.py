@@ -3476,6 +3476,40 @@ class SubcollectionMigrationTests(TransactionTestCase):
             MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
 
+class PublicStructureTests(TestCase):
+    """What a visitor who is not logged in is shown, and how it is laid out for a screen reader."""
+
+    def test_an_address_that_leads_nowhere_does_not_lead_a_visitor_to_the_login(self):
+        for address in ("/nothing-here", "/collection/nothing-here/", "/p/x/photos/00000000-0000-4000-8000-000000000000/full.jpg"):
+            page = self.client.get(address)
+            self.assertEqual(page.status_code, 404, address)
+            self.assertTemplateUsed(page, "collection/public_404.html")
+            self.assertContains(page, "That page does not exist", status_code=404)
+            # The only link is the one to the front page.
+            self.assertNotContains(page, 'href="/collection', status_code=404)
+            self.assertNotContains(page, "Log in", status_code=404)
+
+    def test_someone_logged_in_is_offered_the_way_back(self):
+        self.client.force_login(user_with("viewer"))
+        page = self.client.get("/collection/nothing-here/")
+        self.assertTemplateUsed(page, "404.html")
+        self.assertContains(page, "Go to the list of plants", status_code=404)
+
+    def test_the_public_pages_mark_their_main_part(self):
+        plant = Plant.objects.create(accession=Accession.objects.create(taxon=Taxon.objects.create(full_name="Carica papaya")))
+        for address in ("/", f"/p/{plant.pk}", "/p/not-a-code"):
+            html = self.client.get(address).content.decode()
+            self.assertEqual((html.count("<main"), html.count("</main>")), (1, 1), address)
+        # On a plant's page the name is in the main part; the link home and the footer are outside it.
+        html = self.client.get(f"/p/{plant.pk}").content.decode()
+        main = html[html.index("<main"):html.index("</main>")]
+        self.assertIn("<h1>", main)
+        self.assertNotIn('class="brand"', main)
+        self.assertNotIn("<footer", main)
+        self.assertLess(html.index("<header"), html.index("<main"))
+        self.assertGreater(html.index("<footer"), html.index("</main>"))
+
+
 class SpreadsheetStatusTests(TestCase):
     """A conservation status that comes in with a spreadsheet is not taken on trust: it is
     kept as what the spreadsheet said, and the name is looked up like any other."""

@@ -351,6 +351,18 @@ def public_photo(request, code, pk, size):
     return _photo_response(picture, size, "public, max-age=86400")
 
 
+def not_found(request, exception=None):
+    """An address that leads nowhere.
+
+    Someone who is logged in is offered the way back to the plant list. A visitor is
+    shown a public page that leads nowhere but the front page: an address typed wrongly
+    must not be a way to the login screen.
+    """
+    user = getattr(request, "user", None)
+    staff = user is not None and user.is_authenticated
+    return render(request, "404.html" if staff else "collection/public_404.html", status=404)
+
+
 def _breakdown(plants, field):
     rows = (
         plants.values(field)
