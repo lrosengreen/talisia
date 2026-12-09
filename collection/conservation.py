@@ -75,6 +75,10 @@ explain it in the note.
 South African Plants". Leave out who publishes it, where you read it, and any web address.
 
 Rules:
+- Answer in English: the students, staff and visitors who read this mostly read \
+English. Where the authority writes in another language, give the category and the name of the list in English: "Vulnerable" and "Red List of the Flora of \
+Brazil", not "Vulnerável" and "Lista Vermelha da Flora Brasileira". Write the note in \
+English too.
 - The name may be a synonym. Report the listing of the species it belongs to today.
 - A listing must be of this species itself, not of its genus, a relative or a subspecies \
 you were not asked about.

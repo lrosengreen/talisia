@@ -905,8 +905,9 @@ with many cultivars was too long.)
   species without another lookup. Hybrids and names without a species are marked as
   looked up with nothing asked. A failed lookup leaves the name to be tried again.
 - **Shown** on the public page under the name, with the authority, only when the status
-  is a special one: red when its words include *endangered* or *extinct*, yellow for any
-  other (threatened, vulnerable, rare, a rank). *Least Concern*, *Not Evaluated* and the
+  is a special one: red when its words include *endangered* or *extinct*, or when it is
+  a California Rare Plant Rank of 1A, 1B.1 or 1B.2 (2026-12-08); yellow for any other
+  (threatened, vulnerable, rare, another rank). *Least Concern*, *Not Evaluated* and the
   like are recorded and not shown. The colour goes by the words, because every authority
   has its own categories.
 - **The Conservation page** (staff) lists the names with a special status and their
@@ -1060,6 +1061,8 @@ category alone and the list's short name ("1B.2", "California Rare Plant Rank"),
 any explaining left to the note. Should an answer still run past 40 characters, an
 explanation in brackets is left off it whole. The update that brought this in applied
 the same rule once to what was already saved, and changed nothing else about a name.
+The lookup is also asked to answer in English, translating a category or a list's name
+that the authority gives in another language, since one answer came back in Spanish.
 
 ### The public pages checked for accessibility (2026-12-08)
 

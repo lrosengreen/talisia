@@ -4,7 +4,7 @@
 {% block content %}
 <h1>Conservation</h1>
 <p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:
-  <span class="status-danger">in red</span> for anything endangered, <span class="status-watch">in yellow</span> for threatened, vulnerable, rare and the like.
+  <span class="status-danger">in red</span> for anything endangered or ranked 1A, 1B.1 or 1B.2 in California, <span class="status-watch">in yellow</span> for threatened, vulnerable, rare and the like.
   A status is looked up by Claude, which searches the web, and is saved as found; correct one on the plant's Edit page.</p>
 
 <h2>{{ listed|length|intcomma }} name{{ listed|length|pluralize }} with a special status{% if listed %} <span class="muted" style="font-weight:400">· {{ plants|intcomma }} plant{{ plants|pluralize }}</span>{% endif %}</h2>

@@ -2669,7 +2669,11 @@ class ConservationTests(TestCase):
     def test_red_for_endangered_yellow_for_other_special_statuses_and_nothing_for_the_rest(self):
         for status in ("Endangered", "Critically Endangered", "critically endangered (CR)", "Extinct in the Wild"):
             self.assertEqual(conservation_level(status), "danger", status)
-        for status in ("Threatened", "Vulnerable", "Near Threatened", "Rare", "CNPS 1B.2", "Species of concern"):
+        # California Rare Plant Ranks 1A, 1B.1 and 1B.2 count as endangered, however the rank is written.
+        for status in ("1A", "CNPS 1A", "1a", "1B.1", "1B.2", "CNPS 1B.2", "1b.1", "Rank 1B.2 (CNPS)"):
+            self.assertEqual(conservation_level(status), "danger", status)
+        for status in ("Threatened", "Vulnerable", "Near Threatened", "Rare", "Species of concern",
+                       "1B.3", "1B", "2A", "2B.2", "4.3", "11A", "1AB", "11B.2", "1B.25"):
             self.assertEqual(conservation_level(status), "watch", status)
         for status in ("", "  ", "Least Concern", "Not Evaluated", "Data Deficient", "Not listed", "Not threatened", "Secure", "Delisted"):
             self.assertEqual(conservation_level(status), "", status)
@@ -2749,8 +2753,8 @@ class ConservationTests(TestCase):
         taxon = Taxon.objects.get(pk=self.rare.pk)
         self.assertEqual((taxon.conservation_status, taxon.conservation_authority), ("1B.2", "California Rare Plant Rank"))
         self.assertEqual(line, "Wollemia nobilis: 1B.2 (California Rare Plant Rank).")
-        # The rank is a special status, but no longer reads as "endangered" because of its explanation.
-        self.assertEqual(taxon.conservation_level, "watch")
+        # The rank is shown in red for what it is, not because its explanation said "Endangered".
+        self.assertEqual(taxon.conservation_level, "danger")
 
         Taxon.objects.filter(pk=self.rare.pk).update(conservation_checked=None)
         short = finding("Apparently Secure (G4)", "Red List of South African Plants (SANBI)", "https://example.org/", "")

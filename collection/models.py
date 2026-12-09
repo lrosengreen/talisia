@@ -94,17 +94,26 @@ NOT_SPECIAL = (
 )
 
 
+# California Rare Plant Ranks that count as endangered: 1A, presumed extinct in California,
+# and 1B.1 and 1B.2, rare, threatened or endangered in California and elsewhere and
+# seriously or moderately threatened here. A rank is a number with no such word in it, so
+# these are known by the number: "1A", "1B.2", "CNPS 1B.1".
+SERIOUS_RANK = re.compile(r"\b(1a|1b\.[12])\b")
+
+
 def conservation_level(status):
     """How a conservation status is shown, going by its words.
 
-    "danger" (in red) for anything endangered or extinct in the wild; "watch" (in yellow)
-    for any other special status, such as threatened, vulnerable or rare; "" for none.
-    The status is free text, because every authority has categories of its own.
+    "danger" (in red) for anything endangered or extinct in the wild, and for a California
+    Rare Plant Rank of 1A, 1B.1 or 1B.2; "watch" (in yellow) for any other special status, such
+    as threatened, vulnerable, rare or another rank; "" for none. The status is free text,
+    because every authority has categories of its own.
     """
     words = " ".join(status.lower().split())
     if not words or any(phrase in words for phrase in NOT_SPECIAL):
         return ""
-    return "danger" if "endangered" in words or "extinct" in words else "watch"
+    serious = "endangered" in words or "extinct" in words or SERIOUS_RANK.search(words)
+    return "danger" if serious else "watch"
 
 
 # A status written with who lists it so in brackets after it: Endangered (IUCN Red List).
