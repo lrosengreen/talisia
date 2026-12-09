@@ -126,6 +126,20 @@ latest names. It downloads about 85 MB from Kew and takes a minute or two:
 
 Without that file Add plant still works; the details are simply typed by hand.
 
+Names that came in from a spreadsheet were never typed into Add plant, so they have never
+been checked. To check every name in the collection at once:
+
+    .venv/bin/python manage.py check_names
+
+That only reports: how many names Kew accepts, how many are synonyms, how many it does not
+know, and how many are in a different family from Kew's. Nothing is changed until it is
+run with `--save`, which records each name's status and fills in what a name lacks and Kew
+has (author, Kew ID, native range, family). It never replaces what is recorded and never
+changes a name. The plants to look at afterwards are in the plant list, under
+*Missing… → Name is a synonym* and *Name not found at Kew*. A name you mean to keep as it
+is leaves those lists when its *Name status* is set to *Set by hand* in *Edit records →
+Taxa*; `check_names` leaves such a name alone from then on.
+
 ### Reading a label from a photo
 
 Add plant can also start from a photo of a nursery tag or pot label. The photo is sent to
@@ -155,8 +169,9 @@ copies the database only, so back that folder up as well.
 ## Finding plants with something missing
 
 The **Plants** list has a *Missing…* filter: no location, no value, no date acquired, no
-source, no family, no common name, no native range, or no photo. It combines with the
-search box and the other filters, and the CSV and label downloads follow it. The value
+source, no family, no common name, no native range, or no photo. It also finds the plants
+whose name is a synonym or was not found at Kew, once `check_names` has been run (see
+*Adding plants*). It combines with the search box and the other filters, and the CSV and label downloads follow it. The value
 report links straight to the plants that have no value.
 
 ## Checking plants and printing labels

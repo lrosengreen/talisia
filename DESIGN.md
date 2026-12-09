@@ -395,9 +395,17 @@ is accepted or a synonym of another, and a short statement of the native range.
   allowed and marked as having no match.
 - Only names actually in the collection are stored in Talisia, a few hundred to a thousand rows.
 
-Still to build: a review screen that runs the same check over every name already in the
-collection. For now a name imported from a spreadsheet is checked the next time a plant
-of that name is added.
+**Checking every name already recorded** (2026-12-08, on trial). A name imported from a
+spreadsheet was never typed into Add plant, so most names had never been checked: 749 of
+819 in the collection that day. `manage.py check_names` runs the same check over them all.
+It reports and changes nothing; with `--save` it records each name's status and fills in
+what a name lacks and Kew has (author, Kew's identifier, native range, family). It never
+replaces what is recorded and never renames. There is no review screen: the plant list's
+*Missing…* filter finds the plants whose name is a synonym or was not found, and the Edit
+page's *Check name* does the rest. A name kept on purpose is set to *Set by hand* in Edit
+records, and is left alone from then on. A family that differs from Kew's is listed by
+the command and otherwise left to the person. The parts are `collection/review.py`, the
+command, and two lines in the list's filter, so that the whole can be taken out again.
 
 ## 7. Locations and mapping
 
@@ -1100,8 +1108,8 @@ screen, and zooming is not blocked. No screen reader was run.
 
 Gathered from the notes above, roughly in the order they are likely to matter:
 
-- **A review of names already recorded** against the Kew checklist (§6), and the link from
-  a synonym to its accepted name.
+- **The link from a synonym to its accepted name** (§6). The review of names already
+  recorded is built, as a command and two filters.
 - **Change history** of edits to accessions and plants. A move or a change of status made
   on the Edit page is in the plant's history; other edits are not recorded, and an edit
   made in the editing screens leaves only Django's own log.

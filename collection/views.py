@@ -63,6 +63,10 @@ MISSING = {
     "native_range": ("No native range", Q(accession__taxon__native_range="")),
     "photo": ("No photo", Q(photos__isnull=True)),
     "position": ("No position", Q(latitude__isnull=True) | Q(longitude__isnull=True)),
+    # Not something missing either, but worked through the same way: what the check of
+    # every name against Kew's checklist (the check_names command) found to look at.
+    "synonym": ("Name is a synonym", Q(accession__taxon__name_status="synonym")),
+    "unmatched": ("Name not found at Kew", Q(accession__taxon__name_status="unmatched")),
     # Not missing for every plant: only a name too long to fit on a label needs a shorter
     # one. Worked out when asked, because how long is too long is a setting.
     "label_name": ("Name too long for a label", lambda: name_too_long()),

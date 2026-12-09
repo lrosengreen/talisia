@@ -58,6 +58,34 @@ def tidy_name(name):
     return name[:1].upper() + name[1:]
 
 
+def kew_details(result, cultivar):
+    """What a check that found the name gives for it, and whether only its genus was found.
+
+    Returns (details, genus only). The details are the author, family, group, native range,
+    Kew's identifier and the status to record for the name.
+    """
+    source = result.source
+    family = Family.objects.filter(name__iexact=source.family).first()
+    kew = {
+        "author": result.match.authors,
+        "family": source.family,
+        "group": family.group if family and family.group else group_for(source.family, in_checklist=True),
+        "native_range": source.native_range,
+        "powo_id": result.match.powo_id,
+        "name_status": "synonym" if result.kind == "synonym" else "matched",
+    }
+    # Only the genus was found, and the name says more than the genus: Medinilla sp.
+    # 'Gregori Hambali', Hoya 'Mathilde', Paphiopedilum Maudiae. The family and group
+    # hold for any plant of the genus; its author and its whole range do not describe
+    # this plant, so they are left for a person to fill in.
+    genus_only = result.match.rank == "Genus" and bool(cultivar)
+    if genus_only:
+        kew.update(author="", native_range="", powo_id="")
+        if result.kind != "synonym":
+            kew["name_status"] = "genus"
+    return kew, genus_only
+
+
 def suggestions(name):
     """What to put in the form for a name, and what was found out about it.
 
@@ -97,25 +125,7 @@ def suggestions(name):
             initial["name_status"] = "unmatched"
         return initial, found
 
-    source = result.source
-    family = Family.objects.filter(name__iexact=source.family).first()
-    kew = {
-        "author": result.match.authors,
-        "family": source.family,
-        "group": family.group if family and family.group else group_for(source.family, in_checklist=True),
-        "native_range": source.native_range,
-        "powo_id": result.match.powo_id,
-        "name_status": "synonym" if result.kind == "synonym" else "matched",
-    }
-    # Only the genus was found, and the name says more than the genus: Medinilla sp.
-    # 'Gregori Hambali', Hoya 'Mathilde', Paphiopedilum Maudiae. The family and group
-    # hold for any plant of the genus; its author and its whole range do not describe
-    # this plant, so they are left for a person to fill in.
-    found["genus_only"] = result.match.rank == "Genus" and bool(taxon.cultivar if taxon else parsed["cultivar"])
-    if found["genus_only"]:
-        kew.update(author="", native_range="", powo_id="")
-        if result.kind != "synonym":
-            kew["name_status"] = "genus"
+    kew, found["genus_only"] = kew_details(result, taxon.cultivar if taxon else parsed["cultivar"])
     if taxon:
         # The collection's own record wins; Kew only fills what it leaves blank.
         if not taxon.powo_id:

@@ -1863,6 +1863,115 @@ class MorePlantsForAnAccessionTests(TestCase):
             self.assertIn("extra", self.client.get(address).context["adminform"].form.fields)
 
 
+@override_settings(DATA_DIR=KEW_FOLDER)
+class NameReviewTests(TestCase):
+    """Every name already recorded is checked against Kew, and little is changed."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_checklist()
+
+    @classmethod
+    def setUpTestData(cls):
+        aroids = Family.objects.create(name="Araceae", group="monocot")
+        cls.palms = Family.objects.create(name="Arecaceae", group="monocot")
+
+        def name(full, **more):
+            parts = parse_name(full)
+            taxon = Taxon.objects.create(
+                full_name=parts["full_name"], botanical_name=parts["botanical_name"], cultivar=parts["cultivar"], **more
+            )
+            Plant.objects.create(accession=Accession.objects.create(taxon=taxon))
+            return taxon
+
+        # As a spreadsheet leaves a name: no author, no Kew ID, never checked.
+        cls.accepted = name("Welwitschia mirabilis")
+        cls.synonym = name("Welwitschia bainesii", family=cls.palms)
+        cls.misspelt = name("Welwitschia mirablis")
+        cls.unknown = name("Sphagnum palustre")
+        cls.cultivar = name("Monstera 'Big Leaf'")
+        cls.unplaced = name("Monstera ignota")
+        # Details someone has already recorded, which differ from Kew's.
+        cls.recorded = name(
+            "Monstera deliciosa", author="Someone", native_range="A greenhouse", family=cls.palms, powo_id="1-1",
+            name_status="matched",
+        )
+        cls.by_hand = name("Welwitschia mirabilis 'Kept'", name_status="manual")
+        cls.nameless = Taxon.objects.create(full_name="Mystery plant")
+        Plant.objects.create(accession=Accession.objects.create(taxon=cls.nameless))
+
+    def details(self, taxon):
+        taxon = Taxon.objects.select_related("family").get(pk=taxon.pk)
+        return (taxon.name_status, taxon.author, taxon.powo_id, taxon.native_range, taxon.family.name if taxon.family else "")
+
+    def run_command(self, *options):
+        out = io.StringIO()
+        call_command("check_names", *options, stdout=out)
+        return out.getvalue()
+
+    def test_without_save_it_reports_and_changes_nothing(self):
+        before = {taxon.pk: self.details(taxon) for taxon in Taxon.objects.all()}
+        told = self.run_command()
+        self.assertEqual({taxon.pk: self.details(taxon) for taxon in Taxon.objects.all()}, before)
+        self.assertEqual(Family.objects.count(), 2)
+        self.assertIn("9 names checked against Kew's checklist (10 names, built 2026-12-03).", told)
+        self.assertRegex(told, r"3  Matched\n +1  Genus matched, no species given\n +1  Synonym\n +3  No match found\n +1  Set by hand, so left alone")
+        self.assertIn("author for 3, Kew ID for 2, native range for 2, family for 3.", told)
+        # A family that differs from Kew's is pointed out, and that is all.
+        self.assertIn("2 names are recorded in a different family from Kew's.", told)
+        self.assertIn("  Monstera deliciosa: recorded in Arecaceae, Kew has Araceae", told)
+        self.assertIn("Nothing was changed. Run it again with --save to record this.", told)
+
+    def test_with_save_each_name_gets_its_status_and_only_its_blanks_are_filled(self):
+        told = self.run_command("--save")
+        self.assertIn("Recorded.", told)
+        self.assertEqual(
+            self.details(self.accepted),
+            ("matched", "Hook.f.", "383591-1", "SW. Angola to NW. & WC. Namibia", "Welwitschiaceae"),
+        )
+        # A synonym keeps its name. Its author and Kew ID are its own; the range is the accepted name's.
+        self.assertEqual(
+            self.details(self.synonym),
+            ("synonym", "(Hook.f.) Carrière", "383590-1", "SW. Angola to NW. & WC. Namibia", "Arecaceae"),
+        )
+        self.assertEqual(Taxon.objects.get(pk=self.synonym.pk).full_name, "Welwitschia bainesii")
+        # Not found, however near a miss, and a name with no Latin part: marked, nothing filled.
+        for taxon in (self.misspelt, self.unknown, self.nameless):
+            self.assertEqual(self.details(taxon), ("unmatched", "", "", "", ""), taxon.full_name)
+        # Only the genus of a cultivar is known: its family, and nothing about the plant.
+        self.assertEqual(self.details(self.cultivar), ("genus", "", "", "", "Araceae"))
+        # Known to Kew but not placed: recorded as found, as Add plant does.
+        self.assertEqual(self.details(self.unplaced)[:2], ("matched", "Auct."))
+        # What someone recorded is never replaced, and a name set by hand is not touched at all.
+        self.assertEqual(self.details(self.recorded), ("matched", "Someone", "1-1", "A greenhouse", "Arecaceae"))
+        self.assertEqual(self.details(self.by_hand), ("manual", "", "", "", ""))
+        # A family new to the collection is made with its group.
+        self.assertEqual(Family.objects.get(name="Welwitschiaceae").group, "gnetophyte")
+        # A second run finds nothing more to fill in.
+        self.assertIn("author for 0, Kew ID for 0, native range for 0, family for 0.", self.run_command("--save"))
+
+    def test_the_plant_list_finds_the_names_to_look_at(self):
+        self.client.force_login(user_with("worker"))
+
+        def found(**params):
+            page = self.client.get(reverse("plant_list"), params)
+            return {plant.accession.taxon.full_name for plant in page.context["page"].object_list}
+
+        self.assertEqual(found(missing="synonym"), set())
+        self.run_command("--save")
+        self.assertEqual(found(missing="synonym"), {"Welwitschia bainesii"})
+        self.assertEqual(found(missing="unmatched"), {"Welwitschia mirablis", "Sphagnum palustre", "Mystery plant"})
+        page = self.client.get(reverse("plant_list"))
+        self.assertContains(page, "Name is a synonym")
+        self.assertContains(page, "Name not found at Kew")
+
+    def test_without_the_checklist_the_command_says_so(self):
+        from django.core.management.base import CommandError
+        with override_settings(DATA_DIR=EMPTY_FOLDER), self.assertRaisesMessage(CommandError, "Run build_names first"):
+            self.run_command()
+
+
 class MissingDetailsTests(TestCase):
     """The plant list can show the plants that lack a given detail."""
 

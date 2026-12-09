@@ -254,6 +254,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Add a second spreadsheet beside the plants already there | Add its subcollection under *Edit records → Subcollections*, back up, then run `import_csv FILE --add --subcollection LETTERS --dry-run` as above, and again without `--dry-run` when the report looks right |
 | Back up right now | Run the command `backup_database` as above |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
+| Check every name in the collection against Kew | Run the command `check_names` as above. It only reports. Back up, then run `check_names --save` to record each name's status and fill in blank authors and the like; nothing recorded is replaced and no name is changed |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 32 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
