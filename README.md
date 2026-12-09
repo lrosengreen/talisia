@@ -304,3 +304,11 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
     python3.13 -m venv .venv
     .venv/bin/pip install -r requirements.txt
     .venv/bin/python manage.py migrate
+
+## Licence
+
+Talisia is released under the MIT License: see `LICENSE`.
+
+The photograph of *Talisia princeps* on the front page
+(`collection/static/collection/talisia-princeps.webp`) was taken by Lars Rosengreen, who
+holds its copyright. It is released under the same MIT License as the rest of Talisia.
