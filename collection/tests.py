@@ -278,8 +278,9 @@ class PageTests(TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Every plant named, numbered and accounted for")
-        self.assertContains(response, "<em>Talisia princeps</em> Oliv.")
-        self.assertContains(response, "Barro Colorado Island, Panama")
+        # What the picture shows is its caption, on the picture; the leaf is beside the name.
+        self.assertContains(response, "<figcaption><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</figcaption>")
+        self.assertRegex(response.content.decode(), r'<h1><img src="[^"]*leaf[^"]*\.svg" alt="">Talisia</h1>')
         # Which version this is, the day of its latest change, and whose it is.
         from datetime import date
         from collection import views

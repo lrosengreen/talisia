@@ -19,34 +19,41 @@
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   }
   main { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  figure { margin: 0; min-height: 0; }
+  figure { margin: 0; min-height: 0; position: relative; }
   figure img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
+  /* What the picture shows, small, along its bottom edge. The picture is darkened there so
+     that the words can be read whatever is behind them. */
+  figcaption {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 56px 20px 14px;
+    font-size: 13px; line-height: 1.4; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .6));
+  }
   .words { align-self: center; padding: 32px clamp(24px, 6vw, 80px); }
-  .words img { width: 56px; height: 56px; display: block; margin-bottom: 12px; }
-  h1 { font-size: clamp(34px, 5vw, 52px); font-weight: 650; letter-spacing: -.01em; margin: 0 0 8px; color: var(--accent); }
+  h1 {
+    display: flex; align-items: center; gap: .22em;
+    font-size: clamp(34px, 5vw, 52px); font-weight: 650; letter-spacing: -.01em; margin: 0 0 8px; color: var(--accent);
+  }
+  h1 img { width: 1em; height: 1em; flex: none; }
   p { margin: 0 0 12px; max-width: 22em; }
   .tagline { font-size: 18px; text-wrap: balance; }
   .rule { width: 48px; height: 3px; border-radius: 2px; background: var(--pink); margin: 20px 0; }
   .muted { color: var(--muted); font-size: 14px; }
-  .about { font-size: 13px; margin-top: 36px; }
+  .about { font-size: 13px; }
   @media (max-width: 700px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 52vh auto; }
+    main { grid-template-columns: 1fr; grid-template-rows: 58vh auto; }
     .words { align-self: start; padding: 24px; }
-    .about { margin-top: 20px; }
   }
 </style>
 </head>
 <body>
 <main>
 <figure><img src="{% static 'collection/talisia-princeps.webp' %}" width="1067" height="1474"
-  alt="A young tree in a forest, holding a flush of soft pink new leaves above its dark green older ones."></figure>
+  alt="A young tree in a forest, holding a flush of soft pink new leaves above its dark green older ones.">
+  <figcaption><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</figcaption></figure>
 <div class="words">
-  <img src="{% static 'collection/leaf.svg' %}" alt="">
-  <h1>Talisia</h1>
+  <h1><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</h1>
   <p class="tagline">Every plant named, numbered and accounted for</p>
   <div class="rule"></div>
-  <p class="muted"><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</p>
-  {# About the software, set apart from the picture's caption so that it is not read as the photographer. #}
+  {# About the software. What the picture shows is said on the picture itself. #}
   <p class="muted about">{% if version %}Version {{ version }}{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
 </div>
 </main>

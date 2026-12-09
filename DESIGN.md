@@ -779,7 +779,9 @@ than of one plant.
   tag line: "Every plant named, numbered and accounted for" since 2026-12-08, in place of
   "Living plant collection management for teaching and research". It links nowhere and never redirects, so a visitor is not led to the login
   screen. People who work in the collection bookmark `/collection/`.
-  Below the picture's caption it gives the version, the day of the latest change and
+  The leaf sits beside the name, as it does at the top of the other pages. What the
+  picture shows is said in small words along the picture's bottom edge, as its caption.
+  Under the tag line the page gives the version, the day of the latest change and
   whose work it is (2026-12-08). The version is what `git describe` says: the latest
   version tag, and how far the code has come since. The commit tagged `v0.1` reads
   "0.1"; three commits later it reads "0.1-3-g18a916a", ending in the short name of the
