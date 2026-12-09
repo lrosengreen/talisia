@@ -395,7 +395,10 @@ def last_changed():
 
 def front(request):
     """The bare domain: a picture, the name, and which version this is. It links nowhere."""
-    return render(request, "collection/front.html", {"version": version(), "changed": last_changed()})
+    return render(request, "collection/front.html", {
+        "version": version(), "changed": last_changed(),
+        "site": settings.PUBLIC_URL,  # the address the site is known by, for the page to give as its own
+    })
 
 
 def not_found(request, exception=None):

@@ -278,6 +278,21 @@ class PageTests(TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Every plant named, numbered and accounted for")
+        # What a search engine, or a message the address is pasted into, is told about the page:
+        # what it is, its one true address, and a picture that is a picture.
+        self.assertContains(response, '<meta name="description" content="Talisia keeps the records of a living plant collection')
+        self.assertContains(response, '<link rel="canonical" href="https://talisia.org/">')
+        self.assertContains(response, '<meta property="og:url" content="https://talisia.org/">')
+        self.assertContains(response, '<meta property="og:title" content="Talisia">')
+        self.assertContains(response, '<meta property="og:image" content="https://talisia.org/static/collection/talisia-princeps-card.jpg">')
+        self.assertContains(response, '<meta name="twitter:card" content="summary_large_image">')
+        from django.contrib.staticfiles import finders
+        from PIL import Image
+        with Image.open(finders.find("collection/talisia-princeps-card.jpg")) as card:
+            self.assertEqual((card.size, card.format), ((1200, 630), "JPEG"))
+        # Nothing is claimed that is not so, and tags that nothing reads are left out.
+        for absent in ("pen source", "erbari", 'name="keywords"', 'name="robots"'):
+            self.assertNotContains(response, absent)
         # What the picture shows is its caption, on the picture; the leaf is beside the name.
         self.assertContains(response, "<figcaption><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</figcaption>")
         self.assertRegex(response.content.decode(), r'<h1><img src="[^"]*leaf[^"]*\.svg" alt="">Talisia</h1>')

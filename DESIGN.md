@@ -799,6 +799,11 @@ than of one plant.
   "Talisia 0.2"`, then `git push origin v0.2`) and nothing in the code holds the number.
   The day is asked of git the same way. Both follow each update without anyone's help,
   and either is left out if git cannot say. The update script fetches tags for this.
+  For search engines and for the card shown when the address is pasted into a message,
+  the page gives a one-sentence description, its one address (the first of
+  `TALISIA_HOSTS`), and a picture cut from the photo for the purpose,
+  `talisia-princeps-card.jpg` (2026-12-09). It says only what is so: nothing about open
+  source until the code is public, and no keyword list, which nothing reads.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in
