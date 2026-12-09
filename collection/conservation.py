@@ -45,6 +45,9 @@ CONTINUATIONS = 3  # how often a long search may be picked up again
 # Seconds between one name's search and the next in a batch, so that a long batch asks
 # little of the sites it reads: with the search itself, about one name a minute.
 PAUSE = 30
+# A status and its authority are shown on one line beside the plant. The lookup is asked
+# to keep each this short, and an explanation in brackets is left off one that is longer.
+BRIEF = 40
 
 INSTRUCTIONS = """\
 You look up the conservation status of plant species for the records of a living plant \
@@ -60,6 +63,16 @@ Report the single most serious current listing. Give the category in the authori
 words: Critically Endangered, Endangered, Vulnerable, Near Threatened, Least Concern, \
 Threatened, Rare, and so on. Where two authorities are equally serious, prefer the IUCN \
 Red List.
+
+Keep the status and the authority short. They are printed on one line beside the plant.
+- The status is the category alone, in at most 30 characters, with no explanation of what \
+it means: "Endangered", not "Endangered (very high risk of extinction in the wild)". For a \
+ranking system give the rank as the authority writes it: "1B.2" for a California Rare \
+Plant Rank, "Imperiled (G2)" for a NatureServe global rank. If a rank needs explaining, \
+explain it in the note.
+- The authority is the short name of the list, in at most 40 characters: "IUCN Red List", \
+"US Endangered Species Act", "California Rare Plant Rank", "NatureServe", "Red List of \
+South African Plants". Leave out who publishes it, where you read it, and any web address.
 
 Rules:
 - The name may be a synonym. Report the listing of the species it belongs to today.
@@ -77,13 +90,15 @@ class Finding(BaseModel):
     """What was found about one species' conservation status."""
 
     status: str = Field(description=(
-        "The category in the authority's own words, for example Endangered, Vulnerable or "
-        "Least Concern. Empty if no authority has assessed or listed the species, or if "
-        "the pages found do not clearly say."
+        "The category alone, in the authority's own words and at most 30 characters, for "
+        "example Endangered, Vulnerable, Least Concern or 1B.2. No explanation of what it "
+        "means. Empty if no authority has assessed or listed the species, or if the pages "
+        "found do not clearly say."
     ))
     authority: str = Field(description=(
-        "Who lists it so: IUCN Red List, US Endangered Species Act, or the name of another "
-        "official list. Empty if the status is empty."
+        "Who lists it so, as the short name of the list in at most 40 characters: IUCN Red "
+        "List, US Endangered Species Act, California Rare Plant Rank. Empty if the status "
+        "is empty."
     ))
     source_url: str = Field(description=(
         "The address of the page that states the category. Empty if the status is empty."
@@ -199,8 +214,8 @@ def record(taxon):
     else:
         found = look_up(taxon.botanical_name, taxon.family.name if taxon.family else "")
 
-    status = " ".join(found.status.split())[:100]
-    authority = " ".join(found.authority.split())[:200] if status else ""
+    status = _brief(found.status)[:100]
+    authority = _brief(found.authority)[:200] if status else ""
     source = found.source_url.strip()
     if not status or not source.startswith(("https://", "http://")) or len(source) > 500:
         source = ""
@@ -209,6 +224,16 @@ def record(taxon):
     if not status:
         return f"{taxon.full_name}: no listing found."
     return f"{taxon.full_name}: {status} ({authority})."
+
+
+def _brief(text):
+    """A status or an authority on one line. Now and then a lookup explains one in brackets,
+    as in "1B.2 (Rare, Threatened or Endangered in California and Elsewhere; ...)"; a long
+    one loses the explanation whole, rather than being cut off part-way through it."""
+    text = " ".join(text.split())
+    if len(text) > BRIEF and " (" in text:
+        text = text.split(" (")[0]
+    return text
 
 
 def _twin(taxon):

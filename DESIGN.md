@@ -1053,6 +1053,14 @@ site's processes or a terminal started it: the page says when one is running and
 no button until it is done. Restarting the site ends a batch, and the names not reached
 are simply still waiting. `look_up_conservation` has the same pause, as `--pause`.
 
+**Short answers.** Some lookups explained the category at length, and the text was cut
+off at the field's 100 characters: "1B.2 (Rare, Threatened or Endangered in California
+and Elsewhere; Moderately threatened in Californi". The lookup is now asked for the
+category alone and the list's short name ("1B.2", "California Rare Plant Rank"), with
+any explaining left to the note. Should an answer still run past 40 characters, an
+explanation in brackets is left off it whole. The update that brought this in applied
+the same rule once to what was already saved, and changed nothing else about a name.
+
 ### The public pages checked for accessibility (2026-12-08)
 
 The pages a visitor sees without logging in (the front page, a plant's page, the pages

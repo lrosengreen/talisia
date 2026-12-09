@@ -2739,6 +2739,29 @@ class ConservationTests(TestCase):
             conservation.record(self.rare)
         self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_source, "")
 
+    def test_a_long_explanation_in_brackets_is_left_off_and_a_short_one_is_kept(self):
+        wordy = finding(
+            "1B.2 (Rare, Threatened or Endangered in California and Elsewhere; Moderately threatened in California)",
+            "California Rare Plant Rank  (CNPS Inventory of Rare Plants)", "https://rareplants.cnps.org/", "",
+        )
+        with mock.patch.object(conservation, "look_up", return_value=wordy):
+            line = conservation.record(self.rare)
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual((taxon.conservation_status, taxon.conservation_authority), ("1B.2", "California Rare Plant Rank"))
+        self.assertEqual(line, "Wollemia nobilis: 1B.2 (California Rare Plant Rank).")
+        # The rank is a special status, but no longer reads as "endangered" because of its explanation.
+        self.assertEqual(taxon.conservation_level, "watch")
+
+        Taxon.objects.filter(pk=self.rare.pk).update(conservation_checked=None)
+        short = finding("Apparently Secure (G4)", "Red List of South African Plants (SANBI)", "https://example.org/", "")
+        with mock.patch.object(conservation, "look_up", return_value=short):
+            conservation.record(self.rare)
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual(
+            (taxon.conservation_status, taxon.conservation_authority),
+            ("Apparently Secure (G4)", "Red List of South African Plants (SANBI)"),
+        )
+
     def test_a_failed_lookup_leaves_the_name_to_be_tried_again(self):
         with mock.patch.object(conservation, "look_up", side_effect=conservation.LookupFailed("The service is busy.")):
             conservation.work([self.rare.pk])
@@ -3710,6 +3733,58 @@ class SpreadsheetStatusTests(TestCase):
         rows = {row["Scientific Name"]: row for row in csv.DictReader(io.StringIO(text))}
         self.assertEqual((rows["Aloe polyphylla"]["Conservation Status"], rows["Aloe polyphylla"]["Listed By"]), ("Endangered", "IUCN Red List"))
         self.assertEqual(rows["Brugmansia sanguinea"]["Conservation Status"], "")  # not looked up, so nothing is claimed
+
+
+class BriefStatusMigrationTests(TransactionTestCase):
+    def test_statuses_and_authorities_explained_at_length_lose_the_explanation(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        before, after = [("collection", "0018_conservation_claimed")], [("collection", "0019_brief_conservation")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        old = executor.loader.project_state(before).apps.get_model("collection", "Taxon")
+        today = timezone.localdate()
+        # As a wordy lookup left it: cut off at the field's hundred characters.
+        old.objects.create(
+            full_name="Lewisia cantelovii", conservation_checked=today, conservation_note="CNPS, 2024.",
+            conservation_status="1B.2 (Rare, Threatened or Endangered in California and Elsewhere; Moderately threatened in Californi",
+            conservation_authority="California Rare Plant Rank (CNPS Inventory of Rare Plants)",
+            conservation_source="https://rareplants.cnps.org/Plants/Details/?taxon=Lewisia+cantelovii",
+        )
+        old.objects.create(
+            full_name="Dionaea muscipula", conservation_status="Vulnerable", conservation_checked=today,
+            conservation_authority="Florida Regulated Plant Index (State of Florida endangered plant list)",
+        )
+        # Short enough, brackets or not, and long with no brackets: left exactly as they are.
+        old.objects.create(
+            full_name="Aloe polyphylla", conservation_status="Apparently Secure (G4)", conservation_checked=today,
+            conservation_authority="Red List of South African Plants (SANBI)",
+        )
+        old.objects.create(
+            full_name="Rare thing", conservation_status="Presumed extinct in the wild since the flood of 1998", conservation_checked=today,
+        )
+        old.objects.create(full_name="Plain thing")
+        try:
+            MigrationExecutor(connection).migrate(after)
+            self.assertEqual(
+                {t.full_name: (t.conservation_status, t.conservation_authority) for t in Taxon.objects.all()},
+                {
+                    "Lewisia cantelovii": ("1B.2", "California Rare Plant Rank"),
+                    "Dionaea muscipula": ("Vulnerable", "Florida Regulated Plant Index"),
+                    "Aloe polyphylla": ("Apparently Secure (G4)", "Red List of South African Plants (SANBI)"),
+                    "Rare thing": ("Presumed extinct in the wild since the flood of 1998", ""),
+                    "Plain thing": ("", ""),
+                },
+            )
+            lewisia = Taxon.objects.get(full_name="Lewisia cantelovii")
+            # Nothing else about the name is touched.
+            self.assertEqual(
+                (lewisia.conservation_note, lewisia.conservation_checked, lewisia.conservation_source),
+                ("CNPS, 2024.", today, "https://rareplants.cnps.org/Plants/Details/?taxon=Lewisia+cantelovii"),
+            )
+        finally:
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
 
 class SpreadsheetStatusMigrationTests(TransactionTestCase):
