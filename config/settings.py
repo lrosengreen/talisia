@@ -36,6 +36,10 @@ if _env_file.exists():
             _name, _value = _line.split('=', 1)
             os.environ.setdefault(_name.strip(), _value.strip())
 
+# The version shown on the front page. Changed here, by hand, when a change deserves a
+# new number; the date beside it is that of the latest change, and looks after itself.
+VERSION = '0.9 beta'
+
 # TALISIA_DATA_DIR: the folder holding the database, the secret key and backups.
 DATA_DIR = Path(os.environ.get('TALISIA_DATA_DIR') or BASE_DIR)
 

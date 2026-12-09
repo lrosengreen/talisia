@@ -277,9 +277,18 @@ class PageTests(TestCase):
     def test_bare_address_is_a_public_page_that_leads_nowhere(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Living plant collection management for teaching and research")
+        self.assertContains(response, "Every plant named, numbered and accounted for")
         self.assertContains(response, "<em>Talisia princeps</em> Oliv.")
         self.assertContains(response, "Barro Colorado Island, Panama")
+        # Which version this is, the day of its latest change, and whose it is.
+        from django.conf import settings
+        from collection import views
+        self.assertContains(response, f"Version {settings.VERSION}")
+        self.assertContains(response, "Lars Rosengreen")
+        self.assertRegex(response.content.decode(), r"Version [\w. ]+ · \d{1,2} [A-Z][a-z]+ 20\d\d<br>")
+        # Where git cannot say, the date is left out and the rest still shows.
+        with mock.patch.object(views, "last_changed", return_value=None):
+            self.assertContains(self.client.get("/"), f"Version {settings.VERSION}<br>Lars Rosengreen")
         # Nothing on it points at the collection or the login screen.
         self.assertNotContains(response, "<a ")
         self.assertNotContains(response, 'href="/collection')
@@ -3616,14 +3625,15 @@ class PublicStructureTests(TestCase):
         for address in ("/", f"/p/{plant.pk}", "/p/not-a-code"):
             html = self.client.get(address).content.decode()
             self.assertEqual((html.count("<main"), html.count("</main>")), (1, 1), address)
-        # On a plant's page the name is in the main part; the link home and the footer are outside it.
+        # On a plant's page the name is in the main part and the link home is outside it. The tag
+        # line belongs to the front page alone, so nothing follows the main part.
         html = self.client.get(f"/p/{plant.pk}").content.decode()
         main = html[html.index("<main"):html.index("</main>")]
         self.assertIn("<h1>", main)
         self.assertNotIn('class="brand"', main)
-        self.assertNotIn("<footer", main)
         self.assertLess(html.index("<header"), html.index("<main"))
-        self.assertGreater(html.index("<footer"), html.index("</main>"))
+        self.assertNotIn("<footer", html)
+        self.assertNotIn("accounted for", html)
 
 
 class SpreadsheetStatusTests(TestCase):

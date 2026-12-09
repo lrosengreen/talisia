@@ -1,8 +1,10 @@
 import csv
+import functools
 import io
 import logging
 import os
 import re
+import subprocess
 import tempfile
 import uuid
 from datetime import date, datetime, timedelta
@@ -349,6 +351,28 @@ def public_photo(request, code, pk, size):
     picture = get_object_or_404(Photo, pk=pk, plant=plant, is_public=True)
     # Kept for a day only, so that a photo taken off public view soon stops being shown.
     return _photo_response(picture, size, "public, max-age=86400")
+
+
+@functools.lru_cache(maxsize=None)
+def last_changed():
+    """The day of the latest change to this copy of Talisia, or None if it cannot be told.
+
+    Asked of git once, when the front page is first shown: an update pulls the code with
+    git and restarts Talisia, so the answer is always that of the code that is running.
+    """
+    try:
+        told = subprocess.run(
+            ["git", "-C", str(settings.BASE_DIR), "log", "-1", "--format=%cs"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        return date.fromisoformat(told)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def front(request):
+    """The bare domain: a picture, the name, and which version this is. It links nowhere."""
+    return render(request, "collection/front.html", {"version": settings.VERSION, "changed": last_changed()})
 
 
 def not_found(request, exception=None):

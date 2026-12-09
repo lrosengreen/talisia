@@ -41,17 +41,15 @@
   .thumbs a { display: block; border-radius: 6px; overflow: hidden; border: 2px solid transparent; }
   .thumbs a[aria-current] { border-color: var(--accent); }
   .thumbs img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
-  footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 </style>
 </head>
 <body>
-{# Header, main and footer side by side, so that a screen reader can go straight to the plant. #}
+{# The header and the main part side by side, so that a screen reader can go straight to the plant. #}
 <div class="page">
   <header><a class="brand" href="{% url 'front' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a></header>
   <main>
   {% block content %}{% endblock %}
   </main>
-  <footer>Living plant collection management for teaching and research</footer>
 </div>
 </body>
 </html>

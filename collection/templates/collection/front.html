@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talisia: Living plant collection management for teaching and research</title>
-<meta name="description" content="Living plant collection management for teaching and research.">
+<title>Talisia: Every plant named, numbered and accounted for</title>
+<meta name="description" content="Every plant named, numbered and accounted for.">
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
 {# The public front page. Deliberately says nothing about logging in, and links nowhere. #}
 <style>
@@ -28,9 +28,11 @@
   .tagline { font-size: 18px; text-wrap: balance; }
   .rule { width: 48px; height: 3px; border-radius: 2px; background: var(--pink); margin: 20px 0; }
   .muted { color: var(--muted); font-size: 14px; }
+  .about { font-size: 13px; margin-top: 36px; }
   @media (max-width: 700px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 58vh auto; }
+    main { grid-template-columns: 1fr; grid-template-rows: 52vh auto; }
     .words { align-self: start; padding: 24px; }
+    .about { margin-top: 20px; }
   }
 </style>
 </head>
@@ -41,9 +43,11 @@
 <div class="words">
   <img src="{% static 'collection/leaf.svg' %}" alt="">
   <h1>Talisia</h1>
-  <p class="tagline">Living plant collection management for teaching and research</p>
+  <p class="tagline">Every plant named, numbered and accounted for</p>
   <div class="rule"></div>
   <p class="muted"><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</p>
+  {# About the software, set apart from the picture's caption so that it is not read as the photographer. #}
+  <p class="muted about">Version {{ version }}{% if changed %} · {{ changed|date:"j F Y" }}{% endif %}<br>Lars Rosengreen</p>
 </div>
 </main>
 </body>

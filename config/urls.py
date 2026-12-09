@@ -1,6 +1,5 @@
 from django.contrib import admin
 from django.urls import include, path
-from django.views.generic import TemplateView
 
 from collection import views
 
@@ -12,7 +11,7 @@ handler404 = "collection.views.not_found"
 urlpatterns = [
     # A public page with a picture and nothing else. It does not lead on to the
     # collection, so a visitor to the bare domain is never shown the login screen.
-    path("", TemplateView.as_view(template_name="collection/front.html"), name="front"),
+    path("", views.front, name="front"),
     # On every printed label, so it must stay short and never change.
     # The address in QR codes. Anything is accepted after /p/, so that a code typed in
     # capitals, or scanned with a slash on the end, still finds its plant.

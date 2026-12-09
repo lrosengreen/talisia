@@ -776,8 +776,14 @@ than of one plant.
   detail, with one Save for the page. It served for the first pass through the
   collection and was then removed; see *The list made plainer* below.
 - **The front page.** The bare domain shows a photo of *Talisia princeps*, the name and a
-  tag line. It links nowhere and never redirects, so a visitor is not led to the login
+  tag line: "Every plant named, numbered and accounted for" since 2026-12-08, in place of
+  "Living plant collection management for teaching and research". It links nowhere and never redirects, so a visitor is not led to the login
   screen. People who work in the collection bookmark `/collection/`.
+  Below the picture's caption it gives the version, the day of the latest change and
+  whose work it is (2026-12-08). The version is a number in `config/settings.py`, changed
+  by hand when a change deserves one; the day is asked of git when the page is first
+  shown, so it follows each update without anyone's help, and is left out if git cannot
+  say.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in
@@ -1074,7 +1080,9 @@ photos can be gone through from the keyboard, nothing scrolls sideways on a narr
 screen, and zooming is not blocked. No screen reader was run.
 
 - **Fixed:** each public page now marks its main part, with the link home in a header
-  and the footer after it, so a screen reader can go straight to the plant.
+  and the footer after it, so a screen reader can go straight to the plant. (The footer
+  held only the tag line, and was taken out later the same day: the tag line is for the
+  front page.)
 - **Fixed, and not about accessibility:** a mistyped address showed a visitor the staff
   "not found" page, whose links led to the login. A visitor now gets a public page that
   leads only to the front page; someone logged in still gets the way back to the list.
