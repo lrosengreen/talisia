@@ -605,7 +605,7 @@ what is still missing closes the section.
 
 Done: the eight tables, the editing screens, CSV import with dry run, the plant list with
 search, filters and CSV export, the plant page, the value report, Worker and Manager groups,
-and automated tests. How to run it is in `README.md`.
+and automated tests. How to run it is in `USING.md`.
 
 Differences from the design above, to be picked up later:
 

@@ -1,329 +1,95 @@
 # Talisia
 
-A living plant collection inventory for small collections: a greenhouse of around a
-thousand plants, plus plants growing outdoors. The design, and the reasons behind it, are
-in [DESIGN.md](DESIGN.md).
-
-Built so far: the data model, the editing interface, an Add plant screen that checks names
-against Kew's plant checklist, spreadsheet import, a searchable
-plant list with CSV export, the collection value report, inventory checks from a phone,
-and label files for a Brother P-touch printer. It runs on a Mac for
-development; [DEPLOY.md](DEPLOY.md) explains how to put it on a server.
-
-## Running it
-
-All commands are run from this folder.
-
-    .venv/bin/python manage.py runserver
-
-Then open <http://localhost:8000/collection/> for the plant list. The bare address shows
-only the public front page, which does not link to the collection. Stop the
-server with Ctrl-C.
-
-The first time, create your own login (a manager account that can do everything):
-
-    .venv/bin/python manage.py createsuperuser
-
-## Importing a spreadsheet
-
-Save the spreadsheet as CSV, then look at what the import would do without saving anything:
-
-    .venv/bin/python manage.py import_csv "path/to/file.csv" --dry-run
-
-The report lists the batches it would group into accessions and anything it could not read.
-When it looks right, run the same command without `--dry-run`.
-
-| Option | Effect |
-|---|---|
-| `--dry-run` | Show the result, save nothing |
-| `--replace` | Delete every collection record first, then import. Logins are kept |
-| `--add` | Put the file's plants beside the ones already there, which are left as they are |
-| `--subcollection GH` | The letters of the subcollection the plants belong to. It must exist already |
-| `--place "12=Greenhouse > Room 12"` | Where the plants with location code `12` in the file are. Repeat for each code |
-| `--no-batches` | One accession per row; no grouping |
-| `--year 2027` | Year used in the numbers of plants with no acquisition date. Without it, the year of the import. To change it afterwards, before labels are printed: `manage.py set_year 2027 --subcollection LR` |
-
-Importing into a database that already holds plants is refused unless `--replace` or
-`--add` is given, because importing the same file twice would create duplicates. Updating
-existing plants from a re-imported file is not built yet.
-
-`--add` is for a second spreadsheet: the plants of another part of the collection, which
-go in beside the first (see "Subcollections" below). Either everything in the file is
-saved or nothing is. Numbers are never shared between the two: where an old number such
-as `2019-65` is already in use, that plant gets the next free number in 2019, and the
-report lists every such change.
-
-## Adding plants
-
-**Add plant** in the top bar is the way to enter a new plant. Type the scientific name,
-with any cultivar, and choose *Check name*. Talisia looks the name up in Kew's World
-Checklist of Vascular Plants and fills in the author, family, group and native range; all
-of them can be changed. Saving creates whatever is needed: the family, the name, the source
-and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
-
-### More plants for an accession
-
-When more plants of an accession turn up, or one is divided, open any plant of that
-accession and choose **Add plants to this accession**. The new plants take the next
-letters (`/C`, `/D`, …). The form asks whether they arrived with the others or are
-divisions or cuttings of that plant. Old numbers can be given for each, with commas
-between: `665, 666`.
-
-### Names without a species
-
-Not every plant has a full species name. For `Medinilla sp. 'Gregori Hambali'`, `Hoya
-'Mathilde'` or `Paphiopedilum Maudiae`, Talisia looks up the genus alone and fills in the
-family and group; the author and native range are left for you, because the genus's own
-do not describe the plant. "species" or "sp" typed after a genus is written `sp.`, and
-`spp.`, `hybrid` and `unknown` are understood the same way. On labels the genus is the
-part in italics.
-
-### Location and photos while adding
-
-The Location field starts as the place you put the last plant you added, for two hours
-after adding it, and says so underneath. Saving a plant with no location shows a reminder.
-**Add photos of the plant** in the same form takes pictures that are saved with the plant;
-when several plants are added at once they go on the first.
-
-### Plant numbers
-
-A number such as `LR2026-42/A` has four parts: letters for the collection (or the part of
-it the plant belongs to, see "Subcollections"), the year the
-plant was acquired, a serial within that year, and after the slash a letter for each plant
-of the accession. Everything before the slash is the accession number. Search finds a
-plant however the number is typed: with or without the prefix, with or without the slash.
-
-Two lines in `talisia.env` control numbering:
-
-    TALISIA_NUMBER_PREFIX=LR
-    TALISIA_NUMBERS_MAY_CHANGE=yes
-
-The first is the prefix given to new accessions. The second is for the period when a
-collection is first being entered: while it is there, correcting an accession's
-acquisition date to another year gives it a new number in that year. The old number still
-finds the plant and is noted in its history. Remove that line when the collection is
-entered, and numbers never change again.
-
-### Subcollections
-
-A collection can have parts that belong to different owners, each with letters of its
-own: `LR2024-12/A` and `GH2024-13/A`. Add the second part under *Edit records →
-Subcollections*, with a name and its letters. From then on Add plant asks which part a new
-plant is for, the plant list can be narrowed to one part, and the Value page says what
-each is worth. With only one subcollection none of this is shown.
-
-All parts share one run of numbers, so that a plant can change hands and keep the rest of
-its number. **Transfer**, on a plant's page, passes it to another part: `LR2024-12/A`
-becomes `GH2024-12/A`. Its history, photos and QR code stay; it needs a new label, since
-the number is printed on it; and the old number still finds it. The same step can record
-where the plant has gone, and take other plants of its accession along. To undo a
-transfer, transfer the plant back.
-
-Name checking needs a lookup file that is built once, and again whenever you want Kew's
-latest names. It downloads about 85 MB from Kew and takes a minute or two:
-
-    .venv/bin/python manage.py build_names
-
-Without that file Add plant still works; the details are simply typed by hand.
-
-Names that came in from a spreadsheet were never typed into Add plant, so they have never
-been checked. To check every name in the collection at once:
-
-    .venv/bin/python manage.py check_names
-
-That only reports: how many names Kew accepts, how many are synonyms, how many it does not
-know, and how many are in a different family from Kew's. Nothing is changed until it is
-run with `--save`, which records each name's status and fills in what a name lacks and Kew
-has (author, Kew ID, native range, family). It never replaces what is recorded and never
-changes a name. The plants to look at afterwards are in the plant list, under
-*Missing… → Name is a synonym* and *Name not found at Kew*. A name you mean to keep as it
-is leaves those lists when its *Name status* is set to *Set by hand* in *Edit records →
-Taxa*; `check_names` leaves such a name alone from then on.
-
-### Reading a label from a photo
-
-Add plant can also start from a photo of a nursery tag or pot label. The photo is sent to
-Anthropic's Claude, which reads the name and anything else on the label (common name,
-family, where native, nursery, price, date, an old number); the name then goes through the
-same Kew check. If the label's number matches a plant already recorded, the page says so
-and links to it. The photo is not kept. Each reading costs about a cent.
-
-This needs an Anthropic API key, from <https://platform.claude.com>, in a file named
-`talisia.env` beside `manage.py`:
-
-    ANTHROPIC_API_KEY=your-key-here
-
-Git ignores that file. Never put the key anywhere else in the project. Without a key the
-option to photograph a label is simply not shown, and no conservation status is looked up.
-
-## Photos of plants
-
-**Add photos** on a plant's page takes pictures from the phone's camera, its photo library
-or files, several at once. They are reduced to a sensible size, turned upright and listed on
-the plant's page; tap one to see it large and to give it a caption or correct its date.
-Where a picture was taken is not kept. Photos are only shown to people who are logged in.
-
-The files are stored in a folder named `photos` beside the database. `backup_database`
-copies the database only, so back that folder up as well.
-
-## Finding plants with something missing
-
-The **Plants** list has a *Missing…* filter: no location, no value, no date acquired, no
-source, no family, no common name, no native range, or no photo. It also finds the plants
-whose name is a synonym or was not found at Kew, once `check_names` has been run (see
-*Adding plants*). It combines with the search box and the other filters, and the CSV and label downloads follow it. The value
-report links straight to the plants that have no value.
-
-## Checking plants and printing labels
-
-**Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
-find it by number, and tap what you found; or open a location and tick off its plants one
-by one. A wrong tap is fixed by checking the plant again.
-
-Pressing the same button twice for a plant on the same day adds only one entry to its
-history. A different answer, or a note, is always recorded.
-
-**Positions.** On a phone, tap *Record positions* under the inventory check once; that phone
-then sends where it is whenever you mark a plant as here, move it or add a new one, and
-the page says how exact the position is before you save. Outdoors that is a few metres;
-under glass it can be tens of metres, and Talisia keeps the more exact position when two
-agree. A plant's page shows its position to staff with a link to a map, the CSV download
-includes it, and *Missing… → No position* finds the plants not yet mapped. Positions are
-never shown to the public. The first time, the phone asks whether talisia.org may use
-its location; on an iPhone, setting Location to *Allow* in Safari's settings stops it
-asking every time.
-
-**Editing.** *Edit* on a plant's page changes its name, its acquisition and the plant
-itself on one screen. To give a plant a different name, type it and choose Check name; the
-page then asks whether only this accession is meant or every plant of the old name. To work
-through what plants lack, choose it under *Missing…* on the Plants list: there a plant's
-number opens it for editing, and saving returns to the same list. The list also says how
-many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
-
-**The public page.** Someone who scans a label without being logged in sees a public page
-for that plant: its name, a special conservation status if it has one, a description if
-you have written one, its family, where it is native, its number and its photos. It never
-shows the value, source, location, notes or history, and it has no login link. *Public
-page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
-photo and tick *Private*. To hide a plant, or every
-plant of a name, untick *is public* on it under *Edit records*.
-
-**Description.** A short paragraph about the plant for visitors, written in the
-*Description* box under *The acquisition* on Edit or Add plant. It belongs to the
-accession, so every plant of the accession shows it on its public page.
-
-**Conservation status.** Talisia looks up whether a species is endangered, threatened or
-rare by asking Claude, which searches the web (the IUCN Red List, the US Endangered
-Species Act, then national and state lists) and reports the most serious listing with the
-page it found it on. This happens by itself, in the background, when a name new to the
-collection is added, and the answer is saved as found. A special status is shown on the
-plant's public page with the authority that lists it: in red for anything endangered, in
-yellow for threatened, vulnerable, rare and the like. *Least Concern* and similar are
-recorded but not shown. Hybrids and names without a species are not looked up.
-
-The answer comes from an AI reading web pages and can be wrong. To correct one, change
-*Conservation status* and *Listed by* in *The name* on the plant's Edit page; what you set
-is never looked up over. The **Conservation** page lists the collection's plants with a
-special status, where each came from, and the names not looked up yet, with a button to
-look up the next 10, 25 or 100. They are looked up one at a time in the background, with
-half a minute between one search and the next, so 100 take about two hours; only one such
-batch runs at a time. Each lookup uses a few cents of API credit.
-A status that comes in with an imported spreadsheet is not taken on trust: it is kept as
-what the spreadsheet said, and the name is looked up before the others.
-It needs the same Anthropic API key as reading labels (below); without one nothing is
-looked up.
-
-**Locations** are added where they are needed: at the foot of the Check page, in Add
-plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >
-Bench 3` makes Bench 3 inside Greenhouse, creating whichever of the two is missing. Renaming
-and removing locations is done under *Edit records → Locations*.
-
-**Labels** makes a CSV file for the plants that still need a label. In Brother P-touch
-Editor, connect that file as the database for a label template and place its columns on
-the label; give the `qr_url` column to a QR code object. The first row of the file holds
-the column names, and they never change, so a template keeps working. Besides the name,
-number and QR address, each row has the family, date acquired, source, location and old
-number.
-
-About 32 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
-for a **name for labels**: a shorter one that you choose, because what to leave out (the
-cultivar, the species, all but the initial of the genus) depends on the plant. The
-`label_name` column of the file holds it, or the whole name where none was needed, so
-that is the column to put on the label. `scientific_name` is always the whole name, which
-is also on the plant's public page. A doubt about the name, such as `(cf.)`, is printed
-after it and counts towards the 32.
-
-Making a label file is the last check. A plant whose name would not fit is left out of the
-file and stays on the list of plants needing a label, unless you tick the box to include
-those too; *Label file for these* on the Plants list stops and says so instead of making
-the file. *Missing… → Name too long for a label* on the Plants list finds the plants in
-question. To change the 32, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`.
-
-There are two ways to choose the plants. **Labels** takes the plants that have never had a
-label, everywhere, in one location, or with no location yet, and remembers that they were
-exported. In a collection with subcollections the page is about one of them at a time,
-chosen at the top, so that each one's labels come out as a file of their own. The page
-offers the latest file and the one before it. Every file downloads as `talisia-labels.csv`,
-so a layout linked to a file of that name picks up the new one without being changed.
-On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved
-there, and the Labels page gives the `scp` command that fetches it. For any other
-group, search or filter the **Plants** list and choose *Label file for these*.
-
-## Logins for other people
-
-    .venv/bin/python manage.py setup_roles
-
-creates two groups, **Worker** and **Manager**. Add people under *Edit records → Users*, tick
-*Staff status*, and put each person in one group. Workers can add and edit but cannot delete,
-and never see plant values. Run the command again after an update that adds a new kind of
-record (photos, for instance), so that the groups are allowed to use it; on a server the
-update script does that by itself.
-
-After five wrong passwords for a login name, or twenty from one internet address, within 15
-minutes, further tries are refused until the oldest is 15 minutes old. Managers can see the
-list under *Edit records → Wrong passwords*; deleting rows there ends a wait early.
-
-## Where things are
-
-| Path | What it is |
-|---|---|
-| `talisia.sqlite3` | The whole database, one file. Back it up with `manage.py backup_database` |
-| `config/settings.py` | Settings, including what changes on a server |
-| `deploy/` | Configuration files for running on a server |
-| `collection/models.py` | The tables and their fields |
-| `collection/choices.py` | Every drop-down list (statuses, groups, event kinds…) |
-| `collection/importer.py` | Spreadsheet import |
-| `collection/names.py` | Tidying and splitting scientific names |
-| `collection/checklist.py` | Looking names up in the Kew checklist |
-| `collection/family_groups.py` | Which group each plant family belongs to |
-| `collection/forms.py` | The Add plant form |
-| `collection/label_reader.py` | Reading a photographed label with Claude |
-| `collection/photos.py` | Saving photos of plants |
-| `photos/` | The photo files themselves. Never in git |
-| `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, for trying things out on real data. See `DEPLOY.md` |
-| `collection/logins.py` | Making password guessers wait |
-| `talisia.env` | Settings and secrets for this computer, such as the Anthropic API key. Never in git |
-| `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
-| `collection/admin.py` | The editing screens |
-| `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |
-| `collection/tests.py` | Automated checks |
-
-## After changing the data model
-
-    .venv/bin/python manage.py makemigrations
-    .venv/bin/python manage.py migrate
-    .venv/bin/python manage.py test
-
-## Starting from scratch on another Mac
+![A young Talisia princeps tree in a forest, holding a flush of soft pink new leaves above its dark green older ones.](collection/static/collection/talisia-princeps-card.jpg)
+
+**Every plant named, numbered and accounted for.**
+
+Talisia keeps the records of a living plant collection. It is made for small collections
+that teach: a greenhouse of around a thousand plants, with more growing outdoors, looked
+after by one person or a few. It is used from a phone among the plants and from a
+computer at a desk, runs on one small server or a laptop, and keeps everything in a single
+file.
+
+It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
+version 0.1: young, still changing, and shaped so far by what that one collection needs.
+
+## What it does
+
+- **Records every plant.** Its name, where it came from and when, where it is now, what
+  it is worth, and what has happened to it since. Plants that arrived together share an
+  accession, and each has a number of its own, such as `LR2026-42/A`.
+- **Checks names.** A name is looked up in Kew's World Checklist of Vascular Plants,
+  which supplies the author, family and native range, and says when a name is a synonym
+  or looks misspelt. Nothing is changed without a person deciding.
+- **Brings in spreadsheets.** A collection that lives in a spreadsheet is imported as it
+  is, old numbers and all, after a dry run that reports what the import would do.
+- **Takes inventory from a phone.** Scan a plant's QR code, or walk through a location
+  ticking off what is there. Each check goes into the plant's history, and the phone can
+  record where the plant stands.
+- **Makes labels.** A file for a Brother P-touch label printer, with the plant's name,
+  number and a QR code.
+- **Gives every plant a public page.** A visitor who scans a label sees the plant's name,
+  family, where it is native, its photos and a few words about it. Its value, source,
+  location and history stay private.
+- **Flags conservation status.** Whether a species is endangered, threatened or rare is
+  shown on its public page. See the caution below.
+- **Keeps photos** of each plant, taken from the phone.
+- **Reports what the collection is worth**, to those allowed to see values.
+- **Is shared.** Several people can work in it, as workers or managers, and a collection
+  can have parts that belong to different owners, each with letters of its own in its
+  plants' numbers.
+
+Not built yet: a map of the outdoor plants, a public catalogue, and a phone app. The
+list is at the end of [DESIGN.md](DESIGN.md).
+
+## How it is made
+
+Talisia is meant to stay simple. It is written in Python with Django, keeps its data in
+one SQLite file, and serves plain pages with no build step. It needs no outside service
+to run. Two optional features use Anthropic's Claude and need an API key: reading a
+nursery label from a photo, and looking up conservation status.
+
+Most of the code was written by Claude, Anthropic's AI model, at the direction of Lars
+Rosengreen, who designed Talisia, decides what it should do, and tests it on a real
+collection. Every commit in the history says so.
+
+Talisia is an independent personal project, not affiliated with any institution.
+
+## A caution about conservation status
+
+A conservation status in Talisia is found by an AI searching the web: the IUCN Red List,
+the US Endangered Species Act, then national and state lists. The answer is saved as
+found, without anyone checking it first, and shown to the public. It can be wrong. The
+page each answer came from is kept so that it can be checked, and anyone who looks after
+the collection can correct a status, after which it is never looked up over. Read
+*Conservation status* in [USING.md](USING.md) before relying on it.
+
+## Trying it
+
+On a Mac, with Python 3.13, from a copy of this repository:
 
     python3.13 -m venv .venv
     .venv/bin/pip install -r requirements.txt
     .venv/bin/python manage.py migrate
+    .venv/bin/python manage.py createsuperuser
+    .venv/bin/python manage.py runserver
+
+Then open <http://localhost:8000/collection/> and log in. The bare address,
+<http://localhost:8000/>, shows only the public front page.
+
+## Documents
+
+| | |
+|---|---|
+| [USING.md](USING.md) | How to use each part: importing, adding plants, checking names, inventory, labels, photos, logins |
+| [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backups and updates |
+| [DESIGN.md](DESIGN.md) | Why it is built the way it is, what has been built and when, and what has not |
 
 ## Licence
 
-Talisia is released under the MIT License: see `LICENSE`.
+Talisia is released under the MIT License: see [LICENSE](LICENSE).
 
-The photograph of *Talisia princeps* on the front page
-(`collection/static/collection/talisia-princeps.webp`) was taken by Lars Rosengreen, who
-holds its copyright. It is released under the same MIT License as the rest of Talisia.
+The photograph of *Talisia princeps* on the front page and above
+(`collection/static/collection/talisia-princeps.webp`, and the crop of it beside that
+file) was taken by Lars Rosengreen, who holds its copyright. It is released under the
+same MIT License as the rest of Talisia.

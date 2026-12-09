@@ -89,7 +89,7 @@ The copied file already holds the right address settings for `talisia.org`. Open
 - give `TALISIA_NUMBER_PREFIX` the letters that go in front of your plant numbers, for
   example `LR`, before any plant is entered;
 - put `yes` after `TALISIA_NUMBERS_MAY_CHANGE` while the collection is first being
-  entered (see "Plant numbers" in `README.md`);
+  entered (see "Plant numbers" in `USING.md`);
 - change `TALISIA_HOSTS`, only if you are using a different domain name.
 
 ## 5. The database
@@ -127,7 +127,7 @@ It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute
 Two things use an Anthropic API key (from <https://platform.claude.com>), if the server
 has one: Add plant can read a photographed plant label (about a cent each), and the
 conservation status of each new name is looked up (a few cents each, once per name; see
-"The public page" in `README.md`). Open the settings file in an editor:
+"The public page" in `USING.md`). Open the settings file in an editor:
 
     sudo -u talisia nano /srv/talisia/app/talisia.env
 
