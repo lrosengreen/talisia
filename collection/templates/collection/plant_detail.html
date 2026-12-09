@@ -64,6 +64,18 @@
 </div>
 {% endif %}
 
+{% if perms.collection.change_plant %}
+<form class="panel" method="post" action="{% url 'plant_todo' plant.pk %}">{% csrf_token %}
+  <label for="todo"><strong>To do</strong> <span class="muted">· a job for this plant, for <a href="{% url 'todo_list' %}">the To do list</a></span></label>
+  <div class="actions" style="margin-top:6px">
+    <input id="todo" name="todo" value="{{ plant.todo }}" maxlength="500" autocomplete="off" style="flex:1 1 220px;min-width:0">
+    <button class="act">Save</button>
+  </div>
+</form>
+{% elif plant.todo %}
+<div class="panel"><strong>To do</strong> · {{ plant.todo }}</div>
+{% endif %}
+
 <dl class="facts">
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>

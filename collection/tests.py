@@ -2067,6 +2067,113 @@ class SetYearTests(TestCase):
             self.run_command("14", "--subcollection", "BH")
 
 
+class ToDoTests(TestCase):
+    """A job written on a plant, gathered into a list by place, copied out and then cleared."""
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Rheedia edulis", botanical_name="Rheedia edulis")
+        other = Taxon.objects.create(full_name="Hoya 'Mathilde'", botanical_name="Hoya", cultivar="'Mathilde'")
+        house = Location.objects.create(name="Greenhouse")
+        cls.bench = Location.objects.create(name="Bench 3", parent=house)
+        cls.patio = Location.objects.create(name="Patio")
+
+        def plant(of, year, **more):
+            return Plant.objects.create(accession=Accession.objects.create(taxon=of, year=year, prefix="LR"), **more)
+
+        cls.weedy = plant(taxon, 2019, location=cls.bench)
+        cls.thirsty = plant(other, 2018, location=cls.bench)
+        cls.outside = plant(taxon, 2020, location=cls.patio)
+        cls.nowhere = plant(other, 2021)
+        cls.fine = plant(taxon, 2022, location=cls.patio)
+        cls.manager = user_with("manager", "change_plant", "clear_todos")
+        cls.worker = user_with("worker", "change_plant")
+        cls.looker = user_with("looker")
+
+    def write(self, plant, text):
+        return self.client.post(reverse("plant_todo", args=[plant.pk]), {"todo": text}, follow=True)
+
+    def todo(self, plant):
+        return Plant.objects.get(pk=plant.pk).todo
+
+    def fill(self):
+        self.client.force_login(self.worker)
+        self.write(self.weedy, "please remove pot weeds and trim dead branches")
+        self.write(self.thirsty, "repot")
+        self.write(self.outside, "stake it")
+        self.write(self.nowhere, "find it a place")
+
+    def test_a_job_is_written_on_the_plants_page_as_one_line(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(self.weedy.get_absolute_url())
+        self.assertContains(page, f'action="{reverse("plant_todo", args=[self.weedy.pk])}"')
+        page = self.write(self.weedy, "  please remove pot weeds\n\n and trim   dead branches ")
+        self.assertEqual(self.todo(self.weedy), "please remove pot weeds and trim dead branches")
+        self.assertContains(page, 'value="please remove pot weeds and trim dead branches"')
+        self.assertContains(page, "on the To do list.")
+        # Nothing else about the plant is touched, and nothing goes into its history.
+        self.assertFalse(self.weedy.events.exists())
+        # Emptying the box takes the job away.
+        self.write(self.weedy, "   ")
+        self.assertEqual(self.todo(self.weedy), "")
+        # Someone who may not change plants can read a job and not write one.
+        Plant.objects.filter(pk=self.weedy.pk).update(todo="water it")
+        self.client.force_login(self.looker)
+        page = self.client.get(self.weedy.get_absolute_url())
+        self.assertContains(page, "water it")
+        self.assertNotContains(page, 'name="todo"')
+        self.assertEqual(self.client.post(reverse("plant_todo", args=[self.weedy.pk]), {"todo": "x"}).status_code, 403)
+        self.assertEqual(self.todo(self.weedy), "water it")
+
+    def test_the_list_is_by_place_and_by_number_within_each(self):
+        self.fill()
+        page = self.client.get(reverse("todo_list"))
+        self.assertEqual(
+            [(group["place"], group["plants"]) for group in page.context["groups"]],
+            [
+                ("Greenhouse > Bench 3", [self.thirsty, self.weedy]),
+                ("Patio", [self.outside]),
+                ("No location recorded", [self.nowhere]),
+            ],
+        )
+        self.assertContains(page, f'{self.weedy.number}</a> (<i>Rheedia edulis</i>): please remove pot weeds and trim dead branches')
+        # The same as plain lines, for pasting where there is no formatting.
+        self.assertEqual(page.context["plain"].split("\n")[:3], [
+            "Greenhouse > Bench 3",
+            f"{self.thirsty.number} (Hoya 'Mathilde'): repot",
+            f"{self.weedy.number} (Rheedia edulis): please remove pot weeds and trim dead branches",
+        ])
+        self.assertContains(page, "Copy the list")
+        # It is in the top bar, and nobody is offered a way to tick a job off.
+        self.assertContains(page, f'href="{reverse("todo_list")}" aria-current="page">To do</a>')
+        self.assertNotContains(page, 'type="checkbox"')
+
+    def test_only_a_manager_clears_the_list_and_only_what_the_page_showed(self):
+        self.fill()
+        page = self.client.get(reverse("todo_list"))
+        self.assertNotContains(page, "Clear these")
+        shown = {f"todo-{plant.pk}": plant.todo for group in page.context["groups"] for plant in group["plants"]}
+        self.assertEqual(self.client.post(reverse("todo_list"), shown).status_code, 403)
+        self.assertEqual(Plant.objects.exclude(todo="").count(), 4)
+
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(reverse("todo_list")), "Clear these 4")
+        # Since the page was opened: one job was reworded, and another plant was given one.
+        Plant.objects.filter(pk=self.outside.pk).update(todo="stake it firmly")
+        Plant.objects.filter(pk=self.fine.pk).update(todo="feed it")
+        page = self.client.post(reverse("todo_list"), shown, follow=True)
+        self.assertContains(page, "3 to-do items cleared.")
+        self.assertEqual(
+            {plant.pk: plant.todo for plant in Plant.objects.exclude(todo="")},
+            {self.outside.pk: "stake it firmly", self.fine.pk: "feed it"},
+        )
+        # Wiped, and kept nowhere.
+        self.assertFalse(Event.objects.exists())
+        # With nothing left the page says so.
+        Plant.objects.update(todo="")
+        self.assertContains(self.client.get(reverse("todo_list")), "Nothing to do.")
+
+
 class UnknownStatusTests(TestCase):
     """A plant on the books that nobody has seen is not counted as in the collection."""
 
@@ -2220,6 +2327,28 @@ class FirstInventoryTests(TestCase):
         self.assertFalse(self.hyphened.events.exists())
         self.assertEqual(self.log(page)[0]["kind"], "undone")
         self.assertNotContains(page, 'name="undo"')
+
+    def test_a_job_can_be_written_on_the_plant_just_found(self):
+        self.send(place=str(self.bench.pk))
+        page = self.send(old="663")
+        entry = self.log(page)[0]
+        self.assertContains(page, 'placeholder="To do for this plant, if anything"', count=1)
+        page = self.send(todo=str(entry["id"]), text="  remove pot weeds\n and trim dead branches ")
+        self.assertEqual(Plant.objects.get(pk=self.unplaced.pk).todo, "remove pot weeds and trim dead branches")
+        self.assertContains(page, 'value="remove pot weeds and trim dead branches"')
+        # The next plant found has the box; the one before shows what was written.
+        page = self.send(old="2019142")
+        self.assertContains(page, 'placeholder="To do for this plant, if anything"', count=1)
+        self.assertContains(page, "To do: remove pot weeds and trim dead branches")
+        # It is on the To do list, under the place the plant was found in.
+        todo = self.client.get(reverse("todo_list"))
+        self.assertEqual([(group["place"], group["plants"]) for group in todo.context["groups"]], [("Bench 1", [self.unplaced])])
+        # Undoing the find takes the job away with it, as the plant is put back as it was.
+        self.send(undo=str(entry["id"]))
+        self.assertEqual(Plant.objects.get(pk=self.unplaced.pk).todo, "")
+        # A job cannot be written on another part's plant by naming an entry that is not one.
+        self.send(todo="999", text="nothing")
+        self.assertFalse(Plant.objects.exclude(todo="").exists())
 
     def test_the_page_answers_a_script_with_just_the_log(self):
         self.send(place=str(self.bench.pk))
@@ -4000,11 +4129,19 @@ class SubcollectionMigrationTests(TransactionTestCase):
         try:
             executor = MigrationExecutor(connection)
             executor.migrate(after)
+            # Read through the tables as they were then: a plant has gained fields since.
+            then = executor.loader.project_state(after).apps
             self.assertEqual(
-                {plant.pk: (plant.number, plant.subcollection.prefix) for plant in Plant.objects.select_related("subcollection")},
+                {
+                    plant.pk: (plant.number, plant.subcollection.prefix)
+                    for plant in then.get_model("collection", "Plant").objects.select_related("subcollection")
+                },
                 made,
             )
-            self.assertEqual(sorted(Subcollection.objects.values_list("prefix", "name")), [("", "Collection"), ("LR", "LR")])
+            self.assertEqual(
+                sorted(then.get_model("collection", "Subcollection").objects.values_list("prefix", "name")),
+                [("", "Collection"), ("LR", "LR")],
+            )
         finally:
             MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 

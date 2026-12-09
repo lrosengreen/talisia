@@ -1,0 +1,63 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}To do · Talisia{% endblock %}
+{% block content %}
+<h1>To do</h1>
+<p class="muted">Jobs written on plants, place by place. A job is written in the <em>To do</em> box on a plant's page.
+  Copy the list into a document for whoever does the work, then clear it here. Nothing is ticked off in Talisia.</p>
+
+{% if groups %}
+<div class="actions" style="margin-bottom:12px">
+  <button type="button" class="act yes" id="copy">Copy the list</button>
+  <span class="muted" id="copied" role="status"></span>
+  {% if perms.collection.clear_todos %}
+  <form method="post" style="margin-left:auto"
+    onsubmit="return confirm('Clear {{ count }} to-do item{{ count|pluralize }}? They are wiped, not kept anywhere.')">{% csrf_token %}
+    {% for group in groups %}{% for plant in group.plants %}<input type="hidden" name="todo-{{ plant.pk }}" value="{{ plant.todo }}">{% endfor %}{% endfor %}
+    <button class="act danger">Clear {{ count|pluralize:"this,these" }} {{ count }}</button>
+  </form>
+  {% endif %}
+</div>
+
+{# What is copied: headings and lines, with the names in italics. #}
+<div class="panel" id="list">
+{% for group in groups %}
+  <h2{% if forloop.first %} style="margin-top:0"{% endif %}>{{ group.place }}</h2>
+  <ul style="margin:0;padding-left:20px">
+  {% for plant in group.plants %}
+    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> ({% include "collection/_name.html" with taxon=plant.accession.taxon %}): {{ plant.todo }}</li>
+  {% endfor %}
+  </ul>
+{% endfor %}
+</div>
+<textarea id="plain" hidden readonly>{{ plain }}</textarea>
+
+<script>
+// Copies the list as it looks, without its links, and as plain lines for anything that wants those.
+document.getElementById("copy").addEventListener("click", function () {
+  var said = document.getElementById("copied"), plain = document.getElementById("plain").value;
+  var list = document.getElementById("list").cloneNode(true);
+  list.querySelectorAll("a").forEach(function (link) { link.replaceWith(document.createTextNode(link.textContent)); });
+  list.querySelectorAll("[style]").forEach(function (part) { part.removeAttribute("style"); });
+  function done() { said.textContent = "Copied. Paste it into your document."; }
+  function plainly() {
+    // An older browser: the plain lines, through a box that can be selected.
+    var box = document.getElementById("plain");
+    box.hidden = false; box.select();
+    try { document.execCommand("copy"); done(); } catch (e) { said.textContent = "Select the list and copy it by hand."; }
+    box.hidden = true;
+  }
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([list.innerHTML], {type: "text/html"}),
+      "text/plain": new Blob([plain], {type: "text/plain"})
+    })]).then(done, plainly);
+  } else {
+    plainly();
+  }
+});
+</script>
+{% else %}
+<div class="panel">Nothing to do. A job is written in the <em>To do</em> box on a plant's page.</div>
+{% endif %}
+{% endblock %}

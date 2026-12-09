@@ -461,6 +461,15 @@ class Accession(Record):
                     plant.save()
 
 
+# The most that a plant's to-do holds: a line or two.
+TODO_LENGTH = 500
+
+
+def one_line(text, limit=TODO_LENGTH):
+    """Typed text as a single line: runs of spaces and line breaks become one space."""
+    return " ".join((text or "").split())[:limit].strip()
+
+
 class Plant(Record):
     """One individual pot, tree or clump: the thing a label is attached to."""
 
@@ -516,6 +525,10 @@ class Plant(Record):
         null=True, blank=True, help_text="Blank means this plant still needs a label."
     )
     notes = models.TextField(blank=True)
+    todo = models.CharField(
+        "to do", max_length=TODO_LENGTH, blank=True,
+        help_text="A job that wants doing for this plant. It goes on the To do list, and is wiped when the list is cleared.",
+    )
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
@@ -524,7 +537,10 @@ class Plant(Record):
         constraints = [
             models.UniqueConstraint(fields=["accession", "suffix"], name="unique_plant_suffix")
         ]
-        permissions = [("view_values", "Can see plant values and the value report")]
+        permissions = [
+            ("view_values", "Can see plant values and the value report"),
+            ("clear_todos", "Can clear the To do list"),
+        ]
 
     def __str__(self):
         return self.number

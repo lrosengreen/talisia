@@ -198,6 +198,16 @@ never shown to the public. The first time, the phone asks whether talisia.org ma
 its location; on an iPhone, setting Location to *Allow* in Safari's settings stops it
 asking every time.
 
+## To do
+
+A plant's page has a **To do** box: a line saying what wants doing for that plant, such as
+*remove pot weeds and trim dead branches*. Save it empty to take the job away.
+
+**To do** in the top bar lists every job, place by place. *Copy the list* copies it, ready
+to paste into a document for whoever does the work. Nobody ticks jobs off in Talisia: once
+the list is in the document, a manager chooses *Clear these*, which wipes the jobs that
+were shown. They are not kept anywhere, so copy first.
+
 ## Editing a plant
 
 *Edit* on a plant's page changes its name, its acquisition and the plant

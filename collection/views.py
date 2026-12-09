@@ -33,7 +33,7 @@ from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
     suggestions, tidy_name,
 )
-from .models import ROUGHEST_POSITION, Family, Location, Photo, Plant, Source, Subcollection, Taxon
+from .models import ROUGHEST_POSITION, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -892,6 +892,59 @@ def plant_relabel(request, pk):
     Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
     messages.success(request, f"{plant.number} will be in the next label file.")
     return _back(request, plant)
+
+
+# To do: a line of work written on a plant, gathered into a list by location
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+@require_POST
+def plant_todo(request, pk):
+    """Write, change or empty the job that wants doing for one plant."""
+    plant = get_object_or_404(Plant, pk=pk)
+    text = one_line(request.POST.get("todo", ""))
+    Plant.objects.filter(pk=plant.pk).update(todo=text)
+    messages.success(request, f"{plant.number}: {'on the To do list.' if text else 'nothing to do.'}")
+    return _back(request, plant)
+
+
+@login_required
+def todo_list(request):
+    """The jobs written on plants, place by place, to be copied into a document; and
+    clearing them once they have been.
+
+    Nobody ticks a job off here. The list is copied out, and whoever keeps it clears it.
+    """
+    listed = Plant.objects.exclude(todo="").select_related("accession__taxon", "location__parent")
+    if request.method == "POST":
+        if not request.user.has_perm("collection.clear_todos"):
+            return HttpResponse(status=403)
+        # Only what the page showed is cleared: a job written or changed since stays.
+        shown = {key[5:]: text for key, text in request.POST.items() if key.startswith("todo-")}
+        cleared = 0
+        for plant in listed:
+            if shown.get(str(plant.pk)) == plant.todo:
+                cleared += Plant.objects.filter(pk=plant.pk, todo=plant.todo).update(todo="")
+        messages.success(request, f"{cleared} to-do item{'' if cleared == 1 else 's'} cleared.")
+        return redirect("todo_list")
+
+    places = {}
+    for plant in listed.order_by(*BY_NUMBER):
+        places.setdefault(plant.location.path if plant.location else "", []).append(plant)
+    # By place, in the order of their names; plants nobody has placed come last.
+    groups = [
+        {"place": place or "No location recorded", "plants": plants}
+        for place, plants in sorted(places.items(), key=lambda item: (item[0] == "", item[0].lower()))
+    ]
+    plain = "\n\n".join(
+        "\n".join([group["place"]] + [
+            f"{plant.number} ({plant.accession.taxon.full_name}): {plant.todo}" for plant in group["plants"]
+        ])
+        for group in groups
+    )
+    return render(request, "collection/todo.html", {
+        "groups": groups, "count": sum(len(group["plants"]) for group in groups), "plain": plain,
+    })
 
 
 # Editing a plant

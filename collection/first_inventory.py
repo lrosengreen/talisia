@@ -27,7 +27,7 @@ from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from .models import Event, Location, Plant, Subcollection
+from .models import Event, Location, Plant, Subcollection, one_line
 
 KEPT = 30  # how many of the latest entries the page shows, and can undo
 
@@ -74,7 +74,7 @@ def found(plant, place, user):
     before = {
         "location_id": str(plant.location_id) if plant.location_id else None,
         "last_checked": plant.last_checked.isoformat() if plant.last_checked else None,
-        "last_check_result": plant.last_check_result, "status": plant.status,
+        "last_check_result": plant.last_check_result, "status": plant.status, "todo": plant.todo,
         "label_exported_on": plant.label_exported_on.isoformat() if plant.label_exported_on else None,
     }
     was = plant.location.path if plant.location else ""
@@ -88,7 +88,10 @@ def found(plant, place, user):
             event = plant.record_check("present", user=user)
         Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
     repeated = getattr(event, "repeated", False)
-    entry = {"kind": "found", **_described(plant), "undo": {"before": before, "event": None if repeated else str(event.pk)}}
+    entry = {
+        "kind": "found", **_described(plant), "todo": plant.todo,
+        "undo": {"before": before, "event": None if repeated else str(event.pk)},
+    }
     if repeated:
         entry["note"] = "Already recorded here today."
     elif was and was != place.path:
@@ -108,7 +111,7 @@ def undo(entry):
         Plant.objects.filter(pk=entry["plant"]).update(
             location_id=before["location_id"], status=before["status"],
             last_checked=before["last_checked"], last_check_result=before["last_check_result"],
-            label_exported_on=before["label_exported_on"],
+            label_exported_on=before["label_exported_on"], todo=before.get("todo", ""),
         )
     entry["kind"] = "undone"
 
@@ -151,6 +154,12 @@ def page(request):
             for entry in log:
                 if str(entry["id"]) == request.POST["undo"]:
                     undo(entry)
+        elif "todo" in request.POST:
+            # A job for a plant just found, written while standing at it. It goes on the To do list.
+            for entry in log:
+                if str(entry["id"]) == request.POST["todo"] and entry["kind"] == "found":
+                    entry["todo"] = one_line(request.POST.get("text", ""))
+                    mine.filter(pk=entry["plant"]).update(todo=entry["todo"])
         elif "plant" in request.POST or typed:
             if place is None:
                 add({"kind": "said", "text": "Choose where you are first, so that the plant can be recorded there."})

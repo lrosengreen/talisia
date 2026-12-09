@@ -161,6 +161,7 @@
     {% if perms.collection.change_plant %}<a class="desk" href="{% url 'labels' %}"{% if here == 'labels' %} aria-current="page"{% endif %}>Labels</a>{% endif %}
     {% if perms.collection.view_values %}<a class="desk" href="{% url 'value_report' %}"{% if here == 'value_report' %} aria-current="page"{% endif %}>Value</a>{% endif %}
     {% if user.is_authenticated %}<a class="desk" href="{% url 'conservation' %}"{% if here == 'conservation' %} aria-current="page"{% endif %}>Conservation</a>{% endif %}
+    {% if user.is_authenticated %}<a class="desk" href="{% url 'todo_list' %}"{% if here == 'todo_list' %} aria-current="page"{% endif %}>To do</a>{% endif %}
     {% if user.is_staff %}<a class="desk" href="{% url 'admin:index' %}">Edit records</a>{% endif %}
   </nav>
   {% endwith %}

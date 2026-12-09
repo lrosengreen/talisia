@@ -1141,12 +1141,34 @@ hundreds for plants long gone. So, for this one pass through the greenhouses:
   2019-142. An old number on several plants asks which; one on none says so.
 - **Undo** on any of the last 30 entries puts the plant back exactly as it was and takes
   the line out of its history.
+- **A job for the plant** can be written in the box under the plant just found; it goes
+  on the To do list (see *To do* below). The count of plants found sits below the
+  entries, so that this box is near the number box and clear of the phone's own controls.
 - Positions are not recorded by this page.
 
 It is meant to be taken out when the first inventory is done. The parts are
 `collection/first_inventory.py`, its two templates, the address `check/first/`, the link
 on the Check page and `FirstInventoryTests`. The *Unknown* status is not part of it and
 stays: plants never found keep it until someone decides what became of them.
+
+### To do (2026-12-09)
+
+Walking the collection turns up jobs: weeds in a pot, dead branches, a plant that wants
+repotting. The people who do them work from a shared document, which works well and is
+to stay the place where jobs are ticked off. Talisia only gathers the jobs.
+
+- **One line on a plant.** *To do* on a plant's page holds a job for that plant, as one
+  line of text. It has no date, no owner and no "done"; saving it empty takes it away.
+  It is not part of the plant's history.
+- **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
+  number within each place, as `number (name): job`. *Copy the list* puts it on the
+  clipboard with its headings and italics and without its links, to be pasted into the
+  document.
+- **Clearing.** *Clear these* wipes the jobs the page showed, after asking. A job
+  written or reworded since the page was opened stays. Cleared jobs are kept nowhere:
+  the document is the record. Clearing needs a permission of its own, which managers
+  have and workers do not, so workers can write jobs but not wipe the list.
+- While the first inventory lasts, the plant just found there has a box for its job.
 
 ### Not built yet
 
