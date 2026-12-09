@@ -18,6 +18,9 @@ GROUPS = [
 
 STATUSES = [
     ("alive", "Alive"),
+    # On the books, but nobody has seen it: a plant from an old spreadsheet that has not
+    # been found yet. It becomes alive when an inventory check finds it.
+    ("unknown", "Unknown"),
     ("dead", "Dead"),
     ("donated", "Donated"),
     ("removed", "Removed"),

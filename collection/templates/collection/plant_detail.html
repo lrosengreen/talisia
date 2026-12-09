@@ -13,7 +13,7 @@
   · <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
 </p>
 
-{% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" %}
+{% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" or plant.status == "unknown" %}
 <form class="panel check" method="post" action="{% url 'plant_check' plant.pk %}" data-position="{{ roughest_position }}">
   {% csrf_token %}
   <h2>Inventory check</h2>
@@ -22,7 +22,7 @@
     Recorded location: {{ plant.location.path|default:"none" }}.
   </p>
   <div class="actions">
-    <button class="act yes" name="result" value="present">✓ {% if plant.status == "dead" %}Alive and here{% else %}Here{% endif %}</button>
+    <button class="act yes" name="result" value="present">✓ {% if plant.in_collection %}Here{% else %}Alive and here{% endif %}</button>
     {% if plant.in_collection %}<button class="act" name="result" value="not_found">Not found</button>{% endif %}
   </div>
   <details>

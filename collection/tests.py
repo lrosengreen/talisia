@@ -1972,6 +1972,254 @@ class NameReviewTests(TestCase):
             self.run_command()
 
 
+class SetYearTests(TestCase):
+    """An imported accession that says nothing of its year is moved to a year chosen for it."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import date
+        Subcollection.objects.create(name="Big house", prefix="BH")
+        Subcollection.objects.create(name="Own", prefix="LR")
+        taxon = Taxon.objects.create(full_name="Carica papaya")
+        cls.now = timezone.localdate().year
+
+        def plant(old, prefix="BH", year=None, plants=1, **more):
+            details = {key: more.pop(key) for key in ("extra", "label_exported_on") if key in more}
+            accession = Accession.objects.create(taxon=taxon, prefix=prefix, year=year or cls.now, **more)
+            made = [Plant.objects.create(accession=accession, legacy_number=old, **details) for _ in range(plants)]
+            return made[0]
+
+        # In the order the import numbered them. These two say nothing of their year.
+        cls.bare = plant("663", plants=2)
+        cls.also_bare = plant("664")
+        # These do: an old number that names it, a date, and a year alone in the date column.
+        cls.numbered = plant("2019-31", year=2019, serial=31)
+        cls.dated = plant("88", year=2020, date_acquired=date(2020, 5, 1))
+        cls.year_only = plant("90", year=2021, extra={"Date Acquired": "2021"})
+        # Entered by hand this year, with no date: it is of this year.
+        cls.by_hand = plant("")
+        # Another part of the collection, and one whose label is already made.
+        cls.other = plant("5", prefix="LR")
+        cls.labelled = plant("700", label_exported_on=timezone.localdate())
+        # 2014 already has a number in use.
+        cls.early = plant("2014-3", year=2014, serial=3)
+
+    def numbers(self):
+        return {plant.legacy_number or "by hand": plant.number for plant in Plant.objects.order_by("created")}
+
+    def run_command(self, *options):
+        out = io.StringIO()
+        call_command("set_year", *options, stdout=out)
+        return out.getvalue()
+
+    def test_without_save_it_reports_and_changes_nothing(self):
+        before = self.numbers()
+        told = self.run_command("2014", "--subcollection", "bh")
+        self.assertEqual(self.numbers(), before)
+        self.assertIn(f"2 accessions of Big house (3 plants) have no date acquired and no year of their own. They are numbered 2 in {self.now}.", told)
+        self.assertIn("They would become BH2014-4 to BH2014-5.", told)
+        self.assertIn("1 more has a label already made, and is left as it is.", told)
+        self.assertIn("Nothing was changed. Run it again with --save", told)
+
+    def test_with_save_only_accessions_with_no_year_of_their_own_move(self):
+        before = self.numbers()
+        told = self.run_command("2014", "--subcollection", "BH", "--save")
+        self.assertIn("They are now BH2014-4 to BH2014-5.", told)
+        after = self.numbers()
+        # In their old order, after the number 2014 already had, and every plant with its accession.
+        self.assertEqual(
+            sorted(Plant.objects.filter(legacy_number="663").values_list("number", flat=True)), ["BH2014-4/A", "BH2014-4/B"],
+        )
+        self.assertEqual(after["664"], "BH2014-5/A")
+        accession = Accession.objects.get(pk=self.bare.accession_id)
+        self.assertEqual((accession.year, accession.serial, accession.number), (2014, 4, "BH2014-4"))
+        # Everything else is exactly as it was.
+        for old in ("2019-31", "88", "90", "by hand", "5", "700", "2014-3"):
+            self.assertEqual(after[old], before[old], old)
+        self.assertEqual(after["2019-31"], "BH2019-31/A")
+        # It is a setting-up step: no renumbering is recorded, and a second run finds nothing.
+        self.assertFalse(Event.objects.exists())
+        self.assertEqual(Plant.objects.exclude(former_numbers="").count(), 0)
+        self.assertIn("No accession of Big house lacks a year of its own.", self.run_command("2014", "--subcollection", "BH", "--save"))
+        # A plant found by its new number, and one added now in 2014, gets the next number.
+        self.assertEqual(Accession.next_serial(2014), 6)
+
+    def test_an_unknown_subcollection_or_year_is_refused(self):
+        from django.core.management.base import CommandError
+        with self.assertRaisesMessage(CommandError, "no subcollection with the letters XX"):
+            self.run_command("2014", "--subcollection", "XX")
+        with self.assertRaisesMessage(CommandError, "year of four digits"):
+            self.run_command("14", "--subcollection", "BH")
+
+
+class UnknownStatusTests(TestCase):
+    """A plant on the books that nobody has seen is not counted as in the collection."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.plant = Plant.objects.create(
+            accession=Accession.objects.create(taxon=Taxon.objects.create(full_name="Carica papaya")), status="unknown",
+        )
+        cls.checker = user_with("checker", "add_event")
+
+    def test_it_is_left_out_until_asked_for_and_an_ordinary_check_makes_it_alive(self):
+        self.client.force_login(self.checker)
+        self.assertFalse(self.plant.in_collection)
+        self.assertEqual(list(self.client.get(reverse("plant_list")).context["page"].object_list), [])
+        self.assertEqual(list(self.client.get(reverse("plant_list"), {"status": "unknown"}).context["page"].object_list), [self.plant])
+        # Its own page offers to say it is alive and here.
+        page = self.client.get(self.plant.get_absolute_url())
+        self.assertContains(page, "Alive and here")
+        self.assertContains(page, '<span class="tag gone">Unknown</span>')
+        self.client.post(reverse("plant_check", args=[self.plant.pk]), {"result": "present"})
+        plant = Plant.objects.get(pk=self.plant.pk)
+        self.assertEqual((plant.status, plant.last_check_result), ("alive", "present"))
+        self.assertTrue(plant.in_collection)
+
+
+class FirstInventoryTests(TestCase):
+    """TEMPORARY, with first_inventory.py: finding plants by the old number on their tag."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.big = Subcollection.objects.create(name="Big house", prefix="BH")
+        cls.own = Subcollection.objects.create(name="Own", prefix="LR")
+        cls.bench = Location.objects.create(name="Bench 1")
+        cls.patio = Location.objects.create(name="Patio")
+        taxon = Taxon.objects.create(full_name="Carica papaya")
+
+        def plant(old, prefix="BH", **more):
+            return Plant.objects.create(
+                accession=Accession.objects.create(taxon=taxon, prefix=prefix), legacy_number=old, **more
+            )
+
+        cls.unplaced = plant("663")
+        cls.hyphened = plant("2019-142", location=cls.bench)
+        cls.twin_a, cls.twin_b = plant("88"), plant("88", location=cls.patio)
+        cls.lettered = plant("R2019-5")
+        cls.seen = plant("7", last_checked=timezone.localdate(), last_check_result="present")
+        cls.other = plant("663", prefix="LR")   # the same old number in another part: never this page's
+        cls.counter = user_with("counter", "add_event", "change_plant")
+
+    def setUp(self):
+        self.client.force_login(self.counter)
+        self.url = reverse("first_inventory")
+
+    def send(self, **data):
+        return self.client.post(self.url, data, follow=True)
+
+    def state(self, plant):
+        plant = Plant.objects.get(pk=plant.pk)
+        return (plant.location, plant.last_check_result, plant.status)
+
+    def log(self, page):
+        return page.context["log"]
+
+    def test_starting_sets_the_status_of_plants_never_checked_to_unknown(self):
+        page = self.client.get(self.url)
+        # The bigger part of the collection is the one offered until another is chosen.
+        self.assertEqual(page.context["part"], self.big)
+        self.assertContains(page, "<strong>5</strong> plants of Big house are down as alive and have never been checked")
+        page = self.send(start="1")
+        self.assertContains(page, "The status of 5 plants of Big house that have never been checked is now Unknown.")
+        for plant in (self.unplaced, self.hyphened, self.twin_a, self.twin_b, self.lettered):
+            self.assertEqual(self.state(plant)[2], "unknown")
+        # One already seen stays alive, and so does another part's plant.
+        self.assertEqual(self.state(self.seen)[2], "alive")
+        self.assertEqual(self.state(self.other)[2], "alive")
+        self.assertNotContains(page, 'name="start"')
+        self.assertContains(page, "5 not found yet")
+        # Labels are for plants that are alive, so none is asked for a plant not found yet.
+        labels = self.client.get(reverse("labels"), {"sub": str(self.big.pk)}, follow=True)
+        self.assertEqual((labels.context["needing"], labels.context["living"]), (1, 1))
+        # Nor is it in the plant list until it is asked for.
+        listed = self.client.get(reverse("plant_list"), {"sub": str(self.big.pk)}).context["page"].object_list
+        self.assertEqual(list(listed), [self.seen])
+        unknown = self.client.get(reverse("plant_list"), {"sub": str(self.big.pk), "status": "unknown"})
+        self.assertEqual(len(unknown.context["page"].object_list), 5)
+
+    def test_a_number_typed_records_the_plant_as_present_there_and_needing_a_label(self):
+        self.send(start="1")
+        # Nothing is recorded until the place is chosen.
+        page = self.send(old="663")
+        self.assertContains(page, "Choose where you are first")
+        self.assertEqual(self.state(self.unplaced), (None, "", "unknown"))
+
+        self.send(place=str(self.bench.pk))
+        page = self.send(old="663")
+        self.assertEqual(self.state(self.unplaced), (self.bench, "present", "alive"))
+        self.assertIsNone(Plant.objects.get(pk=self.unplaced.pk).label_exported_on)
+        self.assertEqual(self.state(self.other)[:2], (None, ""))
+        entry = self.log(page)[0]
+        self.assertEqual((entry["kind"], entry["old"], entry["name"], entry["place"]), ("found", "663", "Carica papaya", "Bench 1"))
+        # Counted with the one seen before the inventory began, which needs a label too.
+        self.assertContains(page, "<strong>2</strong> found and waiting for a label; 4 not found yet, of 6 plants in Big house")
+        event = self.unplaced.events.get()
+        self.assertEqual((event.kind, event.result, event.user), ("check", "present", self.counter))
+        self.assertIn("first inventory", event.note)
+        # The same tag typed again changes nothing more.
+        page = self.send(old=" 663 ")
+        self.assertEqual(self.unplaced.events.count(), 1)
+        self.assertEqual(self.log(page)[0]["note"], "Already recorded here today.")
+
+    def test_digits_alone_find_a_number_with_a_hyphen_and_a_plant_elsewhere_is_moved(self):
+        self.send(place=str(self.patio.pk))
+        page = self.send(old="2019142")
+        self.assertEqual(self.state(self.hyphened), (self.patio, "wrong_location", "alive"))
+        self.assertEqual(self.log(page)[0]["note"], "Moved from Bench 1.")
+        self.assertIn("Moved from Bench 1 to Patio.", self.hyphened.events.get().note)
+        # Typed in full, with its letter, in any case: found exactly.
+        self.send(old="r2019-5")
+        self.assertEqual(self.state(self.lettered)[:2], (self.patio, "present"))
+
+    def test_a_number_on_several_plants_asks_which_and_one_on_none_says_so(self):
+        self.send(place=str(self.bench.pk))
+        page = self.send(old="88")
+        entry = self.log(page)[0]
+        self.assertEqual((entry["kind"], {choice["plant"] for choice in entry["choices"]}),
+                         ("choose", {str(self.twin_a.pk), str(self.twin_b.pk)}))
+        self.assertEqual(self.state(self.twin_a)[1], "")
+        page = self.send(plant=str(self.twin_b.pk))
+        self.assertEqual(self.state(self.twin_b)[:2], (self.bench, "wrong_location"))
+        self.assertEqual([entry["kind"] for entry in self.log(page)], ["found"])   # the question is gone
+        self.assertEqual(self.state(self.twin_a)[1], "")
+        # A plant of another part cannot be reached by its id either.
+        self.send(plant=str(self.other.pk))
+        self.assertEqual(self.state(self.other)[:2], (None, ""))
+
+        page = self.send(old="9999")
+        self.assertContains(page, "No plant in Big house has the old number <strong>9999</strong>")
+        # Digits alone match digits: 20195 is the number with a letter in front, and no other.
+        self.send(old="20195")
+        self.assertEqual(self.state(self.lettered)[:2], (self.bench, "present"))
+
+    def test_undo_puts_the_plant_back_as_it_was(self):
+        self.send(start="1")
+        self.send(place=str(self.patio.pk))
+        page = self.send(old="2019142")
+        page = self.send(undo=str(self.log(page)[0]["id"]))
+        self.assertEqual(self.state(self.hyphened), (self.bench, "", "unknown"))
+        self.assertIsNone(Plant.objects.get(pk=self.hyphened.pk).last_checked)
+        self.assertFalse(self.hyphened.events.exists())
+        self.assertEqual(self.log(page)[0]["kind"], "undone")
+        self.assertNotContains(page, 'name="undo"')
+
+    def test_the_page_answers_a_script_with_just_the_log(self):
+        self.send(place=str(self.bench.pk))
+        answer = self.client.post(self.url, {"old": "663"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn("<strong>663</strong> is <strong>Carica papaya</strong>", answer.json()["log"])
+        self.assertEqual(self.state(self.unplaced)[:2], (self.bench, "present"))
+
+    def test_it_is_reached_from_the_check_page_by_those_who_may_use_it(self):
+        self.assertContains(self.client.get(reverse("check")), reverse("first_inventory"))
+        self.client.force_login(user_with("looker"))
+        self.assertNotContains(self.client.get(reverse("check")), reverse("first_inventory"))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"start": "1"}).status_code, 403)
+        self.assertEqual(self.state(self.unplaced)[2], "alive")
+
+
 class MissingDetailsTests(TestCase):
     """The plant list can show the plants that lack a given detail."""
 

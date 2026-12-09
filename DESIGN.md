@@ -56,7 +56,7 @@ and testing use the author's own plant collection.
 | Renumbering | Every existing plant gets a new-format number at import; old labels keep working through legacy-number search |
 | Undated plants | Numbered with the year they enter Talisia; acquisition date stays blank |
 | Permanence of numbers | A number never changes, except while a collection is first being entered, when it follows a corrected acquisition year (§5) |
-| Statuses | alive, dead, donated, removed. No "missing" status |
+| Statuses | alive, unknown, dead, donated, removed. No "missing" status: a plant looked for and not found is a check result. Unknown (added 2026-12-09) is a plant on the books that nobody has yet seen |
 | Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, export labels; only managers delete, import, manage users and see values |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
 | Sensitive plants | Public by default; a manager can hide individual plants or whole taxa |
@@ -171,7 +171,9 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `propagated_from` — link to the parent plant, for divisions and cuttings; blank for plants
   that simply arrived together
 - `location`
-- `status` — alive, dead, donated, removed
+- `status` — alive, unknown, dead, donated, removed. Only alive counts as in the collection.
+  Unknown is a plant recorded from an old spreadsheet and not yet seen; a check that
+  finds it makes it alive
 - `is_public` — on by default; off hides the plant from all public pages
 - `label_exported_on` — date its current label was last exported; blank means it needs a label
 - `value` — optional; one current dollar figure for this plant, overwritten when reassessed;
@@ -1041,6 +1043,15 @@ between them often, in both directions. Each part needs letters of its own on it
   says where the plants with each location code of the file are. Plants nobody has named
   are never grouped into one accession. A name already in the collection is shared, and
   only its blanks are filled.
+- **A year for plants that have none** (2026-12-09). Left without `--year`, an import
+  numbers undated plants in the year it is run, which says nothing about them: 510
+  accessions of the second spreadsheet carried the year of their import. `set_year YEAR
+  --subcollection LETTERS` moves such accessions to a year chosen for them, from the
+  next free number in it and in their old order. It touches only an imported accession
+  with no date acquired whose year is not that of its old number or of a year standing
+  alone in the spreadsheet's date column. Like `set_prefix` it is for setting up: it
+  rewrites numbers without recording a renumbering, reports first and changes nothing
+  without `--save`, and leaves out an accession with a label already made.
 - **Native and endemic.** A name can be marked as native to California, and now also as
   endemic (native there and nowhere else); the spreadsheet's word "endemic" sets both.
   Either is shown on the plant's public page, and nothing is said of a plant that is not
@@ -1103,6 +1114,34 @@ screen, and zooming is not blocked. No screen reader was run.
   each photo (every photo's text is "Photo of" and the name); saying aloud which photo
   is showing when another is chosen; a bolder outline on whatever has the keyboard's
   attention; and tying the front page's caption to its photo.
+
+### The first inventory, by old number (2026-12-09, temporary)
+
+The plants that came in from the second spreadsheet carry tags with their old numbers,
+and nobody knew which were still alive. Printing a label for each would have made
+hundreds for plants long gone. So, for this one pass through the greenhouses:
+
+- **Start.** The spreadsheet's plants came in as alive, on its word alone. The status
+  of every plant of the subcollection that has never been checked is set to *Unknown*.
+  Such a plant is not counted as in the collection: it is out of the plant list unless
+  asked for, out of the value report's total, and never given a label. Pressing the
+  button again later touches only plants still alive and never checked, so it cannot
+  undo the work below.
+- **Walk.** *Check → First inventory* on a phone: choose the place once, type the number
+  off a tag, press Found. The plant becomes alive and is recorded as present there (put
+  there if it had no place, moved there if it was down as somewhere else). Being alive
+  with no label made, it is among the plants that need one. The number keys stay up for
+  the next tag.
+- **Digits are enough.** A phone's number keys have no hyphen, so 2019142 finds
+  2019-142. An old number on several plants asks which; one on none says so.
+- **Undo** on any of the last 30 entries puts the plant back exactly as it was and takes
+  the line out of its history.
+- Positions are not recorded by this page.
+
+It is meant to be taken out when the first inventory is done. The parts are
+`collection/first_inventory.py`, its two templates, the address `check/first/`, the link
+on the Check page and `FirstInventoryTests`. The *Unknown* status is not part of it and
+stays: plants never found keep it until someone decides what became of them.
 
 ### Not built yet
 

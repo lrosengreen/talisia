@@ -259,6 +259,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 32 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
 | Change a subcollection's letters before its labels are printed | Run the command `set_prefix NEW --was OLD` as above |
+| Give a year to imported plants that have none of their own, before their labels are printed | Run the command `set_year 2014 --subcollection LR` as above, with the year and letters wanted. It only reports. Back up, then run it again with `--save`. Only accessions with no date acquired, no year in the old number and none in the spreadsheet are renumbered |
 | Look up the conservation status of every name not looked up yet | Run the command `look_up_conservation` as above. It uses a few cents of API credit per species, waits 30 seconds between searches (`--pause 60` for a minute, `--pause 0` for none), and can be stopped with Ctrl-C and run again; `--limit 100` does a hundred. The Conservation page does the same, up to 100 at a time |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 | Get back in when no login works | Set a new password from the server with the command `changepassword NAME` as above; `createsuperuser` makes a new administrator |

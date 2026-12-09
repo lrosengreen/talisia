@@ -41,7 +41,7 @@ When it looks right, run the same command without `--dry-run`.
 | `--subcollection GH` | The letters of the subcollection the plants belong to. It must exist already |
 | `--place "12=Greenhouse > Room 12"` | Where the plants with location code `12` in the file are. Repeat for each code |
 | `--no-batches` | One accession per row; no grouping |
-| `--year 2027` | Year used in the numbers of plants with no acquisition date |
+| `--year 2027` | Year used in the numbers of plants with no acquisition date. Without it, the year of the import. To change it afterwards, before labels are printed: `manage.py set_year 2027 --subcollection LR` |
 
 Importing into a database that already holds plants is refused unless `--replace` or
 `--add` is given, because importing the same file twice would create duplicates. Updating

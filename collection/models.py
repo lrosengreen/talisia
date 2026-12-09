@@ -615,6 +615,8 @@ class Plant(Record):
         elif result in ("present", "wrong_location") and self.status == "dead":
             notes.append("Was recorded as dead; found alive.")
             self.status = "alive"
+        elif result in ("present", "wrong_location") and self.status == "unknown":
+            self.status = "alive"  # seen at last
         if note:
             notes.append(note)
         self.last_checked = timezone.localdate()

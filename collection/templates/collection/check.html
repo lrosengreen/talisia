@@ -6,6 +6,8 @@
 <p class="muted">Scan a plant's QR code with the phone camera, find it by number, or walk through a location.</p>
 
 {% include "collection/_find.html" %}
+{# TEMPORARY: see first_inventory.py. #}
+{% if can_check and perms.collection.change_plant %}<p><a class="act" style="display:inline-block;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:10px 16px" href="{% url 'first_inventory' %}">First inventory: find plants by their old number</a></p>{% endif %}
 
 <div class="panel">
   <strong>{{ totals.checked|intcomma }} of {{ totals.plants|intcomma }}</strong> plants checked since {{ since }}

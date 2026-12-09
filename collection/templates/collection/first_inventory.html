@@ -1,0 +1,67 @@
+{% extends "collection/base.html" %}
+{# TEMPORARY: see first_inventory.py. #}
+{% block title %}First inventory · Talisia{% endblock %}
+{% block content %}
+<h1>First inventory</h1>
+
+<form method="post" class="filters">{% csrf_token %}
+  {% if parts|length > 1 %}
+  <select name="sub" aria-label="Subcollection" onchange="this.form.submit()">
+    {% for each in parts %}<option value="{{ each.pk }}" {% if each == part %}selected{% endif %}>{{ each.name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <select name="place" aria-label="Where you are" onchange="this.form.submit()">
+    <option value="">Where are you?</option>
+    {% for each in places %}<option value="{{ each.pk }}" {% if each == place %}selected{% endif %}>{{ each.path }}</option>{% endfor %}
+  </select>
+  <noscript><button class="go">Set</button></noscript>
+</form>
+
+<form method="post" id="found" class="panel">{% csrf_token %}
+  <label for="old" class="muted">Old number on the tag</label>
+  <div class="actions" style="margin-top:4px">
+    <input id="old" name="old" inputmode="numeric" pattern="[0-9A-Za-z .\-]*" autocomplete="off" autocapitalize="off"
+      enterkeyhint="go" autofocus style="flex:1 1 120px;min-width:0;font-size:22px">
+    <button class="act yes">Found</button>
+  </div>
+</form>
+
+<div id="log">{% include "collection/_first_inventory_log.html" %}</div>
+
+<p class="muted" style="font-size:13px">Type the old number from a plant's tag and choose Found. The plant is recorded as alive and
+present where you are, and put down as needing a new label. Digits are enough: 2019142 finds 2019-142.</p>
+
+<script>
+// Sends a number without loading the page again, so that the keys stay up for the next tag.
+(function () {
+  var box = document.getElementById("old"), log = document.getElementById("log");
+  if (!window.fetch || !window.FormData) return;
+  // A button pressed while the keys are up must not take the cursor out of the box, or the keys go away.
+  document.addEventListener("mousedown", function (event) {
+    if (event.target.closest && event.target.closest("#found button, #log button")) event.preventDefault();
+  });
+  document.addEventListener("submit", function (event) {
+    var form = event.target, typing = form.id === "found";
+    if (!typing && !log.contains(form)) return;
+    event.preventDefault();
+    box.focus();
+    var data = new FormData(form), typed = box.value;
+    if (typing && !typed.trim()) return;
+    if (event.submitter && event.submitter.name) data.append(event.submitter.name, event.submitter.value);
+    if (typing) box.value = "";
+    fetch(location.href, {method: "POST", body: data, credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
+      .then(function (answer) { if (!answer.ok) throw new Error(answer.status); return answer.json(); })
+      .then(function (told) { log.innerHTML = told.log; })
+      .catch(function () {
+        // Nothing was recorded: say so, and give the number back to be sent again.
+        var line = document.createElement("ul");
+        line.className = "msgs";
+        line.innerHTML = '<li class="error">Not recorded' + (typing ? ": " + typed.replace(/[^0-9A-Za-z .\-]/g, "") : "")
+          + '. The server could not be reached. Try again.</li>';
+        log.insertBefore(line, log.firstChild);
+        if (typing && !box.value) box.value = typed;
+      });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% load humanize %}
+{# What has been found so far, and the latest entries with the newest first. TEMPORARY: see first_inventory.py. #}
+<p class="position{% if to_label %} ready{% endif %}" style="font-size:14px;margin:0 0 10px">
+  <strong>{{ to_label|intcomma }}</strong> found and waiting for a label{% if unknown %}; {{ unknown|intcomma }} not found yet{% endif %}, of {{ plants|intcomma }} plants in {{ part.name }}{% if place %}. Recording in <strong>{{ place.path }}</strong>{% endif %}.
+</p>
+<form method="post">{% csrf_token %}
+{% if waiting %}
+<div class="panel">
+  <strong>{{ waiting|intcomma }}</strong> plant{{ waiting|pluralize }} of {{ part.name }} {{ waiting|pluralize:"is,are" }} down as alive and {{ waiting|pluralize:"has,have" }} never been checked.
+  Before starting, set their status to Unknown. Each plant you find becomes alive again, and labels are made only for those.
+  <div class="actions" style="margin-top:8px"><button class="act" name="start" value="1">Set {{ waiting|pluralize:"its,their" }} status to Unknown</button></div>
+</div>
+{% endif %}
+<ul class="msgs">
+{% for entry in log %}
+  {% if entry.kind == "found" %}
+  <li{% if forloop.first %} style="font-size:17px"{% endif %}>
+    <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong>, {{ entry.number }}<br>
+    <span class="muted">Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
+    {% if entry.undo %}<button class="link" name="undo" value="{{ entry.id }}" style="margin-left:8px">Undo</button>{% endif %}
+  </li>
+  {% elif entry.kind == "choose" %}
+  <li class="warning">
+    <strong>{{ entry.typed }}</strong> is on {{ entry.choices|length }} plants. Which one is this?
+    <div class="actions" style="margin-top:8px">
+    {% for choice in entry.choices %}
+      <button class="act" name="plant" value="{{ choice.plant }}" style="text-align:left">{{ choice.old }} · {{ choice.name }} · {{ choice.number }}{% if choice.place %} · {{ choice.place }}{% endif %}</button>
+    {% endfor %}
+    </div>
+  </li>
+  {% elif entry.kind == "none" %}
+  <li class="error">No plant in {{ part.name }} has the old number <strong>{{ entry.typed }}</strong>.</li>
+  {% elif entry.kind == "undone" %}
+  <li class="muted" style="background:transparent"><s>{{ entry.old }} is {{ entry.name }}, {{ entry.number }}</s> Undone.</li>
+  {% else %}
+  <li>{{ entry.text }}</li>
+  {% endif %}
+{% endfor %}
+</ul>
+</form>

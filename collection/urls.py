@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import first_inventory, views
 
 # Served under /collection/ (see config/urls.py).
 urlpatterns = [
@@ -21,6 +21,7 @@ urlpatterns = [
     path("photos/<uuid:pk>/<str:size>.jpg", views.photo_file, name="photo_file"),
     path("check/", views.check, name="check"),
     path("check/locations/", views.add_location, name="add_location"),
+    path("check/first/", first_inventory.page, name="first_inventory"),  # temporary
     path("labels/", views.labels, name="labels"),
     path("conservation/", views.conservation_page, name="conservation"),
 ]
