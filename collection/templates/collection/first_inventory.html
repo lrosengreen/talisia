@@ -17,11 +17,13 @@
   <noscript><button class="go">Set</button></noscript>
 </form>
 
+{# The reminder in the empty box is smaller than what is typed, so that it fits. #}
+<style>#old::placeholder { font-size: 15px; }</style>
 <form method="post" id="found" class="panel">{% csrf_token %}
   <label for="old" class="muted">Old number on the tag</label>
   <div class="actions" style="margin-top:4px">
     <input id="old" name="old" inputmode="numeric" pattern="[0-9A-Za-z .\-]*" autocomplete="off" autocapitalize="off"
-      enterkeyhint="go" autofocus style="flex:1 1 120px;min-width:0;font-size:22px">
+      enterkeyhint="go" autofocus placeholder="201930 for 2019-30" style="flex:1 1 120px;min-width:0;font-size:22px">
     <button class="act yes">Found</button>
   </div>
 </form>

@@ -2132,6 +2132,8 @@ class FirstInventoryTests(TestCase):
 
     def test_starting_sets_the_status_of_plants_never_checked_to_unknown(self):
         page = self.client.get(self.url)
+        # The empty box says how a number with a hyphen is typed on keys that have none.
+        self.assertContains(page, 'placeholder="201930 for 2019-30"')
         # The bigger part of the collection is the one offered until another is chosen.
         self.assertEqual(page.context["part"], self.big)
         self.assertContains(page, "<strong>5</strong> plants of Big house are down as alive and have never been checked")
