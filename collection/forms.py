@@ -1,6 +1,8 @@
 """The forms of the plant pages: Add plant, which creates whatever records a new plant
 needs, and Edit, which changes them from one screen."""
 
+import re
+
 from django import forms
 from django.conf import settings
 from django.db import transaction
@@ -10,6 +12,34 @@ from . import checklist, choices, conservation
 from .family_groups import group_for
 from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, split_listing, this_year
 from .names import clean_range, clean_text, parse_name
+
+class TypedDateField(forms.DateField):
+    """A date typed as month/day/year, the way it is written on the labels: 10/29/2020.
+
+    The date acquired is typed rather than picked from the browser's calendar. Many plants
+    are entered years after they arrived, and a phone's calendar makes an old date hard to
+    reach; an iPhone's also puts today's date in the box as soon as it is touched. The page
+    puts the slashes in as digits are typed (base.html), and eight bare digits are read the
+    same way here in case it did not.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("input_formats", ["%m/%d/%Y", "%Y-%m-%d"])
+        kwargs.setdefault("widget", forms.DateInput(format="%m/%d/%Y", attrs={
+            "inputmode": "numeric", "placeholder": "MM/DD/YYYY", "autocomplete": "off", "data-date": "",
+        }))
+        kwargs.setdefault("error_messages", {
+            "invalid": "Type the date as month/day/year, for example 10/29/2020.",
+        })
+        super().__init__(**kwargs)
+
+    def to_python(self, value):
+        if isinstance(value, str) and re.fullmatch(r"\d{8}", value.strip()):
+            value = value.strip()
+            value = f"{value[:2]}/{value[2:4]}/{value[4:]}"
+        return super().to_python(value)
+
 
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
 # Looked up by Talisia itself, and so only on the Edit page, for putting right.
@@ -258,8 +288,7 @@ class AddPlantForm(forms.Form):
         label="Doubt about the name", max_length=20, required=False,
         help_text="Leave blank if the name is certain. Otherwise ?, cf. or aff.",
     )
-    date_acquired = forms.DateField(
-        required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    date_acquired = TypedDateField(
         help_text="When the plant was acquired, not today's date. Leave blank if unknown.",
     )
     source = forms.CharField(label="Acquired from", max_length=200, required=False)
@@ -457,10 +486,7 @@ class EditPlantForm(forms.Form):
         label="Doubt about the name", max_length=20, required=False,
         help_text="Leave blank if the name is certain. Otherwise ?, cf. or aff.",
     )
-    date_acquired = forms.DateField(
-        required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Leave blank if unknown.",
-    )
+    date_acquired = TypedDateField(help_text="Leave blank if unknown.")
     source = forms.CharField(label="Acquired from", max_length=200, required=False)
     received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
     parentage = forms.CharField(max_length=300, required=False)

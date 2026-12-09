@@ -197,6 +197,35 @@ document.querySelectorAll("input[data-limit]").forEach(function (box) {
   box.addEventListener("input", show);
   show();
 });
+// A date is typed as month/day/year. A phone's number keys have no slash, so the slashes
+// are put in as the digits arrive: 10292020 becomes 10/29/2020.
+document.querySelectorAll("input[data-date]").forEach(function (box) {
+  box.addEventListener("input", function (event) {
+    if (event.inputType && event.inputType.indexOf("delete") === 0) return;
+    var parts = box.value.split("/"), digits = parts.join("").slice(0, 8);
+    // Anything else, such as 1/5/2020 typed with its own slashes, is left as it is.
+    if (/\D/.test(digits) || parts.slice(0, -1).some(function (part) { return part.length !== 2; })) return;
+    var shaped = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join("/");
+    if (shaped !== box.value) box.value = shaped;
+  });
+});
+// A date in the future, or from before 2000, is more often a slip of the finger than a
+// fact, so saving one asks first. It is only a question: a plant may well date from 1987.
+// A date that was already in the box is not asked about again. This listens ahead of the
+// form's own handlers, so that answering Cancel stops them too.
+document.addEventListener("submit", function (event) {
+  var box = event.target.querySelector("input[data-date]");
+  if (!box || box.value === box.defaultValue || (event.submitter && event.submitter.formNoValidate)) return;
+  var typed = box.value.trim(), parts = /^(\d{1,2})\/?(\d{1,2})\/?(\d{4})$/.exec(typed);
+  if (!parts) return;
+  var odd = new Date(+parts[3], +parts[1] - 1, +parts[2]) > new Date() ? "is in the future"
+          : +parts[3] < 2000 ? "is before 2000" : "";
+  if (odd && !confirm("The date acquired, " + typed + ", " + odd + ". Save it anyway?")) {
+    event.preventDefault();
+    event.stopPropagation();
+    box.focus();
+  }
+}, true);
 </script>
 <script>
 // Where the person is standing, for a form that records where a plant is: an inventory

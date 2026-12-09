@@ -742,6 +742,34 @@ class AddPlantTests(TestCase):
         self.assertEqual((accession.source.name, accession.received_as), ("Rare Fruit Co.", "seed"))
         self.assertContains(self.client.get(plants[0].get_absolute_url()), "Plants of the World Online")
 
+    def test_the_date_acquired_is_typed_as_on_the_labels(self):
+        # A typed box and not the browser's calendar, which on a phone makes an old date
+        # hard to reach and fills in today's date at a touch.
+        from datetime import date
+        from django.core.exceptions import ValidationError
+        from .forms import TypedDateField
+        page = self.client.get(reverse("add_plant"), {"name": "Talisia princeps"})
+        box = str(page.context["form"]["date_acquired"])
+        self.assertIn('placeholder="MM/DD/YYYY"', box)
+        self.assertNotIn('type="date"', box)
+
+        field = TypedDateField()
+        # Month/day/year; eight bare digits, in case the page did not put the slashes in;
+        # and year first, as dates were sent before.
+        for typed in ("10/29/2020", " 10/29/2020 ", "10292020", "2020-10-29"):
+            self.assertEqual(field.clean(typed), date(2020, 10, 29), typed)
+        self.assertEqual(field.clean("1/5/2020"), date(2020, 1, 5))
+        self.assertIsNone(field.clean(""))
+        for wrong in ("10/29/20", "1052020", "13/01/2020", "02/30/2021", "last spring"):
+            with self.subTest(wrong), self.assertRaisesMessage(ValidationError, "for example 10/29/2020"):
+                field.clean(wrong)
+
+        self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", date_acquired="06/01/2019"))
+        accession = Accession.objects.get()
+        self.assertEqual((accession.date_acquired, accession.year), (date(2019, 6, 1), 2019))
+        # A date already saved is shown the same way, as on the Edit page.
+        self.assertEqual(field.widget.format_value(accession.date_acquired), "06/01/2019")
+
     def test_a_known_name_and_source_are_reused_and_edits_apply(self):
         self.client.post(reverse("add_plant"), self.entry(name="Talisia princeps", source="Rare Fruit Co."))
         page = self.client.get(reverse("add_plant"), {"name": "talisia princeps"})

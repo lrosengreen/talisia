@@ -798,6 +798,18 @@ than of one plant.
 - **Dates saved before that change** were found with a filter for plants whose date
   acquired was the very day their record was made, and put right or blanked. With that
   done the filter was removed.
+- **The date acquired is typed** (2026-12-08), month/day/year as on the labels:
+  10/29/2020. The browser's own calendar was dropped for this one box, on Add plant and
+  Edit. Many plants are entered years after they arrived, and on an iPhone the calendar
+  hides the days once the year is changed, until its heading is tapped again; it also
+  fills in today's date as soon as the box is touched. A phone shows its number keys and
+  the page puts the slashes in. The date a photo was taken and the date on the Check
+  page are recent dates, and still use the calendar.
+- **An unlikely date is asked about.** A typed year is easy to get wrong, and the year
+  sets the plant's number. Saving a date in the future, or one before 2000, first asks
+  "Save it anyway?". It is a question and not a rule, since a plant may well date from
+  1987, and it is asked by the page, so it is not asked where scripts are off. A date
+  that was already in the box when the page opened is not asked about again.
 
 ### The list made plainer (2026-12-06)
 
