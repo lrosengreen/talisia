@@ -780,11 +780,13 @@ than of one plant.
   "Living plant collection management for teaching and research". It links nowhere and never redirects, so a visitor is not led to the login
   screen. People who work in the collection bookmark `/collection/`.
   Below the picture's caption it gives the version, the day of the latest change and
-  whose work it is (2026-12-08). The version is a number in `config/settings.py`, changed
-  by hand when a change deserves one, and the commit that sets it is tagged in git with
-  the same number (`v0.1` was the first); the day is asked of git when the page is first
-  shown, so it follows each update without anyone's help, and is left out if git cannot
-  say.
+  whose work it is (2026-12-08). The version is what `git describe` says: the latest
+  version tag, and how far the code has come since. The commit tagged `v0.1` reads
+  "0.1"; three commits later it reads "0.1-3-g18a916a", ending in the short name of the
+  latest commit. So a new version is made by tagging a commit (`git tag -a v0.2 -m
+  "Talisia 0.2"`, then `git push origin v0.2`) and nothing in the code holds the number.
+  The day is asked of git the same way. Both follow each update without anyone's help,
+  and either is left out if git cannot say. The update script fetches tags for this.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in

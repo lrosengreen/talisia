@@ -47,7 +47,7 @@
   <div class="rule"></div>
   <p class="muted"><em>Talisia princeps</em> Oliv.<br>Barro Colorado Island, Panama</p>
   {# About the software, set apart from the picture's caption so that it is not read as the photographer. #}
-  <p class="muted about">Version {{ version }}{% if changed %} · {{ changed|date:"j F Y" }}{% endif %}<br>Lars Rosengreen</p>
+  <p class="muted about">{% if version %}Version {{ version }}{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
 </div>
 </main>
 </body>

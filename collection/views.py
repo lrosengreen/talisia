@@ -353,26 +353,45 @@ def public_photo(request, code, pk, size):
     return _photo_response(picture, size, "public, max-age=86400")
 
 
+# Which version this is, and from when. Both are asked of git once, when the front page is
+# first shown: an update pulls the code with git and restarts Talisia, so the answers are
+# always those of the code that is running.
+
+def _git(*words):
+    """What git says of this copy of the code, or "" if it cannot be asked or has no answer."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(settings.BASE_DIR), *words], capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+@functools.lru_cache(maxsize=None)
+def version():
+    """The version, as git describes it: the latest version tag and how far the code has
+    come since. "0.1" for the commit tagged v0.1; "0.1-3-g18a916a" three commits later,
+    ending in the short name of the latest one. "" where there is no such tag to go by.
+
+    A new version is made by tagging a commit, not by changing anything here:
+    git tag -a v0.2 -m "Talisia 0.2", then git push origin v0.2.
+    """
+    return _git("describe", "--tags", "--match", "v[0-9]*").removeprefix("v")
+
+
 @functools.lru_cache(maxsize=None)
 def last_changed():
-    """The day of the latest change to this copy of Talisia, or None if it cannot be told.
-
-    Asked of git once, when the front page is first shown: an update pulls the code with
-    git and restarts Talisia, so the answer is always that of the code that is running.
-    """
+    """The day of the latest change to this copy of Talisia, or None if it cannot be told."""
     try:
-        told = subprocess.run(
-            ["git", "-C", str(settings.BASE_DIR), "log", "-1", "--format=%cs"],
-            capture_output=True, text=True, timeout=5,
-        ).stdout.strip()
-        return date.fromisoformat(told)
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return date.fromisoformat(_git("log", "-1", "--format=%cs"))
+    except ValueError:
         return None
 
 
 def front(request):
     """The bare domain: a picture, the name, and which version this is. It links nowhere."""
-    return render(request, "collection/front.html", {"version": settings.VERSION, "changed": last_changed()})
+    return render(request, "collection/front.html", {"version": version(), "changed": last_changed()})
 
 
 def not_found(request, exception=None):

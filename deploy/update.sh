@@ -7,6 +7,8 @@ cd /srv/talisia/app
 as_talisia() { sudo -u talisia "$@"; }
 
 as_talisia git pull --ff-only
+# The front page's version comes from the latest version tag, so the tags are wanted too.
+as_talisia git fetch --tags --quiet
 as_talisia .venv/bin/pip install --quiet -r requirements.txt
 as_talisia .venv/bin/python manage.py backup_database --before-update
 as_talisia .venv/bin/python manage.py migrate --noinput

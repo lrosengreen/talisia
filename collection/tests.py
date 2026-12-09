@@ -281,14 +281,47 @@ class PageTests(TestCase):
         self.assertContains(response, "<em>Talisia princeps</em> Oliv.")
         self.assertContains(response, "Barro Colorado Island, Panama")
         # Which version this is, the day of its latest change, and whose it is.
-        from django.conf import settings
+        from datetime import date
         from collection import views
-        self.assertContains(response, f"Version {settings.VERSION}")
         self.assertContains(response, "Lars Rosengreen")
-        self.assertRegex(response.content.decode(), r"Version [\w. ]+ · \d{1,2} [A-Z][a-z]+ 20\d\d<br>")
-        # Where git cannot say, the date is left out and the rest still shows.
-        with mock.patch.object(views, "last_changed", return_value=None):
-            self.assertContains(self.client.get("/"), f"Version {settings.VERSION}<br>Lars Rosengreen")
+        # The version is what git describes: the tag, and how far the code has come since.
+        with mock.patch.object(views, "version", return_value="0.1-3-g18a916a"), \
+                mock.patch.object(views, "last_changed", return_value=date(2026, 12, 8)):
+            self.assertContains(self.client.get("/"), "Version 0.1-3-g18a916a · 8 December 2026<br>Lars Rosengreen")
+        # Where git cannot say one or the other, that part is left out and the rest still shows.
+        with mock.patch.object(views, "version", return_value="0.1"), mock.patch.object(views, "last_changed", return_value=None):
+            self.assertContains(self.client.get("/"), ">Version 0.1<br>Lars Rosengreen")
+        with mock.patch.object(views, "version", return_value=""), \
+                mock.patch.object(views, "last_changed", return_value=date(2026, 12, 8)):
+            self.assertContains(self.client.get("/"), ">8 December 2026<br>Lars Rosengreen")
+        with mock.patch.object(views, "version", return_value=""), mock.patch.object(views, "last_changed", return_value=None):
+            self.assertContains(self.client.get("/"), '<p class="muted about">Lars Rosengreen</p>')
+
+    def test_the_version_is_read_from_the_latest_version_tag(self):
+        from datetime import date
+        from collection import views
+        said = {"describe": "v0.2-5-gabc1234", "log": "2027-01-15"}
+        for cached in (views.version, views.last_changed):
+            cached.cache_clear()
+        try:
+            with mock.patch.object(views, "_git", side_effect=lambda *words: said[words[0]]) as asked:
+                self.assertEqual((views.version(), views.last_changed()), ("0.2-5-gabc1234", date(2027, 1, 15)))
+                self.assertEqual((views.version(), asked.call_count), ("0.2-5-gabc1234", 2))  # asked once each
+                # Only tags that are version numbers count.
+                self.assertEqual(asked.call_args_list[0].args, ("describe", "--tags", "--match", "v[0-9]*"))
+            for cached in (views.version, views.last_changed):
+                cached.cache_clear()
+            # No tag, or no git at all: nothing is said, and nothing breaks.
+            with mock.patch.object(views, "_git", return_value=""):
+                self.assertEqual((views.version(), views.last_changed()), ("", None))
+            with mock.patch.object(views.subprocess, "run", side_effect=FileNotFoundError("git")):
+                self.assertEqual(views._git("describe"), "")
+        finally:
+            for cached in (views.version, views.last_changed):
+                cached.cache_clear()
+
+    def test_the_front_page_leads_nowhere(self):
+        response = self.client.get("/")
         # Nothing on it points at the collection or the login screen.
         self.assertNotContains(response, "<a ")
         self.assertNotContains(response, 'href="/collection')
