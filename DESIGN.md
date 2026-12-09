@@ -781,7 +781,8 @@ than of one plant.
   screen. People who work in the collection bookmark `/collection/`.
   Below the picture's caption it gives the version, the day of the latest change and
   whose work it is (2026-12-08). The version is a number in `config/settings.py`, changed
-  by hand when a change deserves one; the day is asked of git when the page is first
+  by hand when a change deserves one, and the commit that sets it is tagged in git with
+  the same number (`v0.1` was the first); the day is asked of git when the page is first
   shown, so it follows each update without anyone's help, and is left out if git cannot
   say.
 - **Colours.** The editing screens and the login page use the green of the plant pages
