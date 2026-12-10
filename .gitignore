@@ -24,6 +24,10 @@ photos/
 # Photos of real plant labels, used to test the label reader. Personal data, not source.
 example_labels/
 
+# Text of the display cards kept beside plants, and the list linking each to an accession.
+# Collection data, not source.
+descriptions/
+
 # Brother P-touch label layouts. They can carry the data they were connected to.
 *.lbx
 *.lbxs
