@@ -910,7 +910,21 @@ with many cultivars was too long.)
   list, where a plant's number opens Edit and saving returns to the list. The plant's own
   page says so too.
 - Nothing is cut by the system. The number of characters is `TALISIA_LABEL_NAME_LENGTH`,
-  32 unless set. Only the name is checked; a long common name is not.
+  35 unless set (32 until 2026-12-10). Only the name is checked; a long common name is
+  not.
+- **From 32 to 35** (2026-12-10). Printing showed that the label holds 35 characters of
+  a name, and the built-in number was raised. Names of 33 to 35 characters had by then
+  been given a shorter name for labels that they no longer needed. `manage.py
+  fit_label_names` is for that, and for any later raising of the number: where the
+  whole name now fits, for every accession of it and with any doubt printed after it,
+  the name for labels is emptied and each plant of the name that has had a label made
+  goes back among those needing one, so that its next label carries the whole name.
+  Plants that have left the collection are not relabelled. A name still too long keeps
+  its name for labels and its labels. It reports only, unless `--save` is given.
+- It is a command and not a step of the update because the number can be set in
+  `talisia.env`, and was on the server: an automatic step would have run against the
+  old 32, done nothing, and never run again. The command says which number it is
+  going by.
 
 ### Descriptions and conservation status (2026-12-06)
 

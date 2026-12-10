@@ -233,7 +233,7 @@ def doubt_after(qualifier):
 def ask_for_label_name(form, doubt=""):
     """Say beside the Name for labels box whether this name needs one.
 
-    Only so much of a name fits on a label (32 characters, unless set otherwise). What to leave out of a longer one is a
+    Only so much of a name fits on a label (35 characters, unless set otherwise). What to leave out of a longer one is a
     matter of judgement (the cultivar, the species, all but the initial of the genus), so
     a person decides, and Talisia only asks. `doubt` is what is printed after the name.
     """

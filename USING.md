@@ -272,19 +272,20 @@ the column names, and they never change, so a template keeps working. Besides th
 number and QR address, each row has the family, date acquired, source, location and old
 number.
 
-About 32 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
+About 35 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
 for a **name for labels**: a shorter one that you choose, because what to leave out (the
 cultivar, the species, all but the initial of the genus) depends on the plant. The
 `label_name` column of the file holds it, or the whole name where none was needed, so
 that is the column to put on the label. `scientific_name` is always the whole name, which
 is also on the plant's public page. A doubt about the name, such as `(cf.)`, is printed
-after it and counts towards the 32.
+after it and counts towards the 35.
 
 Making a label file is the last check. A plant whose name would not fit is left out of the
 file and stays on the list of plants needing a label, unless you tick the box to include
 those too; *Label file for these* on the Plants list stops and says so instead of making
 the file. *Missing… → Name too long for a label* on the Plants list finds the plants in
-question. To change the 32, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`.
+question. To change the 35, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
+`manage.py fit_label_names` finds the names that now fit and no longer need a shorter one.
 
 There are two ways to choose the plants. **Labels** takes the plants that have never had a
 label, everywhere, in one location, or with no location yet, and remembers that they were

@@ -4359,6 +4359,77 @@ class BriefStatusMigrationTests(TransactionTestCase):
             MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
 
+class FitLabelNamesTests(TestCase):
+    """The command for after the number of characters that fit on a label is raised."""
+
+    def setUp(self):
+        from datetime import date
+
+        self.part = Subcollection.objects.create(name="Big house", prefix="BH")
+        self.made = date(2026, 12, 1)
+        self.fits = self.plant("Pinguicula laueana 'Crimson Flame'", "P. laueana 'Crimson Flame'")                # 34
+        self.second = self.plant(self.fits.accession, labelled=False)
+        self.gone = self.plant(self.fits.accession, status="dead")
+        self.exactly = self.plant("Nepenthes ventricosa 'Red Giant' XL", "N. ventricosa 'Red Giant'")             # 35
+        self.long = self.plant("Tillandsia xerographica 'Silver Queen'", "T. xerographica 'Silver Queen'")       # 38
+        self.doubted = self.plant("Pinguicula moranensis 'Huahuapan'", "P. moranensis 'Huahuapan'", doubt="cf.")  # 33 + 6
+        self.plain = self.plant("Carica papaya var. cundinamarcensis", "")                                         # 35
+
+    def plant(self, name, short="", doubt="", labelled=True, status="alive"):
+        accession = name
+        if isinstance(name, str):
+            taxon = Taxon.objects.create(full_name=name, label_name=short)
+            accession = Accession.objects.create(taxon=taxon, id_qualifier=doubt)
+        plant = Plant.objects.create(accession=accession, subcollection=self.part, status=status)
+        Plant.objects.filter(pk=plant.pk).update(label_exported_on=self.made if labelled else None)
+        return plant
+
+    def found(self):
+        plants = Plant.objects.select_related("accession__taxon")
+        return {plant.pk: (plant.accession.taxon.label_name, plant.label_exported_on) for plant in plants}
+
+    def run_command(self, *options):
+        out = io.StringIO()
+        call_command("fit_label_names", *options, stdout=out)
+        return out.getvalue()
+
+    def test_without_save_it_reports_and_changes_nothing(self):
+        before = self.found()
+        told = self.run_command()
+        self.assertEqual(self.found(), before)
+        self.assertIn("35 characters of a name fit on a label.", told)
+        self.assertIn("Pinguicula laueana 'Crimson Flame' (34), printed until now as P. laueana 'Crimson Flame': 1 label to make again", told)
+        self.assertIn("2 names would print in full, and 2 plants would need a new label.", told)
+        self.assertIn("2 names are still too long, and keep their name for labels.", told)
+        self.assertIn("Nothing was changed. Run it again with --save", told)
+
+    def test_with_save_names_that_fit_print_in_full_on_a_new_label(self):
+        told = self.run_command("--save")
+        self.assertIn("2 names now print in full, and 2 plants need a new label.", told)
+        self.assertEqual(self.found(), {
+            self.fits.pk: ("", None),                                   # the whole name, on a new label
+            self.second.pk: ("", None),                                 # had no label yet
+            self.gone.pk: ("", self.made),                              # a dead plant gets no new label
+            self.exactly.pk: ("", None),                                # 35 fits
+            self.long.pk: ("T. xerographica 'Silver Queen'", self.made),
+            self.doubted.pk: ("P. moranensis 'Huahuapan'", self.made),  # with (cf.) after it, it does not fit
+            self.plain.pk: ("", self.made),                             # had no name for labels: nothing to do
+        })
+        for plant in (self.fits, self.exactly):
+            plant.refresh_from_db()
+            self.assertEqual(plant.label_name, plant.accession.taxon.full_name)
+            self.assertFalse(plant.label_name_too_long)
+        # A second run finds nothing left to do.
+        self.assertIn("No name with a name for labels fits in full.", self.run_command("--save"))
+
+    def test_it_goes_by_the_number_set_on_this_server(self):
+        with override_settings(LABEL_NAME_LENGTH=32):
+            told = self.run_command("--save")
+        self.assertIn("32 characters of a name fit on a label.", told)
+        self.assertIn("Nothing to change.", told)
+        self.assertEqual(self.found()[self.fits.pk], ("P. laueana 'Crimson Flame'", self.made))
+
+
 class SpreadsheetStatusMigrationTests(TransactionTestCase):
     def test_statuses_taken_from_a_spreadsheet_before_this_are_taken_back(self):
         from django.db import connection
