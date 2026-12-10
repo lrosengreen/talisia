@@ -49,20 +49,11 @@ one SQLite file, and serves plain pages with no build step. It needs no outside 
 to run. Two optional features use Anthropic's Claude and need an API key: reading a
 nursery label from a photo, and looking up conservation status.
 
-Most of the code was written by Claude, Anthropic's AI model, at the direction of Lars
-Rosengreen, who designed Talisia, decides what it should do, and tests it on a real
-collection. Every commit in the history says so.
+Talisia's author is Lars Rosengreen. This project is being 'vibe coded' with the help of Anthropic Claude.
 
-Talisia is an independent personal project, not affiliated with any institution.
+**Lars Rosengreen** is a botanist, researcher, and the Greenhouse Manager and Herbarium Curator at San Jose State University (SJSU). His academic work focuses on plant ecology, tropical flora, and evolutionary adaptations. He maintains this project alongside his work managing diverse living and historical botanical collections.
 
-## A caution about conservation status
-
-A conservation status in Talisia is found by an AI searching the web: the IUCN Red List,
-the US Endangered Species Act, then national and state lists. The answer is saved as
-found, without anyone checking it first, and shown to the public. It can be wrong. The
-page each answer came from is kept so that it can be checked, and anyone who looks after
-the collection can correct a status, after which it is never looked up over. Read
-*Conservation status* in [USING.md](USING.md) before relying on it.
+Talisia is an independent personal project, not affiliated with SJSU.
 
 ## Trying it
 
