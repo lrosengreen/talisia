@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="A young Talisia princeps tree in a forest, holding a flush of soft pink new leaves above its dark green older ones.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
-{# The public front page. Deliberately says nothing about logging in, and links nowhere. #}
+{# The public front page. Deliberately says nothing about logging in. Its one link is to the code on GitHub. #}
 <style>
   :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --accent: #2f6b45; --pink: #b4557b; }
   @media (prefers-color-scheme: dark) {
@@ -51,6 +51,7 @@
   .rule { width: 48px; height: 3px; border-radius: 2px; background: var(--pink); margin: 20px 0; }
   .muted { color: var(--muted); font-size: 14px; }
   .about { font-size: 13px; }
+  .about a { color: inherit; }
   @media (max-width: 700px) {
     main { grid-template-columns: 1fr; grid-template-rows: 58vh auto; }
     .words { align-self: start; padding: 24px; }
@@ -67,7 +68,8 @@
   <p class="tagline">Every plant named, numbered and accounted for</p>
   <div class="rule"></div>
   {# About the software. What the picture shows is said on the picture itself. #}
-  <p class="muted about">{% if version %}Version {{ version }}{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
+  {# The version leads to the code on GitHub: the page's one link. #}
+  <p class="muted about">{% if version %}<a href="https://github.com/lrosengreen/talisia">Version {{ version }}</a>{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
 </div>
 </main>
 </body>

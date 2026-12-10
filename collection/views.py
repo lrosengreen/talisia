@@ -394,7 +394,8 @@ def last_changed():
 
 
 def front(request):
-    """The bare domain: a picture, the name, and which version this is. It links nowhere."""
+    """The bare domain: a picture, the name, and which version this is. Its one link is
+    from the version to the code on GitHub."""
     return render(request, "collection/front.html", {
         "version": version(), "changed": last_changed(),
         "site": settings.PUBLIC_URL,  # the address the site is known by, for the page to give as its own

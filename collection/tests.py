@@ -303,10 +303,14 @@ class PageTests(TestCase):
         # The version is what git describes: the tag, and how far the code has come since.
         with mock.patch.object(views, "version", return_value="0.1-3-g18a916a"), \
                 mock.patch.object(views, "last_changed", return_value=date(2026, 12, 8)):
-            self.assertContains(self.client.get("/"), "Version 0.1-3-g18a916a · 8 December 2026<br>Lars Rosengreen")
+            # The version is a link to the code on GitHub.
+            self.assertContains(
+                self.client.get("/"),
+                '<a href="https://github.com/lrosengreen/talisia">Version 0.1-3-g18a916a</a> · 8 December 2026<br>Lars Rosengreen',
+            )
         # Where git cannot say one or the other, that part is left out and the rest still shows.
         with mock.patch.object(views, "version", return_value="0.1"), mock.patch.object(views, "last_changed", return_value=None):
-            self.assertContains(self.client.get("/"), ">Version 0.1<br>Lars Rosengreen")
+            self.assertContains(self.client.get("/"), ">Version 0.1</a><br>Lars Rosengreen")
         with mock.patch.object(views, "version", return_value=""), \
                 mock.patch.object(views, "last_changed", return_value=date(2026, 12, 8)):
             self.assertContains(self.client.get("/"), ">8 December 2026<br>Lars Rosengreen")
@@ -336,10 +340,19 @@ class PageTests(TestCase):
             for cached in (views.version, views.last_changed):
                 cached.cache_clear()
 
-    def test_the_front_page_leads_nowhere(self):
-        response = self.client.get("/")
-        # Nothing on it points at the collection or the login screen.
-        self.assertNotContains(response, "<a ")
+    def test_the_front_page_leads_only_to_the_code(self):
+        from collection import views
+        # Its one link is from the version to the code on GitHub.
+        with mock.patch.object(views, "version", return_value="0.1"):
+            response = self.client.get("/")
+        self.assertContains(response, "<a ", count=1)
+        self.assertContains(response, '<a href="https://github.com/lrosengreen/talisia">Version 0.1</a>')
+        # Where there is no version to show there is no link at all.
+        with mock.patch.object(views, "version", return_value=""):
+            self.assertNotContains(self.client.get("/"), "<a ")
+        # Nothing on it points at the collection or the login screen, and no note to
+        # whoever reads the template shows on the page.
+        self.assertNotContains(response, "{#")
         self.assertNotContains(response, 'href="/collection')
         self.assertNotContains(response, "login")
         # The same page for someone who is logged in: it never redirects.

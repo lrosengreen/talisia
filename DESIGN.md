@@ -787,8 +787,11 @@ than of one plant.
   collection and was then removed; see *The list made plainer* below.
 - **The front page.** The bare domain shows a photo of *Talisia princeps*, the name and a
   tag line: "Every plant named, numbered and accounted for" since 2026-12-08, in place of
-  "Living plant collection management for teaching and research". It links nowhere and never redirects, so a visitor is not led to the login
+  "Living plant collection management for teaching and research". It links nowhere within Talisia and never redirects, so a visitor is not led to the login
   screen. People who work in the collection bookmark `/collection/`.
+  Its one link is from the version to the code on GitHub (2026-12-10), added when the
+  repository was made public. The address is written in the template, since there is
+  one Talisia and one repository. Where git gives no version there is no link either.
   The leaf sits beside the name, as it does at the top of the other pages. What the
   picture shows is said in small words along the picture's bottom edge, as its caption.
   Under the tag line the page gives the version, the day of the latest change and
@@ -802,8 +805,9 @@ than of one plant.
   For search engines and for the card shown when the address is pasted into a message,
   the page gives a one-sentence description, its one address (the first of
   `TALISIA_HOSTS`), and a picture cut from the photo for the purpose,
-  `talisia-princeps-card.jpg` (2026-12-09). It says only what is so: nothing about open
-  source until the code is public, and no keyword list, which nothing reads.
+  `talisia-princeps-card.jpg` (2026-12-09). It says only what is so, and has no keyword list, which nothing reads. It said nothing
+  about open source while the code was private; the code has been public since
+  2026-12-10, and the page still makes no such claim in words, only the link above.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in
