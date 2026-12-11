@@ -16,6 +16,10 @@ old_list below). A number typed from one of those tags is then looked up there: 
 says what the list knows, asks which plant of that name it is, and can open Edit or Add a
 plant with the list's details filled in. A name typed in the box opens Add a plant.
 
+A plant written into a later list under a new number usually lost those details on the
+way. So the lists are also looked in by name: a plant found by its own number is offered
+the details of the rows of its species, and so is a name typed to add a plant.
+
 It is all here, so that it can be taken out when the first inventory is done: this file,
 templates/collection/first_inventory.html and _first_inventory_log.html, the address in
 urls.py, the link on the Check page, the lines marked TEMPORARY in views.py (edit_plant
@@ -23,6 +27,7 @@ and add_plant), add_plant.html and _name_found.html, and FirstInventoryTests. Th
 status is not part of it and stays (choices.py, Plant.record_check).
 """
 
+import difflib
 import re
 from urllib.parse import urlencode
 
@@ -43,6 +48,7 @@ from . import importer
 from .models import Event, Location, Plant, Subcollection, one_line
 
 KEPT = 30  # how many of the latest entries the page shows, and can undo
+SHOWN = 6  # how many rows of a list are offered for one name
 
 
 def _digits(text):
@@ -74,6 +80,7 @@ def matches(plants, typed):
 # AB2 and so on, with the columns of a spreadsheet that could be imported and the bare
 # number in its number column.
 LIST_FILES = "old-numbers-"
+ALSO = "Also carried the old number"  # how a plant's notes say it had a second one
 _lists = {}  # file -> (when it was last changed, its rows by number as typed)
 
 
@@ -121,9 +128,71 @@ def _species(name):
     return " ".join(re.sub(r"[^a-z\s-]", " ", name.lower()).split()[:2])
 
 
+def _carried():
+    """The old numbers that plants carry already, as their old number or in a note of a second one."""
+    carried = {_letters_and_digits(old) for old in Plant.objects.exclude(legacy_number="").values_list("legacy_number", flat=True)}
+    for notes in Plant.objects.filter(notes__contains=ALSO).values_list("notes", flat=True):
+        carried.update(_letters_and_digits(old) for old in re.findall(ALSO + r" (\S+?)\.", notes))
+    return carried
+
+
+def of_species(name):
+    """The rows of the lists that are probably plants of a name: of its species, and not
+    yet accounted for, in that no plant carries their number.
+
+    Two lists seldom spell alike, so when no row has the species, the one spelled a letter
+    or two differently counts. Rows with the whole name, cultivar and all, are given alone
+    when there are any. A genus by itself says too little and finds nothing.
+    """
+    wanted = _species(name)
+    if len(wanted.split()) < 2:
+        return []
+    by_species = {}
+    for row in old_list().values():
+        by_species.setdefault(_species(row["full_name"]), []).append(row)
+    if wanted not in by_species:
+        wanted = next(iter(difflib.get_close_matches(wanted, by_species, n=1, cutoff=0.9)), "")
+    rows = by_species.get(wanted, [])
+    if rows:
+        carried = _carried()
+        rows = [row for row in rows if _letters_and_digits(row["old"]) not in carried]
+    whole = [row for row in rows if _letters_and_digits(row["full_name"]) == _letters_and_digits(name)]
+    return whole or rows
+
+
+def _offered(row, address):
+    """A row of a list as an entry of the log shows it, with the page that would use it."""
+    return {"old": row["old"], "name": row["full_name"], "details": _details(row), "href": address}
+
+
 def _fill_address(plant, row):
     """Edit for a plant, with the list's details in its blanks and this page to come back to."""
     return f"{reverse('edit_plant', args=[plant.pk])}?{urlencode({'list': row['old'], 'next': reverse('first_inventory')})}"
+
+
+def _offer(entry, plant, row=None, chosen=False):
+    """Put on a found plant's entry the rows of the lists whose details could go in its blanks.
+
+    The row of the plant's own number, when it has one and the names agree; otherwise the
+    rows of its species. A plant with nothing missing is offered nothing, unless the row is
+    one that was chosen for it by hand.
+    """
+    name = plant.accession.taxon.full_name
+    missing = plant.accession.date_acquired is None or plant.accession.source_id is None or plant.value is None
+    if row and chosen:
+        rows, said = [row], f"{row['old']} on the list of old numbers"
+    elif not missing:
+        return
+    elif row and _species(row["full_name"]) == _species(name):
+        rows, said = [row], "It is on the list of old numbers"
+    else:
+        rows = [each for each in of_species(name) if _details(each)]
+        said = "The list of old numbers has " + ("a plant" if len(rows) == 1 else f"{len(rows)} plants") + " of this name"
+    if rows:
+        entry.update(
+            listed=said, more=max(0, len(rows) - SHOWN),
+            fills=[_offered(each, _fill_address(plant, each)) for each in rows[:SHOWN]],
+        )
 
 
 def fill_blanks(request, plant, values):
@@ -148,7 +217,7 @@ def fill_blanks(request, plant, values):
         filled.append("its old number")
     elif _letters_and_digits(values["legacy_number"]) != _letters_and_digits(row["old"]) and row["old"] not in values["notes"]:
         # It has an old number already, which stays. The second one goes in the notes.
-        values["notes"] = "\n".join(part for part in (values["notes"], f"Also carried the old number {row['old']}.") if part)
+        values["notes"] = "\n".join(part for part in (values["notes"], f"{ALSO} {row['old']}.") if part)
         filled.append("a note of this old number")
     if filled:
         messages.info(request, (
@@ -297,9 +366,7 @@ def page(request):
                 if plant:
                     log.remove(asked)  # the question has served, and goes
                     entry = found(plant, place, request.user)
-                    row = listed(asked["old"]) if asked["kind"] == "listed" else None
-                    if row:
-                        entry.update(listed=f"{row['old']} on the list of old numbers", fill=_fill_address(plant, row))
+                    _offer(entry, plant, listed(asked["old"]) if asked["kind"] == "listed" else None, chosen=True)
                     add(entry)
             else:
                 wanted = Plant.objects.exclude(legacy_number="").select_related("accession__taxon", "accession__source", "location__parent")
@@ -310,10 +377,8 @@ def page(request):
                     # A number with letters is another list's, so its plant may belong to another part.
                     hits = matches(wanted.exclude(subcollection=part), typed)
                 if len(hits) == 1:
-                    entry, plant = found(hits[0], place, request.user), hits[0]
-                    missing = plant.accession.date_acquired is None or plant.accession.source is None or plant.value is None
-                    if row and missing and _species(row["full_name"]) == _species(plant.accession.taxon.full_name):
-                        entry.update(listed="It is on the list of old numbers", fill=_fill_address(plant, row))
+                    entry = found(hits[0], place, request.user)
+                    _offer(entry, hits[0], row)
                     add(entry)
                 elif hits:
                     add({"kind": "choose", "typed": typed, "choices": [_described(plant) for plant in hits]})
@@ -331,10 +396,22 @@ def page(request):
                         "add": f"{reverse('add_plant')}?{urlencode({'name': row['full_name'], 'list': row['old']})}",
                     })
                 elif not _digits(typed) and len(_letters_and_digits(typed)) >= 3:
-                    # Not a number at all: a name, for a plant that is to be added.
+                    # Not a number at all: a name, for a plant that is to be added. If a
+                    # list has plants of that name, it is first asked whether this is one.
                     _ready_to_add(session, part, place)
-                    go = f"{reverse('add_plant')}?{urlencode({'name': typed})}"
-                    add({"kind": "said", "text": f"Add a plant was opened for {typed}."})
+                    plain = f"{reverse('add_plant')}?{urlencode({'name': typed})}"
+                    rows = of_species(typed)
+                    if rows:
+                        add({
+                            "kind": "named", "typed": typed, "add": plain, "more": max(0, len(rows) - SHOWN),
+                            "rows": [
+                                _offered(each, f"{reverse('add_plant')}?{urlencode({'name': each['full_name'], 'list': each['old']})}")
+                                for each in rows[:SHOWN]
+                            ],
+                        })
+                    else:
+                        go = plain
+                        add({"kind": "said", "text": f"Add a plant was opened for {typed}."})
                 else:
                     add({"kind": "none", "typed": typed, "anywhere": lettered})
         session.modified = True

@@ -7,7 +7,15 @@
   <li{% if forloop.first %} style="font-size:17px"{% endif %}>
     <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong>, {{ entry.number }}<br>
     <span class="muted">Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
-    {% if entry.fill and entry.undo %}<br><span class="muted">{{ entry.listed }}.</span> <a href="{{ entry.fill }}">Fill in its details from the list</a>{% endif %}
+    {% if entry.fills and entry.undo %}
+    {# What a list of old numbers has for it. Each link opens Edit with that row's details in the blanks. #}
+    <br><span class="muted">{{ entry.listed }}.</span>
+    {% for fill in entry.fills %}
+    <br><span class="muted">{{ fill.old }} · {{ fill.name }}{% if fill.details %} · {{ fill.details }}{% endif %}</span>
+    <a href="{{ fill.href }}" style="display:block;padding:6px 0">Fill in from {{ fill.old }}</a>
+    {% endfor %}
+    {% if entry.more %}<span class="muted" style="display:block">and {{ entry.more }} more.</span>{% endif %}
+    {% endif %}
     {% if entry.undo %}<form method="post" style="display:inline">{% csrf_token %}<button class="link" name="undo" value="{{ entry.id }}" style="margin-left:8px">Undo</button></form>{% endif %}
     {% if forloop.first %}
     {# A job for this plant, written while standing at it. Only the plant just found has the box. #}
@@ -40,6 +48,17 @@
     {% endfor %}
       <a href="{{ entry.add }}" style="padding:8px 4px">{% if entry.choices %}None of these: add{% else %}Add{% endif %} it as a new plant</a>
     </form>
+  </li>
+  {% elif entry.kind == "named" %}
+  <li class="warning">
+    The list of old numbers has {% if entry.rows|length == 1 %}a plant{% else %}plants{% endif %} of the name <strong>{{ entry.typed }}</strong>. Is this {% if entry.rows|length == 1 %}it{% else %}one of them{% endif %}?
+    <div style="margin-top:4px">
+    {% for row in entry.rows %}
+      <a href="{{ row.href }}" style="display:block;padding:8px 4px">Add it as {{ row.old }} · {{ row.name }}{% if row.details %} · {{ row.details }}{% endif %}</a>
+    {% endfor %}
+      {% if entry.more %}<span class="muted" style="display:block;padding:4px">and {{ entry.more }} more.</span>{% endif %}
+      <a href="{{ entry.add }}" style="display:block;padding:8px 4px">No: add it without the list</a>
+    </div>
   </li>
   {% elif entry.kind == "none" %}
   <li class="error">No plant {% if not entry.anywhere %}in {{ part.name }} {% endif %}has the old number <strong>{{ entry.typed }}</strong>{% if entry.anywhere %}, and it is on no list of old numbers{% endif %}.</li>

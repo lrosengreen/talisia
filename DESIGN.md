@@ -1195,9 +1195,30 @@ has letters before its number. Three things were decided:
   is taken for a name.
 - The number keys have no letters, so an **abc** button beside the box changes the keys
   to letters and back. The number keys stay the ones the page opens with.
-- **Left out:** offering the list's details for a plant found by its *other* number, on
-  the strength of the name alone. About 180 plants share a name with a row of the list,
-  but the name alone only makes it likely: some were here before the list began.
+- **Left out at first, added the next day:** offering the list's details for a plant
+  found by its *other* number, on the strength of the name alone. See below.
+
+**The list is also looked in by name (2026-12-11).** After a day of use the name alone
+turned out to be worth offering: a plant of a species that is on the earlier list is
+almost always the plant of that row, and its tag usually carries only the later number.
+
+- **A plant found by its own number is offered the rows of its species**, when its date,
+  source or value is missing. Each row is shown with what it says and a link that opens
+  *Edit* filled in from it, as before. It stays an offer: some plants were here before
+  the list began, and the walker is the one who can tell. About a third of the plants of
+  the larger part get such an offer.
+- **A name typed to add a plant is asked about first** when the list has rows of its
+  species: add it as one of those rows, filled in from the list, or add it without. A
+  name the list does not have opens *Add a plant* at once, as before.
+- **Same species means the same first two words**, and when no row has them, the species
+  spelled nearest, if it is only a letter or two off: the two lists were typed by hand
+  and disagree in about fifteen names, and a name typed on a phone is often a letter
+  out. The row's own name is always shown, so a wrong near-match can be seen and passed
+  over. A genus by itself is not looked for. When rows have the whole name, cultivar and
+  all, only those are offered; at most six are shown.
+- **A row is offered until a plant carries its number**, as its old number or in the
+  note *Also carried the old number …* that filling in from a row leaves. That is the
+  only record of a row having been used, and it needed nothing new to keep.
 
 It is meant to be taken out when the first inventory is done. The parts are
 `collection/first_inventory.py`, its two templates, the address `check/first/`, the link
