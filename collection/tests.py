@@ -2370,6 +2370,119 @@ class FirstInventoryTests(TestCase):
         self.assertIn("<strong>663</strong> is <strong>Carica papaya</strong>", answer.json()["log"])
         self.assertEqual(self.state(self.unplaced)[:2], (self.bench, "present"))
 
+    def with_list(self):
+        """A list of old numbers that Talisia was never given, beside the database."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        Path(folder.name, "old-numbers-LR.csv").write_text(
+            "Acession,ScientificName,CommonName,Family,DateAcquired,AcquiredFrom,Value,Notes,Status\n"
+            "453,Carica papaya,papaya,Caricaceae,03/26/2019,Fruit Nursery,$25.00,from seed,given away\n"
+            "500,Talisia princeps,,Sapindaceae,05/01/2020,A Friend,$10.00,,given away\n"
+        )
+        settings = override_settings(DATA_DIR=Path(folder.name))
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.client.force_login(user_with(
+            "filler", "add_event", "change_plant", "change_accession", "view_values", "add_plant",
+        ))
+        self.send(place=str(self.bench.pk))
+
+    def test_a_number_from_a_list_asks_which_plant_of_that_name_it_is(self):
+        self.with_list()
+        page = self.send(old="lr 453")
+        entry = self.log(page)[0]
+        self.assertEqual((entry["kind"], entry["old"], entry["name"]), ("listed", "LR453", "Carica papaya"))
+        self.assertContains(page, "on the list of old numbers: acquired")
+        self.assertContains(page, "from Fruit Nursery, $25.00")
+        # The plants of that name in this part are offered, and none of another part.
+        offered = {choice["plant"] for choice in entry["choices"]}
+        self.assertIn(str(self.unplaced.pk), offered)
+        self.assertNotIn(str(self.other.pk), offered)
+        self.assertEqual(self.state(self.unplaced), (None, "", "alive"))  # nothing is recorded by asking
+
+        page = self.send(plant=str(self.unplaced.pk))
+        self.assertEqual([each["kind"] for each in self.log(page)], ["found"])
+        self.assertEqual(self.state(self.unplaced)[:2], (self.bench, "present"))
+        # Its details are not written for it. Edit opens with them in the blanks, to be checked and saved.
+        fill = self.log(page)[0]["fill"]
+        self.assertContains(page, "Fill in its details from the list")
+        edit = self.client.get(fill)
+        self.assertContains(edit, "Filled in from the list of old numbers, as LR453")
+        initial = edit.context["form"].initial
+        self.assertEqual(
+            (str(initial["date_acquired"]), initial["source"], initial["value"], initial["value_basis"]),
+            ("2019-03-26", "Fruit Nursery", Decimal("25.00"), "purchase"),
+        )
+        # The number it was found under stays; the list's number goes in the notes.
+        self.assertEqual((initial["legacy_number"], initial["notes"]), ("663", "Also carried the old number LR453."))
+        self.assertEqual(edit.context["next"], self.url)
+        plant = Plant.objects.get(pk=self.unplaced.pk)
+        self.assertEqual((plant.accession.date_acquired, plant.value, plant.notes), (None, None, ""))
+
+    def test_what_is_already_recorded_is_not_replaced_from_a_list(self):
+        self.with_list()
+        self.unplaced.accession.source = Source.objects.create(name="Somewhere else")
+        self.unplaced.accession.save()
+        Plant.objects.filter(pk=self.unplaced.pk).update(value=Decimal("5"), legacy_number="")
+        self.send(old="LR453")
+        page = self.send(plant=str(self.unplaced.pk))
+        initial = self.client.get(self.log(page)[0]["fill"]).context["form"].initial
+        self.assertEqual((initial["source"], initial["value"]), ("Somewhere else", Decimal("5")))
+        self.assertEqual((str(initial["date_acquired"]), initial["legacy_number"], initial["notes"]), ("2019-03-26", "LR453", ""))
+
+    def test_a_number_from_a_list_with_no_plant_of_its_name_can_be_added(self):
+        self.with_list()
+        page = self.send(old="LR500")
+        entry = self.log(page)[0]
+        self.assertEqual((entry["kind"], entry["choices"]), ("listed", []))
+        self.assertContains(page, "none of that name is in Big house")
+        add = self.client.get(entry["add"])
+        self.assertContains(add, "Filled in from the list of old numbers, as LR500")
+        initial = add.context["form"].initial
+        self.assertEqual(
+            (initial["full_name"], initial["source"], str(initial["date_acquired"]), initial["value"], initial["legacy_number"]),
+            ("Talisia princeps", "A Friend", "2020-05-01", Decimal("10.00"), "LR500"),
+        )
+        # It opens for the place being walked and the part of the collection being counted.
+        self.assertEqual((initial["location"], initial["subcollection"]), (self.bench.pk, self.big.pk))
+
+    def test_a_number_with_letters_finds_a_plant_of_another_part(self):
+        self.with_list()
+        taxon = Taxon.objects.get(full_name="Carica papaya")
+        mine = Plant.objects.create(accession=Accession.objects.create(taxon=taxon, prefix="LR"), legacy_number="LR 453")
+        page = self.send(old="lr453")
+        # The plant that carries the number is the one meant, whatever a list says.
+        self.assertEqual(self.log(page)[0]["kind"], "found")
+        self.assertEqual(self.state(mine)[:2], (self.bench, "present"))
+        self.assertContains(page, "Fill in its details from the list")
+        # Digits alone are never another part's: 663 is this part's 663.
+        self.assertEqual(self.state(self.other), (None, "", "alive"))
+        page = self.send(old="LR9999")
+        self.assertContains(page, "No plant has the old number <strong>LR9999</strong>, and it is on no list of old numbers.")
+
+    def test_a_name_typed_opens_add_a_plant(self):
+        self.with_list()
+        page = self.client.post(self.url, {"old": "Talisia princeps"})
+        self.assertRedirects(page, reverse("add_plant") + "?name=Talisia+princeps", fetch_redirect_response=False)
+        initial = self.client.get(page["Location"]).context["form"].initial
+        self.assertEqual((initial["full_name"], initial["location"], initial["subcollection"]), ("Talisia princeps", self.bench.pk, self.big.pk))
+        # A script is told where to go.
+        answer = self.client.post(self.url, {"old": "Hoya carnosa 'Krimson Queen'"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(answer.json()["go"], reverse("add_plant") + "?name=Hoya+carnosa+%27Krimson+Queen%27")
+        self.assertEqual(self.client.post(self.url, {"old": "663"}, headers={"X-Requested-With": "fetch"}).json()["go"], "")
+        self.assertFalse(Plant.objects.filter(accession__taxon__full_name__startswith="Talisia").exists())
+
+    def test_without_a_list_a_number_with_letters_is_only_looked_for_on_plants(self):
+        folder = tempfile.TemporaryDirectory()  # a data folder with no list in it, whatever this computer's has
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(DATA_DIR=Path(folder.name))
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.send(place=str(self.bench.pk))
+        page = self.send(old="LR453")
+        self.assertContains(page, "No plant has the old number <strong>LR453</strong>")
+        self.assertContains(self.client.get(self.url), 'id="keys"')
+
     def test_it_is_reached_from_the_check_page_by_those_who_may_use_it(self):
         self.assertContains(self.client.get(reverse("check")), reverse("first_inventory"))
         self.client.force_login(user_with("looker"))

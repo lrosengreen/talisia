@@ -10,14 +10,24 @@ status of every plant of the subcollection that has never been checked is set to
 A plant that is found becomes alive again. Labels are only ever made for plants that are
 alive, so they are made for the plants that were found and for no others.
 
+Some tags carry a number from an earlier list that Talisia has never been given, with
+letters in front. Such a list can be put beside the database as a spreadsheet (see
+old_list below). A number typed from one of those tags is then looked up there: the page
+says what the list knows, asks which plant of that name it is, and can open Edit or Add a
+plant with the list's details filled in. A name typed in the box opens Add a plant.
+
 It is all here, so that it can be taken out when the first inventory is done: this file,
 templates/collection/first_inventory.html and _first_inventory_log.html, the address in
-urls.py, the link on the Check page, and FirstInventoryTests. The Unknown status is not
-part of it and stays (choices.py, Plant.record_check).
+urls.py, the link on the Check page, the lines marked TEMPORARY in views.py (edit_plant
+and add_plant), add_plant.html and _name_found.html, and FirstInventoryTests. The Unknown
+status is not part of it and stays (choices.py, Plant.record_check).
 """
 
 import re
+from urllib.parse import urlencode
 
+from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -25,8 +35,11 @@ from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
+from . import importer
 from .models import Event, Location, Plant, Subcollection, one_line
 
 KEPT = 30  # how many of the latest entries the page shows, and can undo
@@ -54,6 +67,110 @@ def matches(plants, typed):
         return [plant for plant in plants if _digits(plant.legacy_number) == typed]
     wanted = _letters_and_digits(typed)
     return [plant for plant in plants if _letters_and_digits(plant.legacy_number) == wanted]
+
+
+# Lists of old numbers that Talisia was never given, as spreadsheets in the data folder.
+# The letters in a file's name are the letters on the tags: old-numbers-AB.csv holds AB1,
+# AB2 and so on, with the columns of a spreadsheet that could be imported and the bare
+# number in its number column.
+LIST_FILES = "old-numbers-"
+_lists = {}  # file -> (when it was last changed, its rows by number as typed)
+
+
+def old_list():
+    """Every row of the lists of old numbers, by its number in small letters: ab453."""
+    rows = {}
+    for path in sorted(settings.DATA_DIR.glob(LIST_FILES + "*.csv")):
+        letters = path.stem[len(LIST_FILES):]
+        if not re.fullmatch(r"[A-Za-z]+", letters):
+            continue  # without letters its numbers could not be told from any others
+        changed = path.stat().st_mtime
+        if _lists.get(path, (None,))[0] != changed:
+            try:
+                read = importer.read_rows(path, importer.Report())
+            except (importer.ImportProblem, OSError):
+                read = []
+            _lists[path] = (changed, {
+                _letters_and_digits(letters + row["legacy_number"]): {**row, "old": letters + row["legacy_number"]}
+                for row in read if _digits(row["legacy_number"])
+            })
+        rows.update(_lists[path][1])
+    return rows
+
+
+def listed(typed):
+    """What a list of old numbers says about a number, or None."""
+    wanted = _letters_and_digits(typed or "")
+    return old_list().get(wanted) if re.search(r"[a-z]", wanted) and re.search(r"\d", wanted) else None
+
+
+def _details(row):
+    """What a list knows of how a plant was acquired, as a few words."""
+    parts = []
+    if row["date_acquired"]:
+        parts.append("acquired " + date_format(row["date_acquired"]))
+    if row["source"]:
+        parts.append("from " + row["source"])
+    if row["value"] is not None:
+        parts.append(f"${row['value']:,.2f}")
+    return ", ".join(parts)
+
+
+def _species(name):
+    """The first two words of a name, which is as far as two lists can be relied on to agree."""
+    return " ".join(re.sub(r"[^a-z\s-]", " ", name.lower()).split()[:2])
+
+
+def _fill_address(plant, row):
+    """Edit for a plant, with the list's details in its blanks and this page to come back to."""
+    return f"{reverse('edit_plant', args=[plant.pk])}?{urlencode({'list': row['old'], 'next': reverse('first_inventory')})}"
+
+
+def fill_blanks(request, plant, values):
+    """For Edit, opened from this page: put what a list says about an old number into the
+    blanks of a plant's form. Nothing already recorded is changed, and nothing is saved
+    until the form is."""
+    row = listed(request.GET.get("list"))
+    if not row:
+        return
+    filled = []
+    if not values["date_acquired"] and row["date_acquired"]:
+        values["date_acquired"] = row["date_acquired"]
+        filled.append("the date acquired")
+    if not values["source"] and row["source"]:
+        values["source"] = row["source"]
+        filled.append("where it came from")
+    if values["value"] is None and row["value"] is not None and request.user.has_perm("collection.view_values"):
+        values.update(value=row["value"], value_basis="purchase")
+        filled.append("its value")
+    if not values["legacy_number"]:
+        values["legacy_number"] = row["old"]
+        filled.append("its old number")
+    elif _letters_and_digits(values["legacy_number"]) != _letters_and_digits(row["old"]) and row["old"] not in values["notes"]:
+        # It has an old number already, which stays. The second one goes in the notes.
+        values["notes"] = "\n".join(part for part in (values["notes"], f"Also carried the old number {row['old']}.") if part)
+        filled.append("a note of this old number")
+    if filled:
+        messages.info(request, (
+            f"Filled in from the list of old numbers, as {row['old']}: {', '.join(filled)}. "
+            "Check them, then choose Save. Nothing is saved until then."
+        ))
+    else:
+        messages.info(request, f"The list of old numbers has nothing to add for {row['old']}.")
+
+
+def as_label(typed):
+    """For Add a plant, opened from this page: a list's row in the shape of a label that
+    has been read, so that the form is filled in the same way."""
+    row = listed(typed)
+    if not row:
+        return None
+    return {
+        "common_name": row["common_name"], "family": row["family"], "native_range": row["native_range"],
+        "source": row["source"], "acquired": row["date_acquired"].isoformat() if row["date_acquired"] else "",
+        "value": str(row["value"]) if row["value"] is not None else "",
+        "number": row["old"], "other_text": row["notes"], "from_list": row["old"],
+    }
 
 
 def _described(plant):
@@ -123,6 +240,12 @@ def _chosen(model, value):
         return None
 
 
+def _ready_to_add(session, part, place):
+    """So that Add a plant opens for the part of the collection and the place being walked."""
+    session["subcollection"] = str(part.pk)
+    session["last_location"] = {"id": str(place.pk), "at": timezone.now().timestamp()}
+
+
 @login_required
 @permission_required(["collection.add_event", "collection.change_plant"], raise_exception=True)
 def page(request):
@@ -145,6 +268,7 @@ def page(request):
         log.insert(0, entry)
         del log[KEPT:]
 
+    go = ""  # another page to open, when what was typed asks for one
     if request.method == "POST":
         typed = request.POST.get("old", "").strip()
         if "start" in request.POST:
@@ -159,32 +283,63 @@ def page(request):
             for entry in log:
                 if str(entry["id"]) == request.POST["todo"] and entry["kind"] == "found":
                     entry["todo"] = one_line(request.POST.get("text", ""))
-                    mine.filter(pk=entry["plant"]).update(todo=entry["todo"])
+                    Plant.objects.filter(pk=entry["plant"]).update(todo=entry["todo"])
         elif "plant" in request.POST or typed:
             if place is None:
                 add({"kind": "said", "text": "Choose where you are first, so that the plant can be recorded there."})
             elif "plant" in request.POST:
-                # One of several plants with the same old number, chosen from the list.
-                plant = mine.select_related("accession__taxon", "location__parent").filter(pk=request.POST["plant"]).first()
+                # One of the plants a question offered, chosen from its list.
+                asked = next((
+                    entry for entry in log if entry["kind"] in ("choose", "listed")
+                    and request.POST["plant"] in [choice["plant"] for choice in entry["choices"]]
+                ), None)
+                plant = asked and Plant.objects.select_related("accession__taxon", "location__parent").filter(pk=request.POST["plant"]).first()
                 if plant:
-                    # The question it answers has served, and goes.
-                    log[:] = [
-                        entry for entry in log
-                        if entry["kind"] != "choose" or str(plant.pk) not in [choice["plant"] for choice in entry["choices"]]
-                    ]
-                    add(found(plant, place, request.user))
+                    log.remove(asked)  # the question has served, and goes
+                    entry = found(plant, place, request.user)
+                    row = listed(asked["old"]) if asked["kind"] == "listed" else None
+                    if row:
+                        entry.update(listed=f"{row['old']} on the list of old numbers", fill=_fill_address(plant, row))
+                    add(entry)
             else:
-                candidates = mine.exclude(legacy_number="").select_related("accession__taxon", "location__parent")
-                hits = matches(candidates, typed)
+                wanted = Plant.objects.exclude(legacy_number="").select_related("accession__taxon", "accession__source", "location__parent")
+                hits = matches(wanted.filter(subcollection=part), typed)
+                row = listed(typed)
+                lettered = bool(re.search(r"[a-z]", typed, re.I)) and bool(_digits(typed))
+                if not hits and lettered:
+                    # A number with letters is another list's, so its plant may belong to another part.
+                    hits = matches(wanted.exclude(subcollection=part), typed)
                 if len(hits) == 1:
-                    add(found(hits[0], place, request.user))
+                    entry, plant = found(hits[0], place, request.user), hits[0]
+                    missing = plant.accession.date_acquired is None or plant.accession.source is None or plant.value is None
+                    if row and missing and _species(row["full_name"]) == _species(plant.accession.taxon.full_name):
+                        entry.update(listed="It is on the list of old numbers", fill=_fill_address(plant, row))
+                    add(entry)
                 elif hits:
                     add({"kind": "choose", "typed": typed, "choices": [_described(plant) for plant in hits]})
+                elif row:
+                    # A number Talisia has never been given. It is probably a plant recorded
+                    # here under some other number, and one of that name.
+                    same = [
+                        plant for plant in mine.select_related("accession__taxon", "location__parent").order_by("last_checked")
+                        if _species(plant.accession.taxon.full_name) == _species(row["full_name"])
+                    ]
+                    _ready_to_add(session, part, place)
+                    add({
+                        "kind": "listed", "typed": typed, "old": row["old"], "name": row["full_name"], "details": _details(row),
+                        "choices": [_described(plant) for plant in same[:8]],
+                        "add": f"{reverse('add_plant')}?{urlencode({'name': row['full_name'], 'list': row['old']})}",
+                    })
+                elif not _digits(typed) and len(_letters_and_digits(typed)) >= 3:
+                    # Not a number at all: a name, for a plant that is to be added.
+                    _ready_to_add(session, part, place)
+                    go = f"{reverse('add_plant')}?{urlencode({'name': typed})}"
+                    add({"kind": "said", "text": f"Add a plant was opened for {typed}."})
                 else:
-                    add({"kind": "none", "typed": typed})
+                    add({"kind": "none", "typed": typed, "anywhere": lettered})
         session.modified = True
         if request.headers.get("X-Requested-With") != "fetch":
-            return redirect("first_inventory")
+            return redirect(go or "first_inventory")
 
     context = {
         "part": part, "place": place, "log": log,
@@ -196,5 +351,5 @@ def page(request):
         "plants": mine.count(),
     }
     if request.headers.get("X-Requested-With") == "fetch":
-        return JsonResponse({"log": render_to_string("collection/_first_inventory_log.html", context, request)})
+        return JsonResponse({"log": render_to_string("collection/_first_inventory_log.html", context, request), "go": go})
     return render(request, "collection/first_inventory.html", context)

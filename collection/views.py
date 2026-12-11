@@ -27,7 +27,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices, conservation, label_reader, photos
+from . import checklist, choices, conservation, first_inventory, label_reader, photos
 from .family_groups import group_for
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
@@ -1006,7 +1006,9 @@ def edit_plant(request, pk):
         found = _checked_name(data, tidy_name(request.GET["name"]))
         form = EditPlantForm(initial=data, **options)
     else:
-        form = EditPlantForm(initial=EditPlantForm.values_of(plant), **options)
+        values = EditPlantForm.values_of(plant)
+        first_inventory.fill_blanks(request, plant, values)  # TEMPORARY: see first_inventory.py
+        form = EditPlantForm(initial=values, **options)
 
     if options["may_name"] and not form.is_bound:
         proposed = form.initial.get("full_name", "")
@@ -1075,6 +1077,7 @@ def add_plant(request):
     elif name:
         initial, found = suggestions(name)
         label = request.session.get("label_reading") if request.GET.get("label") else None
+        label = label or first_inventory.as_label(request.GET.get("list"))  # TEMPORARY: see first_inventory.py
         if label:
             _use_label(initial, label, with_values)
             found["label"] = label

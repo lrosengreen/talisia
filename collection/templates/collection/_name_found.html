@@ -19,7 +19,7 @@
 <div class="panel found unsure">
   <strong><i>{{ found.check.match.name }}</i> {{ found.check.match.authors }}</strong> is a synonym of
   <strong><i>{{ found.check.accepted.name }}</i> {{ found.check.accepted.authors }}</strong>, the name Kew accepts.<br>
-  <a href="?name={{ found.check.accepted.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}{% if next %}&amp;next={{ next|urlencode:'' }}{% endif %}">Use the accepted name</a>
+  <a href="?name={{ found.check.accepted.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label.from_list %}&amp;list={{ found.label.from_list|urlencode }}{% elif found.label %}&amp;label=1{% endif %}{% if next %}&amp;next={{ next|urlencode:'' }}{% endif %}">Use the accepted name</a>
   <div class="muted">The family and native range below are those of the accepted name.</div>
 </div>
 {% elif found.check.kind == "unresolved" %}
@@ -31,7 +31,7 @@
   <strong>{{ found.parsed.botanical_name }}</strong> is not in the Kew checklist. Did you mean:
   <ul>
     {% for similar in found.check.similar %}
-    <li><a href="?name={{ similar.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label %}&amp;label=1{% endif %}{% if next %}&amp;next={{ next|urlencode:'' }}{% endif %}"><i>{{ similar.name }}</i></a> {{ similar.authors }}{% if not similar.stands %} <span class="muted">({{ similar.status|lower }})</span>{% endif %}</li>
+    <li><a href="?name={{ similar.name|urlencode }}{% if found.parsed.cultivar %}%20{{ found.parsed.cultivar|urlencode }}{% endif %}{% if found.label.from_list %}&amp;list={{ found.label.from_list|urlencode }}{% elif found.label %}&amp;label=1{% endif %}{% if next %}&amp;next={{ next|urlencode:'' }}{% endif %}"><i>{{ similar.name }}</i></a> {{ similar.authors }}{% if not similar.stands %} <span class="muted">({{ similar.status|lower }})</span>{% endif %}</li>
     {% endfor %}
   </ul>
   If the name is right as typed, fill in the details below by hand.

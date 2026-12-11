@@ -7,6 +7,7 @@
   <li{% if forloop.first %} style="font-size:17px"{% endif %}>
     <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong>, {{ entry.number }}<br>
     <span class="muted">Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
+    {% if entry.fill and entry.undo %}<br><span class="muted">{{ entry.listed }}.</span> <a href="{{ entry.fill }}">Fill in its details from the list</a>{% endif %}
     {% if entry.undo %}<form method="post" style="display:inline">{% csrf_token %}<button class="link" name="undo" value="{{ entry.id }}" style="margin-left:8px">Undo</button></form>{% endif %}
     {% if forloop.first %}
     {# A job for this plant, written while standing at it. Only the plant just found has the box. #}
@@ -29,8 +30,19 @@
     {% endfor %}
     </form>
   </li>
+  {% elif entry.kind == "listed" %}
+  <li class="warning">
+    <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong> on the list of old numbers{% if entry.details %}: {{ entry.details }}{% endif %}.
+    {% if entry.choices %}No plant is recorded under that number. Is it one of these?{% else %}No plant is recorded under that number, and none of that name is in {{ part.name }}.{% endif %}
+    <form method="post" class="actions" style="margin-top:8px">{% csrf_token %}
+    {% for choice in entry.choices %}
+      <button class="act" name="plant" value="{{ choice.plant }}" style="text-align:left">{{ choice.old|default:"no old number" }} · {{ choice.name }} · {{ choice.number }}{% if choice.place %} · {{ choice.place }}{% endif %}</button>
+    {% endfor %}
+      <a href="{{ entry.add }}" style="padding:8px 4px">{% if entry.choices %}None of these: add{% else %}Add{% endif %} it as a new plant</a>
+    </form>
+  </li>
   {% elif entry.kind == "none" %}
-  <li class="error">No plant in {{ part.name }} has the old number <strong>{{ entry.typed }}</strong>.</li>
+  <li class="error">No plant {% if not entry.anywhere %}in {{ part.name }} {% endif %}has the old number <strong>{{ entry.typed }}</strong>{% if entry.anywhere %}, and it is on no list of old numbers{% endif %}.</li>
   {% elif entry.kind == "undone" %}
   <li class="muted" style="background:transparent"><s>{{ entry.old }} is {{ entry.name }}, {{ entry.number }}</s> Undone.</li>
   {% else %}

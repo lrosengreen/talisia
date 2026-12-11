@@ -1164,10 +1164,47 @@ hundreds for plants long gone. So, for this one pass through the greenhouses:
   entries, so that this box is near the number box and clear of the phone's own controls.
 - Positions are not recorded by this page.
 
+**Tags from an earlier list, and names (2026-12-10).** Some plants carry a tag from a
+list that Talisia was never given: they came from a private collection, whose own list
+recorded when each was acquired, from whom and for how much, and they were then written
+into the second spreadsheet under a new number and without those details. Such a tag
+has letters before its number. Three things were decided:
+
+- **The earlier list is a file beside the database, not records.** A spreadsheet named
+  `old-numbers-` and the tags' letters (`old-numbers-AB.csv` for AB1, AB2 …), in the data
+  folder, with the columns of a spreadsheet that could be imported and the bare number
+  in its number column. It is read as it stands and read again when it changes. Bringing
+  its rows in as plants would have made a second record of plants already here under
+  another number; a table for it would have been machinery to take out again.
+- **A number with letters is looked for more widely.** First on the plants of the part
+  being counted, as before. Then on the plants of every other part, since a tag with
+  letters is not this part's own numbering; digits alone are never another part's. Then
+  in the list. A number found only there shows what the list says and asks which plant
+  of that name (same first two words) it is, since the plant is probably recorded here
+  under some other number. Choosing one records it as found in the usual way.
+- **The list's details are offered, never written.** A plant matched to a list row gets
+  a link that opens *Edit* with the list's date, source and price in the plant's blanks,
+  to be checked and saved there; what is already recorded is left alone. The list's
+  number becomes the plant's old number if it has none, and otherwise goes in its notes.
+  If no plant of that name is here, *Add a plant* opens filled in from the row. Writing
+  the details straight from the inventory page was turned down for now: a changed
+  acquisition year can change a plant's number, which is better seen on *Edit*, and Undo
+  would have had to take all of it back. Undo does not take back what *Edit* saved.
+- **A name typed in the box opens *Add a plant*** for that name, in the place and the
+  part of the collection being walked. Anything with no digit and three letters or more
+  is taken for a name.
+- The number keys have no letters, so an **abc** button beside the box changes the keys
+  to letters and back. The number keys stay the ones the page opens with.
+- **Left out:** offering the list's details for a plant found by its *other* number, on
+  the strength of the name alone. About 180 plants share a name with a row of the list,
+  but the name alone only makes it likely: some were here before the list began.
+
 It is meant to be taken out when the first inventory is done. The parts are
 `collection/first_inventory.py`, its two templates, the address `check/first/`, the link
-on the Check page and `FirstInventoryTests`. The *Unknown* status is not part of it and
-stays: plants never found keep it until someone decides what became of them.
+on the Check page, the lines marked TEMPORARY in `views.py` (`edit_plant`, `add_plant`),
+`add_plant.html` and `_name_found.html`, and `FirstInventoryTests`. The *Unknown* status
+is not part of it and stays: plants never found keep it until someone decides what
+became of them.
 
 ### To do (2026-12-09)
 

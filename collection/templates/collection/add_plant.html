@@ -30,12 +30,14 @@
 
 {% if found.label %}
 <div class="panel found">
-  <strong>Read from the label.</strong> Check everything below against it before saving.
-  {% if found.label.other_text %}<div class="muted">The label also says: {{ found.label.other_text }}</div>{% endif %}
+  {# TEMPORARY, the first branch: see first_inventory.py. #}
+  {% if found.label.from_list %}<strong>Filled in from the list of old numbers, as {{ found.label.from_list }}.</strong> Check everything below before saving.
+  {% else %}<strong>Read from the label.</strong> Check everything below against it before saving.{% endif %}
+  {% if found.label.other_text %}<div class="muted">The {% if found.label.from_list %}list{% else %}label{% endif %} also says: {{ found.label.other_text }}</div>{% endif %}
 </div>
 {% if found.same_number %}
 <div class="panel found unsure">
-  <strong>This plant may already be in Talisia.</strong> The label's number, {{ found.label.number }}, matches:
+  <strong>This plant may already be in Talisia.</strong> The {% if found.label.from_list %}list{% else %}label{% endif %}'s number, {{ found.label.number }}, matches:
   <ul>
     {% for plant in found.same_number %}<li><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> {% include "collection/_name.html" with taxon=plant.accession.taxon %}{% if plant.legacy_number %} <span class="muted">· old number {{ plant.legacy_number }}</span>{% endif %}{% if not plant.in_collection %} <span class="tag gone">{{ plant.get_status_display }}</span>{% endif %}</li>{% endfor %}
   </ul>

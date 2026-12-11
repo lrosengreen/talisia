@@ -20,10 +20,12 @@
 {# The reminder in the empty box is smaller than what is typed, so that it fits. #}
 <style>#old::placeholder { font-size: 15px; }</style>
 <form method="post" id="found" class="panel">{% csrf_token %}
-  <label for="old" class="muted">Old number on the tag</label>
+  <label for="old" class="muted">Old number on the tag, or a name to add</label>
   <div class="actions" style="margin-top:4px">
-    <input id="old" name="old" inputmode="numeric" pattern="[0-9A-Za-z .\-]*" autocomplete="off" autocapitalize="off"
+    <input id="old" name="old" inputmode="numeric" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
       enterkeyhint="go" autofocus placeholder="201930 for 2019-30" style="flex:1 1 120px;min-width:0;font-size:22px">
+    {# Changes the keys between numbers and letters. Shown by the script below, which it needs. #}
+    <button type="button" class="act" id="keys" hidden aria-label="Letter keys" style="flex:0 0 auto">abc</button>
     <button class="act yes">Found</button>
   </div>
 </form>
@@ -31,12 +33,24 @@
 <div id="log">{% include "collection/_first_inventory_log.html" %}</div>
 
 <p class="muted" style="font-size:13px">Type the old number from a plant's tag and choose Found. The plant is recorded as alive and
-present where you are, and put down as needing a new label. Digits are enough: 2019142 finds 2019-142.</p>
+present where you are, and put down as needing a new label. Digits are enough: 2019142 finds 2019-142.
+For a tag with letters in its number, or to add a plant by typing its name, choose <strong>abc</strong> for the letter keys.</p>
 
 <script>
 // Sends a number without loading the page again, so that the keys stay up for the next tag.
 (function () {
   var box = document.getElementById("old"), log = document.getElementById("log");
+  // The number keys have no letters. This button changes the keys and puts them up again.
+  var keys = document.getElementById("keys");
+  keys.hidden = false;
+  keys.addEventListener("click", function () {
+    var letters = box.inputMode !== "text";
+    box.inputMode = letters ? "text" : "numeric";
+    keys.textContent = letters ? "123" : "abc";
+    keys.setAttribute("aria-label", letters ? "Number keys" : "Letter keys");
+    box.blur();
+    box.focus();
+  });
   if (!window.fetch || !window.FormData) return;
   // A button pressed while the keys are up must not take the cursor out of the box, or the keys go away.
   document.addEventListener("mousedown", function (event) {
@@ -53,7 +67,10 @@ present where you are, and put down as needing a new label. Digits are enough: 2
     if (typing) box.value = "";
     fetch(location.href, {method: "POST", body: data, credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
       .then(function (answer) { if (!answer.ok) throw new Error(answer.status); return answer.json(); })
-      .then(function (told) { log.innerHTML = told.log; })
+      .then(function (told) {
+        log.innerHTML = told.log;
+        if (told.go) location.href = told.go;  // a name was typed: Add a plant opens for it
+      })
       .catch(function () {
         // Nothing was recorded: say so, and give the number back to be sent again.
         var line = document.createElement("ul");
