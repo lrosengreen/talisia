@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
 
-from collection import views
+from collection import views, visitor_photos
 
 # An address that leads nowhere: see views.not_found.
 handler404 = "collection.views.not_found"
@@ -18,6 +18,7 @@ urlpatterns = [
     path("p/<str:code>", views.plant_by_qr, name="plant_by_qr"),
     path("p/<str:code>/", views.plant_by_qr),
     path("p/<str:code>/photos/<uuid:pk>/<str:size>.jpg", views.public_photo, name="public_photo"),
+    path("p/<str:code>/photos/add", visitor_photos.add, name="visitor_photo"),  # temporary
     path("collection/admin/", admin.site.urls),
     path("collection/", include("collection.urls")),
 ]

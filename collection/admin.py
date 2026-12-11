@@ -4,6 +4,8 @@ from django.contrib import admin, messages
 from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+from django.urls import reverse
+from django.utils.html import format_html
 
 from . import choices
 from .logins import LoginForm
@@ -316,12 +318,24 @@ class EventAdmin(RecordAdmin):
 
 @admin.register(Photo)
 class PhotoAdmin(RecordAdmin):
-    list_display = ("plant", "date", "caption", "is_public", "added_by")
-    list_filter = ("is_public",)
+    # TEMPORARY: see visitor_photos.py. The small picture, the tick box in the list and the
+    # "added by" choice are for going through visitors' photos. Before, these were
+    #   list_display = ("plant", "date", "caption", "is_public", "added_by")
+    #   list_filter = ("is_public",)
+    list_display = ("plant", "picture", "date", "caption", "is_public", "added_by")
+    list_filter = ("is_public", "added_by")
+    list_editable = ("is_public",)
     search_fields = ("plant__number", "plant__legacy_number", "caption", "plant__accession__taxon__full_name")
     autocomplete_fields = ("plant",)
     readonly_fields = ("image", "small", "added_by")
     date_hierarchy = "date"
+
+    @admin.display(description="picture")
+    def picture(self, photo):  # TEMPORARY, with the lines above
+        return format_html(
+            '<a href="{}"><img src="{}" alt="Open the photo" loading="lazy" style="height:96px;border-radius:4px"></a>',
+            photo.get_absolute_url(), reverse("photo_file", args=[photo.pk, "small"]),
+        )
 
     def has_add_permission(self, request):
         return False  # photos are added from the plant's page, which shrinks them first

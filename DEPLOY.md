@@ -257,6 +257,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Check every name in the collection against Kew | Run the command `check_names` as above. It only reports. Back up, then run `check_names --save` to record each name's status and fill in blank authors and the like; nothing recorded is replaced and no name is changed |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 35 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
+| Stop visitors adding photos from a plant's public page (temporary, see `collection/visitor_photos.py`) | Put `TALISIA_VISITOR_PHOTOS=off` in `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Give a prefix to plants entered without one | Run the command `set_prefix LR` as above |
 | Change a subcollection's letters before its labels are printed | Run the command `set_prefix NEW --was OLD` as above |
 | After raising the number of characters, let names that now fit print in full | Run the command `fit_label_names` as above. It says which number it is going by and lists the names that no longer need a name for labels. Back up, then run it again with `--save`: those names print in full, and their plants that already have a label go back among those needing one |

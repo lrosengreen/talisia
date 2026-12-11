@@ -77,6 +77,11 @@ except ValueError:
 if LABEL_NAME_LENGTH < 10:
     raise ImproperlyConfigured('TALISIA_LABEL_NAME_LENGTH is too small for any name; use 10 or more.')
 
+# TALISIA_VISITOR_PHOTOS: TEMPORARY, see collection/visitor_photos.py. For a few weeks a
+# visitor can add a photo from a plant's public page without logging in. Set to "off" to
+# stop that; without the line it is on.
+VISITOR_PHOTOS = os.environ.get('TALISIA_VISITOR_PHOTOS', '').strip().lower() not in ('0', 'false', 'no', 'off')
+
 # TALISIA_LABEL_FILE_FOLDER: a folder on the server in which the label file asked for last
 # is also saved, as talisia-labels.csv, so that it can be fetched with scp. Without it
 # label files are only downloaded.

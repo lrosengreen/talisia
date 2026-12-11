@@ -30,6 +30,9 @@
 </dl>
 {% if not plant.in_collection %}<p class="muted">This plant is no longer in the collection.</p>{% endif %}
 
+{# TEMPORARY: see visitor_photos.py. #}
+{% if visitor_photos %}{% include "collection/_visitor_photo.html" %}{% endif %}
+
 {% if photos|length > 1 %}
 <script>
 // Tapping a small picture shows it large in place. Without this, it opens by itself.

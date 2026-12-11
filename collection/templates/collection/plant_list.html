@@ -3,6 +3,8 @@
 {% block title %}Plants · Talisia{% endblock %}
 {% block content %}
 <h1>Plants</h1>
+{# TEMPORARY: see visitor_photos.py. #}
+{% if visitor_photos %}<p>{% if user.is_staff %}<a href="{{ visitor_photos.link }}">{% endif %}{{ visitor_photos.count }} photo{{ visitor_photos.count|pluralize }} from visitors{% if user.is_staff %}</a>{% endif %} {{ visitor_photos.count|pluralize:"is,are" }} waiting to be looked at.</p>{% endif %}
 
 <form class="filters" method="get">
   <input type="search" name="q" value="{{ params.q }}" placeholder="Name, family, number, old number…" aria-label="Search">

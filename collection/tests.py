@@ -2963,7 +2963,9 @@ class PublicPageTests(TestCase):
         # Nor does it lead to the login screen or the working pages.
         self.assertNotContains(page, 'href="/collection')
         self.assertNotContains(page, "Log in")
-        self.assertNotContains(page, "<form")
+        # TEMPORARY: see visitor_photos.py. Without it this is the page above, with no settings.
+        with self.settings(VISITOR_PHOTOS=False):
+            self.assertNotContains(self.client.get(self.address), "<form")
 
     def test_a_plant_no_longer_in_the_collection_says_so(self):
         self.assertNotContains(self.client.get(self.address), "no longer in the collection")
@@ -3065,6 +3067,181 @@ class PublicPageTests(TestCase):
         photo = self.photo("2023:07:09", public=False)
         import_module("collection.migrations.0010_photos_public_by_default").make_public(apps, None)
         self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)
+
+
+class VisitorPhotoTests(TestCase):
+    """TEMPORARY, with visitor_photos.py: a photo added from a plant's public page, with no login."""
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Talisia princeps", botanical_name="Talisia princeps")
+        accession = Accession.objects.create(year=2024, taxon=taxon)
+        cls.plant = Plant.objects.create(accession=accession)
+        cls.other = Plant.objects.create(accession=accession)
+        cls.worker = user_with("worker", "add_photo", "change_photo")
+        cls.page = f"/p/{cls.plant.pk}"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        settings = override_settings(MEDIA_ROOT=self.folder, VISITOR_PHOTOS=True)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
+    def send(self, *files, plant=None, **more):
+        return self.client.post(
+            reverse("visitor_photo", args=[(plant or self.plant).pk]), {"photos": list(files), **more}
+        )
+
+    def test_the_public_page_offers_it(self):
+        page = self.client.get(self.page)
+        self.assertContains(page, "Add a photo of this plant")
+        self.assertContains(page, f'action="{self.page}/photos/add"')
+        self.assertContains(page, "csrfmiddlewaretoken")
+        self.assertContains(page, "looked at before they are shown")
+        # It still does not lead to the login or the working pages.
+        self.assertNotContains(page, 'href="/collection')
+        self.assertNotContains(page, 'action="/collection')
+
+    def test_a_visitors_photo_is_kept_like_any_other_but_waits_to_be_shown(self):
+        from PIL import Image
+        response = self.send(camera_photo(turned=True))
+        self.assertRedirects(response, f"{self.page}?photo=thanks#add-photo", fetch_redirect_response=False)
+        photo = Photo.objects.get()
+        self.assertEqual(photo.plant, self.plant)
+        self.assertEqual(str(photo.date), "2021-06-15")
+        self.assertEqual((photo.width, photo.height), (1500, 2000))  # reduced and turned upright
+        with Image.open(photo.image.path) as saved:
+            self.assertEqual(dict(saved.getexif()), {})               # where it was taken is not kept
+        self.assertTrue(photo.small)
+        # Recorded under a login that nobody can use.
+        self.assertEqual(photo.added_by.username, "visitor")
+        self.assertFalse(photo.added_by.is_active)
+        self.assertFalse(photo.added_by.has_usable_password())
+        self.assertFalse(self.client.login(username="visitor", password=""))
+        # The visitor is thanked and told it waits; the photo is not on the public page,
+        # and its file is not handed out.
+        page = self.client.get(response["Location"])
+        self.assertContains(page, "Thank you")
+        self.assertContains(page, "once someone at the collection has looked at it")
+        self.assertFalse(photo.is_public)
+        self.assertEqual(page.context["photos"], [])
+        self.assertNotContains(page, str(photo.pk))
+        self.assertEqual(
+            self.client.get(reverse("public_photo", args=[self.plant.pk, photo.pk, "full"])).status_code, 404
+        )
+
+    def test_someone_logged_in_sees_it_and_makes_it_public(self):
+        self.send(camera_photo())
+        photo = Photo.objects.get()
+        self.client.force_login(self.worker)
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), photo.get_absolute_url())
+        own = self.client.get(photo.get_absolute_url())
+        self.assertContains(own, "added by visitor")
+        self.assertContains(own, "private")
+        # The plant list says one is waiting and leads to the list of them.
+        plants = self.client.get(reverse("plant_list"))
+        self.assertContains(plants, "1 photo from visitors</a> is waiting to be looked at.")
+        waiting = self.client.get(plants.context["visitor_photos"]["link"])
+        self.assertContains(waiting, reverse("photo_file", args=[photo.pk, "small"]))
+        # Unticking Private on the photo's page puts it on the public page.
+        self.client.post(photo.get_absolute_url(), {"caption": "", "date": "2021-06-15"})
+        self.assertNotContains(self.client.get(reverse("plant_list")), "from visitors")
+        self.client.logout()
+        self.assertEqual(self.client.get(self.page).context["photos"], [photo])
+
+    def test_the_plant_list_says_nothing_when_none_are_waiting(self):
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("plant_list")), "from visitors")
+        self.assertFalse(User.objects.filter(username="visitor").exists())
+
+    def test_the_date_can_come_from_the_browser(self):
+        self.send(camera_photo(taken=None), taken="2019-03-02")
+        self.assertEqual(str(Photo.objects.get().date), "2019-03-02")
+
+    def test_only_pictures_of_a_usual_kind_and_size_are_taken(self):
+        from PIL import Image
+        from . import visitor_photos
+        notes = SimpleUploadedFile("notes.jpg", b"<script>not a picture</script>", content_type="image/jpeg")
+        other_kind = io.BytesIO()
+        Image.new("RGB", (40, 30)).save(other_kind, "TIFF")
+        tiff = SimpleUploadedFile("scan.jpg", other_kind.getvalue(), content_type="image/jpeg")
+        for sent in ([notes], [tiff], []):
+            response = self.send(*sent)
+            said = "none" if not sent else "unusable"
+            self.assertRedirects(response, f"{self.page}?photo={said}#add-photo", fetch_redirect_response=False)
+        self.assertContains(self.client.get(f"{self.page}?photo=unusable"), "could not be used as a photo")
+        self.assertContains(self.client.get(f"{self.page}?photo=none"), "No photo was chosen.")
+        with mock.patch.object(visitor_photos, "MAX_BYTES", 1000):
+            self.send(camera_photo())
+        with mock.patch.object(visitor_photos, "MAX_PIXELS", 1_000_000):
+            self.send(camera_photo())
+        self.assertEqual(Photo.objects.count(), 0)
+        self.assertEqual(list(self.folder.rglob("*.*")), [])
+        # A good one among bad ones is kept, and PNG and WebP are fine.
+        webp = io.BytesIO()
+        Image.new("RGB", (40, 30)).save(webp, "WEBP")
+        self.send(notes, photo_file(), SimpleUploadedFile("a.webp", webp.getvalue(), content_type="image/webp"))
+        self.assertEqual(Photo.objects.count(), 2)
+
+    def test_only_so_many_are_taken_in_a_day(self):
+        from . import visitor_photos
+        small = lambda: camera_photo(size=(400, 300))
+        with mock.patch.object(visitor_photos, "MOST_AT_ONCE", 2):
+            self.send(small(), small(), small())
+        self.assertEqual(Photo.objects.count(), 2)  # the first two of one sending
+        with mock.patch.object(visitor_photos, "PER_PLANT_A_DAY", 3):
+            self.send(small(), small())
+            self.assertEqual(self.plant.photos.count(), 3)
+            response = self.send(small())
+            self.assertRedirects(response, f"{self.page}?photo=full#add-photo", fetch_redirect_response=False)
+            self.assertContains(self.client.get(response["Location"]), "try again tomorrow")
+            self.send(small(), plant=self.other)  # another plant still has room
+            self.assertEqual(self.other.photos.count(), 1)
+        with mock.patch.object(visitor_photos, "IN_ALL_A_DAY", 4):
+            self.send(small(), plant=self.other)   # but not past the day's total
+            self.assertEqual(Photo.objects.count(), 4)
+            # Yesterday's do not count, nor do photos added by people who are logged in.
+            Photo.objects.filter(plant=self.other).update(created=timezone.now() - timedelta(days=2))
+            self.client.force_login(self.worker)
+            self.client.post(reverse("add_photos", args=[self.other.pk]), {"photos": [small()]})
+            self.client.logout()
+            self.send(small(), plant=self.other)
+            self.assertEqual(Photo.objects.count(), 6)
+
+    def test_not_for_a_hidden_plant_or_an_unknown_code_or_by_looking(self):
+        import uuid
+        Plant.objects.filter(pk=self.other.pk).update(is_public=False)
+        self.assertEqual(self.send(camera_photo(), plant=self.other).status_code, 404)
+        self.assertEqual(self.client.post(f"/p/{uuid.uuid4()}/photos/add", {"photos": [camera_photo()]}).status_code, 404)
+        self.assertEqual(self.client.get(f"{self.page}/photos/add").status_code, 405)
+        self.assertEqual(Photo.objects.count(), 0)
+
+    def test_a_page_from_elsewhere_cannot_send_one(self):
+        from django.test import Client
+        strict = Client(enforce_csrf_checks=True)
+        refused = strict.post(reverse("visitor_photo", args=[self.plant.pk]), {"photos": [camera_photo()]})
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual(Photo.objects.count(), 0)
+
+    def test_switched_off(self):
+        with self.settings(VISITOR_PHOTOS=False):
+            page = self.client.get(self.page)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotContains(page, "Add a photo")
+            self.assertNotContains(page, "<form")
+            self.assertEqual(self.send(camera_photo()).status_code, 404)
+        self.assertEqual(Photo.objects.count(), 0)
+
+    def test_someone_logged_in_trying_it_is_sent_back_to_the_public_page(self):
+        self.client.force_login(self.worker)
+        response = self.send(camera_photo())
+        self.assertRedirects(
+            response, f"{self.page}?photo=thanks&view=public#add-photo", fetch_redirect_response=False
+        )
+        self.assertContains(self.client.get(response["Location"]), "Thank you")
+        self.assertEqual(Photo.objects.get().added_by.username, "visitor")
 
 
 @override_settings(NUMBER_PREFIX="LR", LABEL_NAME_LENGTH=27)  # a fixed length, whatever the setting is

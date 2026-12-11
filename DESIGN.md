@@ -40,7 +40,7 @@ and testing use the author's own plant collection.
 | Mapping | Every plant's position, indoors and out, is captured from a phone when it is marked as here or added (§10); positions are for staff only. A map is planned, not built (phase 4) |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login |
+| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary) |
 | Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
 | Phone app | Native Swift, after the web system is stable |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
@@ -1245,6 +1245,69 @@ to stay the place where jobs are ticked off. Talisia only gathers the jobs.
   the document is the record. Clearing needs a permission of its own, which managers
   have and workers do not, so workers can write jobs but not wipe the list.
 - While the first inventory lasts, the plant just found there has a box for its job.
+
+### Photos from visitors (2026-12-11, temporary)
+
+For a few weeks the people helping with the collection are to add photos without each
+being given a login. They scan a plant's label, which opens its public page, and that
+page now has *Add a photo of this plant*. Logins for each of them were turned down for
+now as more to look after than the weeks are worth.
+
+The address on a label is not a secret. It is printed on the label and nowhere else, and
+search engines are asked not to list it, but once someone has it (a photo of a label, a
+shared link, a browser's history) it works from anywhere with no label in hand. So what
+arrives this way is treated as coming from a stranger, and each decision below is the
+smallest one that holds up under that:
+
+- **A visitor's photo waits.** It is saved as private, so it is on the plant's working
+  page at once and not on the public page until someone logged in has looked at it and
+  unticked *Private*. Showing it at once was turned down: the public page is the one
+  place a stranger's picture could be put in front of other visitors under the
+  collection's name. One line in `visitor_photos.py` (`SHOWN_AT_ONCE`) changes this.
+- **Recorded as added by "visitor"**, a login made for the purpose that nobody can log
+  in with: no password, and marked inactive. "Added by nobody" could not be used to tell
+  such photos apart, because most photos from the first days have nobody recorded; a
+  new field on Photo would have needed a migration to add and another to take out.
+- **Found and dealt with in one place.** The plant list says how many are waiting, to
+  anyone who may edit photos, and links to *Edit records → Photos* narrowed to them.
+  That list now shows each photo small and has the *is public* box in the list itself,
+  so several can be made public with one Save, or ticked and deleted (managers only, as
+  before). Afterwards, all of them, accepted or not, are *Photos → added by visitor*.
+  A visitor's photo that is kept but left private goes on being counted as waiting.
+- **Only pictures, of a usual kind and size.** JPEG, PNG and WebP, at most 15 megabytes
+  and 60 megapixels each, checked before the file is opened in full. Whatever arrives is
+  then saved afresh by the same code as any other photo (upright, 2000 pixels at most, a
+  small copy), so nothing is ever stored or handed out as it arrived, and nothing the
+  camera wrote in the file is kept, in particular not where the picture was taken. The
+  page also makes the picture small in the browser before sending, as the working pages
+  do, so on most phones the place never leaves the phone.
+- **Only so many.** Five in one go, ten for one plant in a day, three hundred in all in
+  a day (about 170 megabytes at the very most), counted from the photos themselves so
+  that nothing new is kept. Past that the page asks the visitor to try again tomorrow.
+  The limits are not per person: the visitor's internet address is not recorded.
+- **Only where the public page is.** A hidden plant, or a code that belongs to none,
+  takes no photos. The form carries the usual token against being sent from another
+  site, which sets one cookie on the public page that it did not set before.
+- **A visitor can add and nothing else:** cannot see what is waiting, cannot caption,
+  replace or remove a photo, and still sees no link to the login or the working pages.
+- **Switching it off.** `TALISIA_VISITOR_PHOTOS=off` in `talisia.env` and a restart
+  takes the form off every public page and makes its address answer "not found".
+  Without the line it is on, so that the update that brings it switches it on.
+
+Not done, on purpose: asking for a name or a caption, a code word shared with the
+helpers (it would be on a whiteboard within a day, and the label is already the thing
+one must have seen), limits per visitor, and a page of our own for looking through what
+came in.
+
+It is meant to be taken out when the helpers have logins or the photographing is done.
+The parts are `collection/visitor_photos.py`, `_visitor_photo.html`, the address
+`p/<code>/photos/add` in `config/urls.py`, `VISITOR_PHOTOS` in `config/settings.py` with
+its lines in `deploy/talisia.env.example` and `DEPLOY.md`, the lines marked TEMPORARY in
+`views.py` (`plant_by_qr`, `plant_list`), `public_plant.html`, `plant_list.html`,
+`admin.py` (`PhotoAdmin`) and `tests.py` (`PublicPageTests`), `VisitorPhotoTests`, the
+paragraph in `USING.md`, and this section. The small pictures in *Edit records → Photos*
+are worth keeping. The photos stay; the "visitor" login can be deleted afterwards, which
+leaves its photos with nobody recorded.
 
 ### Not built yet
 

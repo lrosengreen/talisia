@@ -27,7 +27,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices, conservation, first_inventory, label_reader, photos
+from . import checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
 from .family_groups import group_for
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
@@ -211,6 +211,8 @@ def plant_list(request):
         "locations": Location.objects.select_related("parent"),
         "subcollections": subcollections(),
         "sorts": SORTS,
+        # TEMPORARY: see visitor_photos.py
+        "visitor_photos": visitor_photos.waiting() if request.user.has_perm("collection.change_photo") else None,
     })
 
 
@@ -344,6 +346,7 @@ def plant_by_qr(request, code):
         "accession": plant.accession,
         "taxon": plant.accession.taxon,
         "photos": list(plant.photos.filter(is_public=True)[:PUBLIC_PHOTOS]),  # newest first
+        "visitor_photos": visitor_photos.offer(request),  # TEMPORARY: see visitor_photos.py
     })
 
 

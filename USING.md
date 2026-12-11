@@ -227,6 +227,16 @@ page* on a plant's page shows what a visitor would see. To keep a photo off it, 
 photo and tick *Private*. To hide a plant, or every
 plant of a name, untick *is public* on it under *Edit records*.
 
+**For now, a visitor can add a photo.** This is temporary, so that helpers can add photos
+without a login. The public page has *Add a photo of this plant*, which takes a picture
+from the phone's camera or library. Such a photo is saved like any other, shows on the
+plant's own page at once, and is private until someone who is logged in has looked at it.
+The plant list says how many are waiting and links to them: tick *is public* on the good
+ones and press Save, or tick the box at the left of the others and choose *Delete
+selected*. Later they can all be found under *Edit records → Photos*, added by *visitor*.
+At most ten are taken for one plant in a day and three hundred in all. To stop it, see
+`DEPLOY.md`.
+
 ### Description
 
 A short paragraph about the plant for visitors, written in the
@@ -327,6 +337,7 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/forms.py` | The Add plant form |
 | `collection/label_reader.py` | Reading a photographed label with Claude |
 | `collection/photos.py` | Saving photos of plants |
+| `collection/visitor_photos.py` | Temporary: a photo added from a plant's public page, with no login |
 | `photos/` | The photo files themselves. Never in git |
 | `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, for trying things out on real data. See `DEPLOY.md` |
 | `collection/logins.py` | Making password guessers wait |
