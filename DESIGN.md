@@ -150,7 +150,10 @@ One acquisition: a plant or batch that arrived together from one source.
 ### Source
 Who a plant came from: a nursery, garden, person, or the collection itself.
 
-- `name`, `kind` (nursery, garden, individual, own propagation, wild), `notes`
+- `name`, `kind` (nursery, garden, individual, eBay, Etsy, own propagation, wild), `notes`
+- eBay and Etsy were added as kinds on 2026-12-12, for plants bought through them: a
+  seller there is neither quite a nursery nor an individual one knows. The kind is seen
+  and chosen only in Edit records → Sources; no page counts or filters plants by it.
 
 A lookup table rather than free text so that a misspelling is fixed once. The sample has 112
 sources with variants such as "Top Tropicals" and "TopTropicals".

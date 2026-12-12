@@ -46,6 +46,9 @@ SOURCE_KINDS = [
     ("nursery", "Nursery"),
     ("garden", "Garden or institution"),
     ("individual", "Individual"),
+    # Bought through eBay or Etsy, whoever the seller was.
+    ("ebay", "eBay"),
+    ("etsy", "Etsy"),
     ("own", "Own propagation"),
     ("wild", "Wild"),
 ]
