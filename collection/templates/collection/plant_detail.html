@@ -1,5 +1,5 @@
 {% extends "collection/base.html" %}
-{% load humanize %}
+{% load humanize descriptions %}
 {% block title %}{{ plant.number }} · Talisia{% endblock %}
 {% block content %}
 <p class="muted"><a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a></p>
@@ -92,7 +92,7 @@
   <dt>Acquired</dt><dd>{% if accession.date_unknown %}no record of the date{% else %}{{ accession.date_acquired|default:"date unknown" }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
   {% if accession.parentage %}<dt>Parentage</dt><dd>{{ accession.parentage }}</dd>{% endif %}
-  {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|linebreaksbr }} <span class="muted">(on the public page)</span></dd>{% endif %}
+  {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|described }}<span class="muted">On the public page{% if perms.collection.change_accession %} and on <a href="{% url 'card_print' accession.pk %}">its card</a>{% if plant.in_collection and accession.card_due %}, <span class="note">which needs printing</span>{% endif %}{% endif %}.</span></dd>{% endif %}
   {% if plant.propagated_from %}<dt>Propagated from</dt><dd><a href="{{ plant.propagated_from.get_absolute_url }}">{{ plant.propagated_from.number }}</a></dd>{% endif %}
   {% if perms.collection.view_values %}
     <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>

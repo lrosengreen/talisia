@@ -1,4 +1,5 @@
 {% extends "collection/public_base.html" %}
+{% load descriptions %}
 {% block title %}{{ taxon.full_name }} · Talisia{% endblock %}
 {% block content %}
 {# What the public sees of one plant. Never its value, source, location, notes or history. #}
@@ -19,7 +20,7 @@
 {% endif %}
 {% endwith %}
 
-{% if accession.description %}<div class="about">{{ accession.description|linebreaks }}</div>{% endif %}
+{% if accession.description %}<div class="about">{{ accession.description|described }}</div>{% endif %}
 
 <dl>
   {% if taxon.family %}<dt>Family</dt><dd>{{ taxon.family.name }}</dd>{% endif %}

@@ -159,6 +159,7 @@
     {% if user.is_authenticated %}<a href="{% url 'check' %}"{% if here == 'check' %} aria-current="page"{% endif %}>Check</a>{% endif %}
     <button type="button" class="more" aria-expanded="false">More</button>
     {% if perms.collection.change_plant %}<a class="desk" href="{% url 'labels' %}"{% if here == 'labels' %} aria-current="page"{% endif %}>Labels</a>{% endif %}
+    {% if perms.collection.change_accession %}<a class="desk" href="{% url 'cards' %}"{% if here == 'cards' %} aria-current="page"{% endif %}>Cards</a>{% endif %}
     {% if perms.collection.view_values %}<a class="desk" href="{% url 'value_report' %}"{% if here == 'value_report' %} aria-current="page"{% endif %}>Value</a>{% endif %}
     {% if user.is_authenticated %}<a class="desk" href="{% url 'conservation' %}"{% if here == 'conservation' %} aria-current="page"{% endif %}>Conservation</a>{% endif %}
     {% if user.is_authenticated %}<a class="desk" href="{% url 'todo_list' %}"{% if here == 'todo_list' %} aria-current="page"{% endif %}>To do</a>{% endif %}

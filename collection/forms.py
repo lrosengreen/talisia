@@ -318,7 +318,10 @@ class AddPlantForm(forms.Form):
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
     description = forms.CharField(
         required=False, widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="A short paragraph about the plant for visitors. Shown on its public page, which the label's QR code leads to.",
+        help_text=(
+            "A short paragraph about the plant for visitors. Shown on its public page, which the label's QR "
+            "code leads to, and printed on its card. *Asterisks* around a botanical name set it in italics."
+        ),
     )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
@@ -506,7 +509,10 @@ class EditPlantForm(forms.Form):
     parentage = forms.CharField(max_length=300, required=False)
     description = forms.CharField(
         required=False, widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="A short paragraph about the plant for visitors. Shown on its public page, which the label's QR code leads to.",
+        help_text=(
+            "A short paragraph about the plant for visitors. Shown on its public page, which the label's QR "
+            "code leads to, and printed on its card. *Asterisks* around a botanical name set it in italics."
+        ),
     )
 
     # The plant

@@ -4994,3 +4994,184 @@ class SourcePageTests(TestCase):
         self.assertContains(self.page(empty), "None yet.")
         self.assertNotContains(self.client.get(reverse("admin:collection_source_add")), "Accessions:")
         self.assertContains(self.page(empty), "Accessions:")
+
+
+class DescriptionCardTests(TestCase):
+    """A description is printed on a card that stands beside the plants of its accession."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.taxon = Taxon.objects.create(
+            full_name="Deppea splendens", botanical_name="Deppea splendens", common_name="golden fuchsia",
+            conservation_status="Extinct in the Wild", conservation_authority="IUCN Red List",
+        )
+        cls.accession = Accession.objects.create(
+            year=2020, taxon=cls.taxon, description="Not a fuchsia: *Deppea* is in the coffee family.\n\n<Gone> from the wild.",
+        )
+        cls.plant = Plant.objects.create(accession=cls.accession, location=Location.objects.create(name="Bench 1"))
+        cls.plain = Accession.objects.create(year=2020, taxon=cls.taxon)  # no description, so no card
+        Plant.objects.create(accession=cls.plain)
+        cls.lost = Accession.objects.create(year=2020, taxon=cls.taxon, description="Its plant has died.")
+        Plant.objects.create(accession=cls.lost, status="dead")
+        cls.editor = user_with("editor", "change_plant", "change_accession")
+        cls.viewer = user_with("viewer")
+
+    def setUp(self):
+        self.client.force_login(self.editor)
+
+    def marks(self, page):
+        return {f"card-{accession.pk}": accession.card_mark for accession in page.context["due"]}
+
+    def test_asterisks_make_italics_and_nothing_else_is_markup(self):
+        self.client.logout()
+        page = self.client.get(f"/p/{self.plant.pk}")
+        self.assertContains(page, "<p>Not a fuchsia: <i>Deppea</i> is in the coffee family.</p>", html=True)
+        self.assertContains(page, "&lt;Gone&gt; from the wild.")
+        from .templatetags.descriptions import described
+        self.assertEqual(described("2 * 3 * 4 and a lone * stay"), "<p>2 * 3 * 4 and a lone * stay</p>")
+        self.assertEqual(described("*Vitis vinifera* and *S. unilobum*"), "<p><i>Vitis vinifera</i> and <i>S. unilobum</i></p>")
+
+    def test_a_card_is_due_until_it_is_marked_as_printed(self):
+        page = self.client.get(reverse("cards"))
+        self.assertContains(page, "1 of 1 card to print")
+        self.assertEqual(page.context["due"], [self.accession])  # not the one without words, nor the dead one
+        self.assertContains(page, "Bench 1")
+
+        printed = self.client.get(reverse("cards_print"))
+        self.assertContains(printed, "<h1>golden fuchsia</h1>", html=True)
+        self.assertContains(printed, '<p class="latin"><i>Deppea splendens</i></p>', html=True)
+        self.assertContains(
+            printed, '<p class="status"><span class="danger">Extinct in the Wild</span> · IUCN Red List</p>', html=True
+        )
+        self.assertContains(printed, "<i>Deppea</i> is in the coffee family")
+        self.assertContains(printed, f'<p class="number">{self.accession.number}</p>', html=True)
+        self.assertContains(printed, "@page { size: 7in 5in;")
+
+        self.client.post(reverse("cards"), self.marks(printed))
+        self.assertContains(self.client.get(reverse("cards")), "0 of 1 card to print")
+        self.assertContains(self.client.get(reverse("cards_print")), "No card needs printing.")
+        # Every card can still be shown, and one from its plant's page.
+        self.assertContains(self.client.get(reverse("cards_print"), {"all": ""}), "golden fuchsia")
+        self.assertContains(self.client.get(self.plant.get_absolute_url()), reverse("card_print", args=[self.accession.pk]))
+        self.assertContains(self.client.get(reverse("card_print", args=[self.lost.pk])), "Its plant has died.")
+        self.assertEqual(self.client.get(reverse("card_print", args=[self.plain.pk])).status_code, 404)
+
+    def test_a_card_is_due_again_when_anything_on_it_changes(self):
+        def mark_printed():
+            self.client.post(reverse("cards"), self.marks(self.client.get(reverse("cards_print"))))
+            self.assertEqual(self.client.get(reverse("cards")).context["due"], [])
+
+        def due():
+            return self.client.get(reverse("cards")).context["due"]
+
+        mark_printed()
+        Accession.objects.filter(pk=self.accession.pk).update(description="New words.")
+        self.assertEqual(due(), [self.accession])
+        self.assertContains(self.client.get(reverse("cards")), '<span class="tag warn">changed</span>', html=True)
+        mark_printed()
+        Taxon.objects.filter(pk=self.taxon.pk).update(common_name="golden deppea")
+        self.assertEqual(due(), [self.accession])
+        mark_printed()
+        Taxon.objects.filter(pk=self.taxon.pk).update(conservation_status="Vulnerable")
+        self.assertEqual(due(), [self.accession])
+        # Red for endangered and yellow for any other special status, as on the plant's page.
+        self.assertContains(self.client.get(reverse("cards_print")), '<span class="watch">Vulnerable</span>', html=True)
+        mark_printed()
+        Accession.objects.filter(pk=self.accession.pk).update(number="LR2020-99")
+        self.assertEqual(due(), [self.accession])
+        mark_printed()
+        # A status that is not special is not on the card, so changing it calls for no new one.
+        Taxon.objects.filter(pk=self.taxon.pk).update(conservation_status="Least Concern")
+        self.assertEqual(due(), [self.accession])
+        mark_printed()
+        Taxon.objects.filter(pk=self.taxon.pk).update(conservation_authority="Somebody else")
+        self.assertEqual(due(), [])
+
+    def test_a_card_changed_after_the_page_was_opened_stays_due(self):
+        shown = self.marks(self.client.get(reverse("cards_print")))
+        Accession.objects.filter(pk=self.accession.pk).update(description="Rewritten while the printer ran.")
+        self.client.post(reverse("cards"), shown)
+        self.assertEqual(self.client.get(reverse("cards")).context["due"], [self.accession])
+
+    def test_a_name_without_a_common_name_heads_its_card(self):
+        Taxon.objects.filter(pk=self.taxon.pk).update(common_name="")
+        printed = self.client.get(reverse("cards_print"))
+        self.assertContains(printed, "<h1><i>Deppea splendens</i></h1>", html=True)
+        self.assertNotContains(printed, 'class="latin"')
+
+    def test_cards_are_for_those_who_may_change_accessions(self):
+        self.client.force_login(self.viewer)
+        for url in (reverse("cards"), reverse("cards_print"), reverse("card_print", args=[self.accession.pk])):
+            self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("plant_list")), reverse("cards"))
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(reverse("plant_list")), reverse("cards"))
+
+
+class ImportDescriptionsTests(TestCase):
+    """Descriptions written elsewhere are put on accessions from a file."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.vine = Taxon.objects.create(full_name="Vitis vinifera", botanical_name="Vitis vinifera", common_name="common grape vine")
+        cls.arum = Taxon.objects.create(full_name="Amorphophallus titanum", botanical_name="Amorphophallus titanum", common_name="corpse flower")
+        cls.table, cls.wine = (Accession.objects.create(year=2014, taxon=cls.vine) for _ in range(2))
+        cls.arums = [Accession.objects.create(year=2020, taxon=cls.arum) for _ in range(3)]
+
+    def run_file(self, rows, *flags):
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", newline="", encoding="utf-8", delete=False) as handle:
+            import csv
+            writer = csv.writer(handle)
+            writer.writerow(["name", "accession", "common_name", "description"])
+            writer.writerows(rows)
+        self.addCleanup(os.unlink, handle.name)
+        out = io.StringIO()
+        call_command("import_descriptions", handle.name, *flags, stdout=out)
+        return out.getvalue()
+
+    def descriptions(self, accessions):
+        return [Accession.objects.get(pk=accession.pk).description for accession in accessions]
+
+    def test_a_name_gives_every_accession_of_it_the_words_and_an_accession_number_only_one(self):
+        rows = [
+            ["Amorphophallus titanum", "", "titan arum", "The *largest* of all.\r\n\r\nIt smells."],
+            ["", self.wine.number, "", "Wine grapes are small."],
+            ["", self.table.number, "", "Table grapes are firm."],
+            ["Solandra maxima", "", "cup of gold", "Not in the collection."],
+        ]
+        said = self.run_file(rows)
+        self.assertIn("5 accessions would be given a description.", said)
+        self.assertIn("Nothing was changed.", said)
+        self.assertIn("there is no accession of Solandra maxima", said)
+        self.assertEqual(self.descriptions(self.arums), ["", "", ""])
+        self.assertEqual(Taxon.objects.get(pk=self.arum.pk).common_name, "corpse flower")
+
+        said = self.run_file(rows, "--save")
+        self.assertIn("5 accessions given a description.", said)
+        self.assertIn("Amorphophallus titanum: common name corpse flower → titan arum", said)
+        self.assertEqual(self.descriptions(self.arums), ["The *largest* of all.\n\nIt smells."] * 3)
+        self.assertEqual(self.descriptions([self.table, self.wine]), ["Table grapes are firm.", "Wine grapes are small."])
+        self.assertEqual(Taxon.objects.get(pk=self.arum.pk).common_name, "titan arum")
+        # A row for one accession never renames: its name is shared with the others.
+        self.assertEqual(Taxon.objects.get(pk=self.vine.pk).common_name, "common grape vine")
+        # Run again, it finds nothing left to do.
+        said = self.run_file(rows, "--save")
+        self.assertIn("0 accessions given a description.", said)
+        self.assertIn("5 already have the same one.", said)
+
+    def test_a_description_already_there_is_left_alone_unless_told_to_replace_it(self):
+        Accession.objects.filter(pk=self.arums[0].pk).update(description="Written by hand.")
+        rows = [["Amorphophallus titanum", "", "", "From the file."]]
+        said = self.run_file(rows, "--save")
+        self.assertIn(f"{self.arums[0].number} (Amorphophallus titanum): has another description already. Left alone.", said)
+        self.assertEqual(self.descriptions(self.arums), ["Written by hand.", "From the file.", "From the file."])
+        self.run_file(rows, "--save", "--replace")
+        self.assertEqual(self.descriptions(self.arums), ["From the file."] * 3)
+
+    def test_a_file_without_its_columns_is_refused(self):
+        from django.core.management.base import CommandError
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write("plant,words\nVitis,Grapes\n")
+        self.addCleanup(os.unlink, handle.name)
+        with self.assertRaises(CommandError):
+            call_command("import_descriptions", handle.name, stdout=io.StringIO())

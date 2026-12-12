@@ -1,0 +1,98 @@
+{% load descriptions %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cards · Talisia</title>
+{# One card to a page of 7 by 5 inches. The browser prints it, or saves it as a PDF. #}
+<style>
+  @page { size: 7in 5in; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e8ebe8; color: #111; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .bar { max-width: 7in; margin: 0 auto; padding: 16px 0 4px; }
+  .bar p { margin: 0 0 8px; }
+  .bar .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .bar button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #2f6b45; background: #fff; color: #2f6b45; cursor: pointer; }
+  .bar button.yes { background: #2f6b45; color: #fff; font-weight: 600; }
+  .bar a { color: #2f6b45; }
+  .bar .muted { color: #555; }
+  .card {
+    position: relative; width: 7in; height: 5in; margin: 14px auto; padding: .45in .55in .62in;
+    overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+    font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    break-after: page; page-break-after: always;
+  }
+  .card h1 { margin: 0; font-size: 26pt; line-height: 1.12; font-weight: 700; color: #2f6b45; }
+  .card h1::first-letter { text-transform: uppercase; }
+  .card .latin { margin: 5pt 0 0; font-size: 15pt; line-height: 1.2; }
+  .card .status { margin: 7pt 0 0; font-size: 10.5pt; font-weight: 700; }
+  /* Red for endangered, yellow for any other special status, as on a plant's page. Solid, so that
+     the two can be told apart on paper; and a printer is told to keep the colour. */
+  .card .status span { display: inline-block; padding: 1.5pt 8pt; border-radius: 9pt;
+                       -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card .status .danger { background: #c0271c; color: #fff; }
+  .card .status .watch { background: #f6cf4a; color: #332800; }
+  .card .words { margin-top: 13pt; font-size: 15pt; line-height: 1.32; }
+  .card .words p { margin: 0 0 .5em; }
+  .card .words p:last-child { margin-bottom: 0; }
+  .card .number { position: absolute; left: .55in; right: .55in; bottom: .3in; font: 7.5pt/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #444; }
+  @media print {
+    body { background: none; }
+    .bar { display: none; }
+    .card { margin: 0; box-shadow: none; }
+    .card:last-child { break-after: auto; page-break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <p><a href="{% url 'cards' %}">← Cards</a></p>
+  {% if cards %}
+  <p><strong>{{ cards|length }} card{{ cards|length|pluralize }}</strong>, each 7 inches wide and 5 high. In the print window choose paper of that size, no margins and 100% scale; <em>Save as PDF</em> there makes a file instead.</p>
+  <div class="actions">
+    <button type="button" class="yes" id="print">Print</button>
+    {% if due %}
+    <form method="post" action="{% url 'cards' %}">{% csrf_token %}
+      {% for accession in due %}<input type="hidden" name="card-{{ accession.pk }}" value="{{ accession.card_mark }}">{% endfor %}
+      <button>Mark {{ due|length|pluralize:"this card,these" }}{% if due|length > 1 %} {{ due|length }}{% endif %} as printed</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if due and due|length != cards|length %}<p class="muted">{{ due|length }} of them {{ due|length|pluralize:"is,are" }} new or changed since {{ due|length|pluralize:"it was,they were" }} last printed.</p>{% endif %}
+  {% else %}
+  <p>No card needs printing.</p>
+  {% endif %}
+</div>
+
+{% for accession in cards %}
+<section class="card">
+  {% if accession.taxon.common_name %}
+  <h1>{{ accession.taxon.common_name }}</h1>
+  <p class="latin">{% include "collection/_name.html" with taxon=accession.taxon qualifier=accession.id_qualifier %}</p>
+  {% else %}
+  <h1>{% include "collection/_name.html" with taxon=accession.taxon qualifier=accession.id_qualifier %}</h1>
+  {% endif %}
+  {% with taxon=accession.taxon %}{% if taxon.conservation_level %}<p class="status"><span class="{{ taxon.conservation_level }}">{{ taxon.conservation_status }}</span>{% if taxon.conservation_authority %} · {{ taxon.conservation_authority }}{% endif %}</p>{% endif %}{% endwith %}
+  <div class="words">{{ accession.description|described }}</div>
+  <p class="number">{{ accession.number }}</p>
+</section>
+{% endfor %}
+
+<script>
+// A long description is set smaller until it fits its card; nothing is ever cut off.
+window.addEventListener("load", function () {
+  document.querySelectorAll(".card").forEach(function (card) {
+    var words = card.querySelector(".words"), size = 15;
+    var room = card.clientHeight - parseFloat(getComputedStyle(card).paddingBottom);
+    while (words.offsetTop + words.offsetHeight > room && size > 7) {
+      size -= 0.5;
+      words.style.fontSize = size + "pt";
+    }
+  });
+  var print = document.getElementById("print");
+  if (print) print.addEventListener("click", function () { window.print(); });
+});
+</script>
+</body>
+</html>

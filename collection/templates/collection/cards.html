@@ -1,0 +1,41 @@
+{% extends "collection/base.html" %}
+{% load humanize %}
+{% block title %}Cards · Talisia{% endblock %}
+{% block content %}
+<h1>Cards</h1>
+<p class="muted">A card stands beside the plants of an accession and says what their public page says: the names, a special conservation status and the description. It is 7 inches wide and 5 high, with the accession number in small type at the foot, so that a card and its plants can be matched.</p>
+
+<div class="panel">
+  <h2>{{ due|length|intcomma }} of {{ count|intcomma }} card{{ count|pluralize }} to print</h2>
+  {% if due %}
+  <form class="actions" method="get" action="{% url 'cards_print' %}">
+    <button class="act yes">Show {{ due|length|pluralize:"this card,these cards" }} for printing</button>
+  </form>
+  <p class="muted">Print from the page that opens, then choose <em>Mark as printed</em> there and the cards leave this list. A card comes back when its description, a name, the status or the accession number changes.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Accession</th><th>Name</th><th>Where</th><th></th></tr></thead>
+    <tbody>
+    {% for accession in due %}
+      <tr>
+        <td class="plantno"><a href="{{ accession.living.0.get_absolute_url }}">{{ accession.number }}</a></td>
+        <td>{% include "collection/_name.html" with taxon=accession.taxon qualifier=accession.id_qualifier %}{% if accession.taxon.common_name %} <span class="muted">{{ accession.taxon.common_name }}</span>{% endif %}</td>
+        <td>{{ accession.places|join:"; "|default:"—" }}</td>
+        <td>{% if accession.card_printed %}<span class="tag warn">changed</span>{% else %}<span class="tag">new</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif count %}
+  <p class="muted">Every card has been printed as it stands now.</p>
+  {% else %}
+  <p class="muted">No accession with a plant in the collection has a description yet. A description is written on a plant's Edit page.</p>
+  {% endif %}
+</div>
+
+{% if count %}
+<p class="muted">To print every card again, whether it has changed or not, <a href="{% url 'cards_print' %}?all">show all {{ count|intcomma }}</a>. One card can be shown from its plant's page, beside the description.</p>
+{% endif %}
+<p class="muted">Only an accession with a plant still in the collection has a card. In a description, <code>*asterisks*</code> around a botanical name set it in italics, on the card and on the public page.</p>
+{% endblock %}

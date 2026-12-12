@@ -5,6 +5,7 @@
                          Source     Event   Subcollection
 """
 
+import hashlib
 import re
 import uuid
 
@@ -392,7 +393,15 @@ class Accession(Record):
     parentage = models.CharField(max_length=300, blank=True)
     description = models.TextField(
         blank=True,
-        help_text="A short paragraph about these plants for visitors. Shown on the public page of each plant of the accession.",
+        help_text=(
+            "A short paragraph about these plants for visitors. Shown on the public page of each "
+            "plant of the accession, and printed on its card. *Asterisks* around a botanical name "
+            "set it in italics."
+        ),
+    )
+    card_printed = models.CharField(
+        max_length=64, blank=True, editable=False,
+        help_text="A mark of what the description card said when it was last printed. A card is due when it no longer matches.",
     )
     notes = models.TextField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
@@ -415,6 +424,27 @@ class Accession(Record):
     def bare_number(self):
         """The number without its letters: 2024-12. The part that never changes."""
         return f"{self.year}-{self.serial}"
+
+    @property
+    def card_status(self):
+        """The conservation status as a card and the public page give it: only a special one."""
+        taxon = self.taxon
+        if not taxon.conservation_level:
+            return ""
+        return " · ".join(part for part in (taxon.conservation_status, taxon.conservation_authority) if part)
+
+    @property
+    def card_mark(self):
+        """A mark of everything the description card says: the names, the status, the
+        description and the accession number. Kept when the card is printed; a card is due
+        again when any of these has changed since."""
+        taxon = self.taxon
+        said = [self.number, taxon.common_name, taxon.full_name, self.id_qualifier, self.card_status, self.description.strip()]
+        return hashlib.sha256("\n".join(said).encode()).hexdigest()
+
+    @property
+    def card_due(self):
+        return bool(self.description.strip()) and self.card_printed != self.card_mark
 
     @staticmethod
     def next_serial(year):

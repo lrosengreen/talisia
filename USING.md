@@ -263,6 +263,13 @@ A short paragraph about the plant for visitors, written in the
 *Description* box under *The acquisition* on Edit or Add plant. It belongs to the
 accession, so every plant of the accession shows it on its public page.
 
+Put `*asterisks*` around a botanical name to set it in italics: `*Vitis vinifera*`. A
+blank line starts a new paragraph. Nothing else is special.
+
+The same text is printed on the accession's card; see *Cards* below. Two accessions of
+one species each have their own copy of a description, so a change to one has to be
+made on the other as well.
+
 ## Conservation status
 
 Talisia looks up whether a species is endangered, threatened or
@@ -334,6 +341,33 @@ so a layout linked to a file of that name picks up the new one without being cha
 On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved
 there, and the Labels page gives the `scp` command that fetches it. For any other
 group, search or filter the **Plants** list and choose *Label file for these*.
+
+## Cards
+
+A card is the description on paper, to stand beside the plants: the common name, the
+botanical name, a special conservation status, the description, and the accession number
+in small type at the foot. A card is 7 inches wide and 5 high, and there is one for an
+accession however many plants it has. The heading is green and the status red or
+yellow, as on the plant's page, so a colour printer is the one to use.
+
+**Cards** in the top bar lists the cards that need printing: those never printed, and
+those whose description, names, status or number have changed since. Only an accession
+with a description and a plant in the collection has a card.
+
+1. Choose *Show these cards for printing*. The cards open one under another, as they
+   will print, one to a page.
+2. Choose *Print*. In the print window pick paper of 5 by 7 inches (landscape, 7 wide),
+   margins *None* and scale 100%, with headers and footers off. To make a file instead,
+   pick *Save as PDF* as the printer.
+3. When the cards have printed, choose *Mark as printed*. They leave the list until
+   something on them changes.
+
+A long description is set in smaller type so that it fits its card. To print one card
+again, open the plant's page and follow *its card* beside the description; *show all*
+on the Cards page shows every card.
+
+Descriptions written outside Talisia, many at once, are put in with the command
+`import_descriptions`; see `DEPLOY.md`.
 
 ## Logins for other people
 

@@ -144,6 +144,8 @@ One acquisition: a plant or batch that arrived together from one source.
 - `received_as` — plant, seed, cutting, division, flask, bare root
 - `parentage` — cross or seed-parent details, e.g. `'Rogue Elephant' x self`
 - `notes` — also holds wild-origin and collector detail for now
+- `description` — a short paragraph for visitors, on the public page and on the card (§10)
+- `card_printed` — a mark of what the description card said when it was last printed (§10)
 - `extra` (JSON) — imported spreadsheet columns that have no field of their own; shown in
   the editing screens only when it holds something
 
@@ -1478,6 +1480,74 @@ for its name.
   back to work. The first page of Edit records is still one step away, under *Home* in
   the line below the name. For a visitor the name leads to the front page, as before,
   and on the login screen it now does too.
+
+### Description cards, and italics in descriptions (2026-12-12)
+
+- **A card for each described accession.** The collection has long had laminated index
+  cards standing beside some plants, kept as Word files. Their text is now the
+  accession's description, and Talisia prints the card: the common name as the heading,
+  the botanical name in italics, a special conservation status with its authority, the
+  description, and the accession number in small type at the foot. The number is there
+  so that a card can be matched to its plants; the place is not on the card, since a
+  card is public and places are not. A name with no common name is headed by its
+  botanical name.
+- **The card says what the public page says,** from the same fields, so the two cannot
+  drift apart. Only a special status is printed, as on the public page.
+- **In colour.** The cards are printed on a colour printer. The heading is the green of
+  the public page's heading. The status is white on red for anything endangered or
+  extinct, and dark on yellow for any other special status, the same rule and the same
+  solid shapes as on a plant's page; as coloured letters the two are hard to tell apart,
+  and yellow letters cannot be read on white card. Browsers leave background colours
+  out of a printout unless told otherwise, so the page tells them to keep these.
+- **Italics are the only markup.** `*Asterisks*` around a botanical name set it in
+  italics, and a blank line starts a new paragraph. Full Markdown was considered and
+  turned down: italics are all the cards ever needed, a whole syntax would mean a
+  library and a description that can go wrong in ways nobody expects, and whatever is
+  allowed has to be drawn the same on the public page and on the card. An asterisk with
+  a space beside it, as in `2 * 3`, is left as it is. Everything else in a description
+  is shown as typed, never as HTML.
+- **A card is a page the browser prints,** not a file Talisia makes. *Cards* shows the
+  cards one to a page of 7 by 5 inches, and the browser's print window sends them to the
+  printer or, with *Save as PDF*, to a file. A PDF or Word file made on the server was
+  considered: either needs another library and its own fonts for letters such as ō and
+  ʻ, and a second description of the layout to keep in step with the first. The browser
+  already sets type well and already has the fonts. A description too long for its card
+  is set in smaller type until it fits; nothing is cut off. That fitting is the one
+  thing here that needs JavaScript.
+- **Which cards need printing** follows the labels' idea, by another means. A label
+  records the day it was exported and is put back by hand when something on it changes.
+  A card records a mark (a hash) of everything it says: the accession number, both
+  names, the qualifier, the special status and the description. A card is due when the
+  mark it was printed with is not the mark it would have now. So a change to any of
+  those, wherever it is made (the Edit page, the editing screens, a merge, a command),
+  brings the card back with nothing having to remember to ask for it, and a change put
+  back before printing takes it off the list again.
+- **Showing a card is not printing it.** The page of cards has *Mark as printed*, which
+  is chosen once the cards have come out of the printer. It sends the marks the page
+  showed, and a card changed since the page was opened stays on the list, as on To do.
+- **Only an accession with a plant in the collection has a card** on the Cards page; a
+  description waits on an accession whose plants are not yet found or are gone, and its
+  card can still be shown from the plant's page. Cards are for those who may change
+  accessions, as descriptions are.
+- **One card for each accession, not each name and not each plant.** An accession of
+  twenty plants has one card. Two accessions of one species each get
+  a card, the same but for the number. That is what was asked for; where one card
+  serves several plants standing together, *Mark as printed* settles the rest with it.
+- **Descriptions are copied, not shared.** A description written for a species is put on
+  each of its accessions and each copy is then its own: changing one changes nothing on
+  the others. A description on the name was considered. It was turned down because some
+  texts suit one plant and not its namesakes (a text about a table grape on one vine and
+  about a wine grape on another of the same species), and because the field was already
+  on the accession.
+- **`import_descriptions`** puts descriptions written elsewhere on accessions, from a CSV
+  file with the columns `name`, `accession`, `common_name` and `description`. A row with
+  a name gives its text to every accession of that name, whatever has become of the
+  plants, so a plant found later already has it. A row with an accession number gives it
+  to that one alone. A row with a name may also give a common name, which the name then
+  takes, so that card and text call the plant the same thing. A description already
+  there is left alone unless `--replace` is given. It reports only, unless `--save` is
+  given, like the other commands that change many records. It was built for the first
+  load from the Word files and stays for the next batch written outside Talisia.
 
 ### Not built yet
 

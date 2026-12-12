@@ -25,5 +25,8 @@ urlpatterns = [
     path("check/locations/", views.add_location, name="add_location"),
     path("check/first/", first_inventory.page, name="first_inventory"),  # temporary
     path("labels/", views.labels, name="labels"),
+    path("cards/", views.cards, name="cards"),
+    path("cards/print/", views.cards_print, name="cards_print"),
+    path("cards/print/<uuid:pk>/", views.cards_print, name="card_print"),
     path("conservation/", views.conservation_page, name="conservation"),
 ]

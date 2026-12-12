@@ -33,7 +33,7 @@ from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
     suggestions, tidy_name,
 )
-from .models import Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
+from .models import Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -877,6 +877,75 @@ def plant_relabel(request, pk):
     Plant.objects.filter(pk=plant.pk).update(label_exported_on=None)
     messages.success(request, f"{plant.number} will be in the next label file.")
     return _back(request, plant)
+
+
+# Cards: an accession's description, printed to stand beside its plants
+
+def _cards():
+    """The accessions that have a card, in order of name: those with a description and a
+    plant still in the collection. Each is given its living plants, as ``living``, and
+    the places they are in, as ``places``."""
+    accessions = [
+        accession for accession in
+        Accession.objects.exclude(description="").filter(plants__status__in=choices.IN_COLLECTION)
+        .distinct().select_related("taxon").order_by("taxon__full_name", "year", "serial")
+        if accession.description.strip()
+    ]
+    found = {accession.pk: accession for accession in accessions}
+    for accession in accessions:
+        accession.living = []
+    plants = Plant.objects.filter(accession__in=accessions, status__in=choices.IN_COLLECTION)
+    for plant in plants.select_related("location__parent").order_by(*BY_NUMBER):
+        found[plant.accession_id].living.append(plant)
+    for accession in accessions:
+        accession.places = sorted({plant.location.path for plant in accession.living if plant.location}, key=str.lower)
+    return accessions
+
+
+@login_required
+@permission_required("collection.change_accession", raise_exception=True)
+def cards(request):
+    """The description cards that are due for printing, and marking them as printed.
+
+    A card is due when it has never been printed, or says something other than it did
+    when it was: the description, a name, the status or the accession number has changed.
+    """
+    accessions = _cards()
+    if request.method == "POST":
+        # Only a card that still says what the printed page said is marked: one changed
+        # since that page was opened stays due.
+        shown = {key[5:]: mark for key, mark in request.POST.items() if key.startswith("card-")}
+        marked = 0
+        for accession in accessions:
+            mark = accession.card_mark
+            if shown.get(str(accession.pk)) == mark and accession.card_printed != mark:
+                marked += Accession.objects.filter(pk=accession.pk).update(card_printed=mark)
+        messages.success(request, f"{marked} card{'' if marked == 1 else 's'} marked as printed.")
+        return redirect("cards")
+    return render(request, "collection/cards.html", {
+        "due": [accession for accession in accessions if accession.card_due],
+        "count": len(accessions),
+    })
+
+
+@login_required
+@permission_required("collection.change_accession", raise_exception=True)
+def cards_print(request, pk=None):
+    """The cards themselves, one to a page 7 inches wide and 5 high, for the browser to
+    print or save as a PDF: those that are due, all of them, or one accession's."""
+    if pk:
+        # One card can be shown whatever has become of the plants: to see it, or replace it.
+        chosen = list(Accession.objects.select_related("taxon").filter(pk=pk).exclude(description=""))
+        if not chosen:
+            raise Http404
+    else:
+        chosen = _cards()
+        if "all" not in request.GET:
+            chosen = [accession for accession in chosen if accession.card_due]
+    return render(request, "collection/cards_print.html", {
+        "cards": chosen,
+        "due": [accession for accession in chosen if accession.card_due],
+    })
 
 
 # To do: a line of work written on a plant, gathered into a list by location
