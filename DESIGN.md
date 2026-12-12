@@ -791,9 +791,11 @@ than of one plant.
   collection and was then removed; see *The list made plainer* below.
 - **The front page.** The bare domain shows a photo of *Talisia princeps*, the name and a
   tag line: "Every plant named, numbered and accounted for" since 2026-12-08, in place of
-  "Living plant collection management for teaching and research". It links nowhere within Talisia and never redirects, so a visitor is not led to the login
-  screen. People who work in the collection bookmark `/collection/`.
-  Its one link is from the version to the code on GitHub (2026-12-10), added when the
+  "Living plant collection management for teaching and research". It never redirects, so
+  a visitor is not shown the login screen unasked. Until 2026-12-12 it linked nowhere
+  within Talisia and people who work in the collection had to bookmark `/collection/`;
+  since then a small *Log in* leads there (see *A way in from the front page* below).
+  Its other link is from the version to the code on GitHub (2026-12-10), added when the
   repository was made public. The address is written in the template, since there is
   one Talisia and one repository. Where git gives no version there is no link either.
   The leaf sits beside the name, as it does at the top of the other pages. What the
@@ -1448,6 +1450,34 @@ for its name.
 - **Not built: a search by source on the plant list.** The search box there looks at
   numbers, names, families and ranges, not sources. The Accessions list in Edit records
   already finds accessions by the name of their source.
+
+### A way in from the front page, and the name as the way back (2026-12-12)
+
+- **The front page has a small *Log in*,** under the version and the author's name, in
+  the same small grey letters. It leads to the plant list, which sends anyone not logged
+  in to the login screen and brings them back afterwards; someone already logged in
+  lands on the plant list at once.
+- **Why the login screen is no longer kept out of sight.** It had been reachable only by
+  knowing the address, on the thought that this spared it attention. It spared little:
+  the address follows from `/collection/`, the code is public, and scanners try such
+  addresses whether or not anything links to them. What protects the logins is the limit
+  on wrong passwords and good passwords, and a link changes neither. Against that,
+  people who work in the collection had no way in from the address they remember.
+- **A link, not a button.** The front page is the public face and most who see it do not
+  work in the collection. Search engines are told not to follow the link, and the login
+  screen already tells them not to list it.
+- **The front page is still the same for everyone** and still never redirects. It does
+  not look at who is asking, so the link reads *Log in* even for someone who is.
+- **Known and left: a login name can be kept waiting by a stranger** who sends five wrong
+  passwords for it every quarter of an hour. That was so before the link. A login name
+  that is not simply a first name is the cheap defence.
+- **The name *Talisia* at the top of a page leads to the plant list for anyone logged
+  in,** wherever they are. It already did on the plant pages. In Edit records it led to
+  the first page of Edit records, and on a public plant page (which someone logged in
+  opens with *Public page* on a plant's page) to the front page; from either there was no quick way
+  back to work. The first page of Edit records is still one step away, under *Home* in
+  the line below the name. For a visitor the name leads to the front page, as before,
+  and on the login screen it now does too.
 
 ### Not built yet
 

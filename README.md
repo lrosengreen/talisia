@@ -66,7 +66,7 @@ On a Mac, with Python 3.13, from a copy of this repository:
     .venv/bin/python manage.py runserver
 
 Then open <http://localhost:8000/collection/> and log in. The bare address,
-<http://localhost:8000/>, shows only the public front page.
+<http://localhost:8000/>, shows the public front page, with a small *Log in*.
 
 ## Documents
 

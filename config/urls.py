@@ -9,8 +9,8 @@ handler404 = "collection.views.not_found"
 # Everything a person works in lives under /collection/. Two addresses stay at
 # the top level: the bare domain, and the short link printed in QR codes.
 urlpatterns = [
-    # A public page with a picture and nothing else. It does not lead on to the
-    # collection, so a visitor to the bare domain is never shown the login screen.
+    # A public page with a picture. It never redirects, so a visitor to the bare domain
+    # is not shown the login screen unasked; a small "Log in" on it is the way in.
     path("", views.front, name="front"),
     # On every printed label, so it must stay short and never change.
     # The address in QR codes. Anything is accepted after /p/, so that a code typed in

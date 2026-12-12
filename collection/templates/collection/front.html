@@ -68,8 +68,11 @@
   <p class="tagline">Every plant named, numbered and accounted for</p>
   <div class="rule"></div>
   {# About the software. What the picture shows is said on the picture itself. #}
-  {# The version leads to the code on GitHub: the page's one link. #}
+  {# The version leads to the code on GitHub. #}
   <p class="muted about">{% if version %}<a href="https://github.com/lrosengreen/talisia">Version {{ version }}</a>{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
+  {# For the people who work in the collection. It leads to the plant list, which asks #}
+  {# anyone not logged in to log in first. Search engines are told not to follow it. #}
+  <p class="muted about"><a href="{% url 'plant_list' %}" rel="nofollow">Log in</a></p>
 </div>
 </main>
 </body>

@@ -340,24 +340,47 @@ class PageTests(TestCase):
             for cached in (views.version, views.last_changed):
                 cached.cache_clear()
 
-    def test_the_front_page_leads_only_to_the_code(self):
+    def test_the_front_page_leads_to_the_code_and_to_logging_in(self):
         from collection import views
-        # Its one link is from the version to the code on GitHub.
+        # Two links: from the version to the code on GitHub, and a small Log in.
         with mock.patch.object(views, "version", return_value="0.1"):
             response = self.client.get("/")
-        self.assertContains(response, "<a ", count=1)
+        self.assertContains(response, "<a ", count=2)
         self.assertContains(response, '<a href="https://github.com/lrosengreen/talisia">Version 0.1</a>')
-        # Where there is no version to show there is no link at all.
+        # Log in leads to the plant list, which asks a visitor to log in first and then
+        # brings them back to it. Search engines are told not to follow it.
+        self.assertContains(response, '<a href="/collection/" rel="nofollow">Log in</a>')
+        self.assertRedirects(self.client.get("/collection/"), "/collection/admin/login/?next=/collection/")
+        # Where there is no version to show, Log in is the only link.
         with mock.patch.object(views, "version", return_value=""):
-            self.assertNotContains(self.client.get("/"), "<a ")
-        # Nothing on it points at the collection or the login screen, and no note to
-        # whoever reads the template shows on the page.
+            self.assertContains(self.client.get("/"), "<a ", count=1)
+        # No note to whoever reads the template shows on the page.
         self.assertNotContains(response, "{#")
-        self.assertNotContains(response, 'href="/collection')
-        self.assertNotContains(response, "login")
-        # The same page for someone who is logged in: it never redirects.
+        # The same page for someone who is logged in: it never redirects, and its link
+        # then goes straight to the plant list.
         self.client.force_login(self.worker)
-        self.assertEqual(self.client.get("/").status_code, 200)
+        again = self.client.get("/")
+        self.assertEqual(again.status_code, 200)
+        self.assertContains(again, '<a href="/collection/" rel="nofollow">Log in</a>')
+        self.assertEqual(self.client.get("/collection/").status_code, 200)
+
+    def test_the_name_at_the_top_leads_back_to_the_plant_list_when_logged_in(self):
+        plant = Plant.objects.first()
+        brand = r'<a class="brand" href="%s">'
+        name = r'<div id="site-name"><a href="%s">'
+        # A visitor: the public page's name leads to the front page, and so does the login page's.
+        self.assertContains(self.client.get(f"/p/{plant.pk}"), brand % "/")
+        self.assertContains(self.client.get(reverse("admin:login")), name % "/")
+        # Logged in, it leads to the plant list from everywhere: the plant pages, the
+        # public page as a visitor sees it, and Edit records.
+        self.client.force_login(self.worker)
+        for address in (reverse("plant_list"), plant.get_absolute_url(), f"/p/{plant.pk}?view=public"):
+            self.assertContains(self.client.get(address), brand % "/collection/", msg_prefix=address)
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        for address in (reverse("admin:index"), reverse("admin:collection_source_changelist")):
+            self.assertContains(self.client.get(address), name % "/collection/", msg_prefix=address)
+        # The first page of Edit records is still one step away, under Home.
+        self.assertContains(self.client.get(reverse("admin:collection_source_changelist")), f'<a href="{reverse("admin:index")}">Home</a>')
 
     def test_login_and_editing_screens_wear_talisia_colours(self):
         page = self.client.get(reverse("admin:login"))

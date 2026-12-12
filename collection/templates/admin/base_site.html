@@ -19,8 +19,11 @@
 <link rel="stylesheet" href="{% static 'collection/admin.css' %}">
 {% endblock %}
 
+{# The name leads back to the plant list, as it does on the plant pages. "Home" in the #}
+{# line below it is the way to the first page of Edit records. On the login page, where #}
+{# nobody is logged in yet, it leads to the front page. #}
 {% block branding %}
-<div id="site-name"><a href="{% url 'admin:index' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">{{ site_header|default:_('Django administration') }}</a></div>
+<div id="site-name"><a href="{% if user.is_authenticated %}{% url 'plant_list' %}{% else %}{% url 'front' %}{% endif %}"><img src="{% static 'collection/leaf.svg' %}" alt="">{{ site_header|default:_('Django administration') }}</a></div>
 {% endblock %}
 
 {# Django's own links, without the light-or-dark button. #}

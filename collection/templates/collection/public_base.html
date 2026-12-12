@@ -46,7 +46,8 @@
 <body>
 {# The header and the main part side by side, so that a screen reader can go straight to the plant. #}
 <div class="page">
-  <header><a class="brand" href="{% url 'front' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a></header>
+  {# The name leads a visitor to the front page, and someone logged in back to the plant list. #}
+  <header><a class="brand" href="{% if user.is_authenticated %}{% url 'plant_list' %}{% else %}{% url 'front' %}{% endif %}"><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</a></header>
   <main>
   {% block content %}{% endblock %}
   </main>

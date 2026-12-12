@@ -394,8 +394,9 @@ def last_changed():
 
 
 def front(request):
-    """The bare domain: a picture, the name, and which version this is. Its one link is
-    from the version to the code on GitHub."""
+    """The bare domain: a picture, the name, and which version this is. It has two links:
+    from the version to the code on GitHub, and a small "Log in" to the plant list. The
+    page is the same for everyone and never redirects."""
     return render(request, "collection/front.html", {
         "version": version(), "changed": last_changed(),
         "site": settings.PUBLIC_URL,  # the address the site is known by, for the page to give as its own
@@ -407,7 +408,7 @@ def not_found(request, exception=None):
 
     Someone who is logged in is offered the way back to the plant list. A visitor is
     shown a public page that leads nowhere but the front page: an address typed wrongly
-    must not be a way to the login screen.
+    does not itself land anyone on the login screen.
     """
     user = getattr(request, "user", None)
     staff = user is not None and user.is_authenticated

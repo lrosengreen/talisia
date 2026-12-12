@@ -17,8 +17,9 @@ All commands are run from the project's folder.
     .venv/bin/python manage.py runserver
 
 Then open <http://localhost:8000/collection/> for the plant list. The bare address shows
-only the public front page, which does not link to the collection. Stop the
-server with Ctrl-C.
+the public front page, where a small *Log in* leads to the same place. Wherever you are
+once logged in, the name *Talisia* at the top of a page leads back to the plant list.
+Stop the server with Ctrl-C.
 
 The first time, create your own login (a manager account that can do everything):
 
