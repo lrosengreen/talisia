@@ -1,13 +1,15 @@
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html
 
-from . import choices
+from . import choices, merging
 from .logins import LoginForm
 from .models import Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon
 
@@ -63,6 +65,63 @@ class RecordAdmin(NoDeleteBesideChoices, admin.ModelAdmin):
 
 class RecordRows(NoDeleteBesideChoices, admin.TabularInline):
     """What every table of rows inside an editing screen starts from."""
+
+
+class Merging:
+    """Adds "Merge selected" to a list: for records that turned out to be one.
+
+    Two or more are ticked in the list. A page then shows them side by side and asks
+    which to keep; the others are folded into it and removed. It takes the right to
+    delete as well as to change, since records disappear. What is shown and what
+    merging does is said by each list that uses this; the rules are in merging.py.
+    """
+
+    actions = ["merge"]
+    merge_columns = ()   # the headings of the table on the page that asks
+    merge_explained = ""  # what will happen, said on that page
+
+    def merge_row(self, record):
+        """What the table shows for one record, and how much hangs on it: the one with
+        the most is offered as the one to keep."""
+        raise NotImplementedError
+
+    def merge_refused(self, records):
+        """Why these cannot be merged, if they cannot."""
+        return ""
+
+    def merge_records(self, request, keep, others):
+        """Does it, and returns what to tell the person."""
+        raise NotImplementedError
+
+    def has_merge_permission(self, request):
+        return self.has_change_permission(request) and self.has_delete_permission(request)
+
+    @admin.action(description="Merge selected %(verbose_name_plural)s", permissions=["merge"])
+    def merge(self, request, queryset):
+        records = list(queryset)
+        refused = "Tick two or more to merge them." if len(records) < 2 else self.merge_refused(records)
+        if refused:
+            self.message_user(request, refused, messages.ERROR)
+            return None
+        keep = next((record for record in records if str(record.pk) == request.POST.get("keep")), None)
+        if keep:
+            others = [record for record in records if record != keep]
+            names = ", ".join(str(other) for other in others)
+            done = self.merge_records(request, keep, others)
+            self.log_change(request, keep, f"Merged with {names}.")
+            self.message_user(request, done, messages.SUCCESS)
+            return None
+        rows = [(record, *self.merge_row(record)) for record in records]
+        return TemplateResponse(request, "admin/collection/merge.html", {
+            **self.admin_site.each_context(request),
+            "title": f"Merge {self.model._meta.verbose_name_plural}",
+            "opts": self.model._meta,
+            "columns": self.merge_columns,
+            "rows": [(record, cells) for record, cells, _ in rows],
+            "offered": max(rows, key=lambda row: row[2])[0],  # of equals, the first in the list
+            "explained": self.merge_explained,
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+        })
 
 
 class InCollectionFilter(admin.SimpleListFilter):
@@ -123,10 +182,32 @@ class TaxonAdmin(RecordAdmin):
 
 
 @admin.register(Source)
-class SourceAdmin(RecordAdmin):
-    list_display = ("name", "kind")
+class SourceAdmin(Merging, RecordAdmin):
+    list_display = ("name", "kind", "accession_count")
     list_filter = ("kind",)
     search_fields = ("name",)
+
+    @admin.display(description="accessions")
+    def accession_count(self, obj):
+        return obj.accessions.count()
+
+    # One source entered under two spellings.
+    merge_columns = ("Name", "Kind", "Accessions")
+    merge_explained = (
+        "The one you keep keeps its name. The accessions of the others become its own, "
+        "and the others are removed. A kind or notes that only another has are kept too."
+    )
+
+    def merge_row(self, source):
+        count = source.accessions.count()
+        return (source.name, source.get_kind_display(), count), count
+
+    def merge_records(self, request, keep, others):
+        moved = merging.merge_sources(keep, others)
+        return (
+            f"{', '.join(other.name for other in others)} merged into {keep.name}: "
+            f"{moved} accession{'' if moved == 1 else 's'} changed source."
+        )
 
 
 @admin.register(Location)
@@ -179,7 +260,7 @@ class PlantInline(RecordRows):
 
 
 @admin.register(Accession)
-class AccessionAdmin(RecordAdmin):
+class AccessionAdmin(Merging, RecordAdmin):
     list_display = ("number", "taxon", "date_acquired", "source", "plant_count")
     list_filter = ("year", "received_as")
     search_fields = ("number", "taxon__full_name", "taxon__common_name", "source__name")
@@ -229,6 +310,44 @@ class AccessionAdmin(RecordAdmin):
     @admin.display(description="plants")
     def plant_count(self, obj):
         return obj.plants.count()
+
+    # Plants entered as separate accessions that in fact arrived together.
+    merge_columns = ("Number", "Name", "Date acquired", "Source", "Received as", "Plants")
+    merge_explained = (
+        "The one you keep keeps its number, and its plants keep theirs. The plants of the "
+        "others take its number with the next free letters: they need new labels, their old "
+        "numbers still find them, and their history says what happened. Where the one you "
+        "keep has a blank (date, source, received as, parentage, description), it is filled "
+        "from the others; notes are joined. The others are then removed, and their numbers "
+        "are not given out again."
+    )
+
+    def merge_row(self, accession):
+        plants = [plant.number for plant in accession.plants.all()]
+        date = accession.date_acquired or ("no record of the date" if accession.date_unknown else "")
+        return (
+            accession.number, accession.taxon.full_name, date, accession.source or "",
+            accession.get_received_as_display(), ", ".join(plants),
+        ), len(plants)
+
+    def merge_refused(self, accessions):
+        names = sorted({accession.taxon.full_name for accession in accessions})
+        if len(names) > 1:
+            return (
+                f"These accessions have different names ({'; '.join(names)}), and the plants of one "
+                "accession share one name. If they are the same plant, correct the name first, with "
+                "Edit on a plant's page, and then merge."
+            )
+        return ""
+
+    def merge_records(self, request, keep, others):
+        moved = merging.merge_accessions(keep, others, request.user)
+        said = f"{', '.join(other.number for other in others)} merged into {keep.number}."
+        if moved:
+            said += " Renumbered, and needing new labels: " + ", ".join(
+                f"{was} is now {plant.number}" for plant, was in moved
+            ) + "."
+        return said
 
 
 class EventInline(RecordRows):

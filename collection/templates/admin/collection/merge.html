@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls l10n %}
+{# Asks which of the ticked records to keep before "Merge selected" folds the others into it. See Merging in admin.py. #}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">Home</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; Merge
+</div>
+{% endblock %}
+
+{% block content %}
+<p>Which one is to be kept?</p>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="merge">
+  {% for record, cells in rows %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ record.pk|unlocalize }}">{% endfor %}
+  <div class="module">
+  <table>
+    <thead><tr><th>Keep</th>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for record, cells in rows %}
+      <tr>
+        <td><input type="radio" name="keep" id="keep-{{ forloop.counter }}" value="{{ record.pk|unlocalize }}" aria-label="Keep {{ record }}" required {% if record == offered %}checked{% endif %}></td>
+        {% for cell in cells %}<td>{% if forloop.first %}<label for="keep-{{ forloop.parentloop.counter }}">{{ cell }}</label>{% else %}{{ cell }}{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p>{{ explained }} This cannot be undone.</p>
+  <div class="submit-row">
+    <input type="submit" class="default" value="Merge">
+    <a href="{% url opts|admin_urlname:'changelist' %}" class="closelink">Cancel</a>
+  </div>
+</form>
+{% endblock %}

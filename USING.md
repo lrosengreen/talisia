@@ -211,6 +211,23 @@ through what plants lack, choose it under *Missing…* on the Plants list: there
 number opens it for editing, and saving returns to the same list. The list also says how
 many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
+### Merging records that are really one
+
+A source typed two ways (*Andy's Orchids* and *Andy' Orchids*) makes two sources. Under
+*Edit records → Sources*, tick both, choose **Merge selected sources** in the *Action* box
+and press Go. The next page asks which one to keep; the accessions of the other become its
+own and the other is removed.
+
+Plants entered as separate accessions that in fact arrived together are merged the same
+way under *Edit records → Accessions*. The accession you keep keeps its number, and its
+plants keep theirs. The plants of the others take that number with the next free letters,
+so they need new labels; their old numbers still find them, and their history says what
+happened. A date, source or other detail that the kept accession lacks is taken from the
+others, and notes are joined. Accessions with different names are not merged: correct the
+name first, with *Edit* on a plant's page.
+
+A merge cannot be undone, and since it removes records it is for a Manager, not a Worker.
+
 ## The public page
 
 Someone who scans a label without being logged in sees a public page

@@ -1386,6 +1386,48 @@ are many such plants for a while.
   the same year does not. Holding the label back until there is a date makes it
   unnecessary for the plants this is about.
 
+### Merging sources and accessions (2026-12-12)
+
+Two records sometimes turn out to be one: a source typed two ways (*Andy's Orchids* and
+*Andy' Orchids*), or plants entered as separate accessions that arrived together. Putting
+them right by hand meant opening every accession of the misspelt source, and for
+accessions was not possible at all once numbers are locked.
+
+- **Where.** *Merge selected* in the *Action* box of the Sources and Accessions lists in
+  Edit records: two or more are ticked, and a page shows them side by side and asks which
+  to keep. The one that most hangs on (accessions of a source, plants of an accession) is
+  offered. It is rare work for a desk, so it has no page of its own among the plant
+  pages. The rules are in `collection/merging.py`, apart from the screens.
+- **Nothing recorded is thrown away.** The record kept stands as it is; what it leaves
+  blank is taken from the others, and notes are joined. Where both say something
+  different, the one kept wins, which is why the page shows them before asking.
+- **Sources.** The accessions of the others become the kept source's own, and the others
+  are removed.
+- **Accessions.** The one kept keeps its number and its plants keep theirs, labels and
+  all. The plants of the others take its number with the next free letters, in the order
+  they had. That is a change of number, so the usual things follow: the old number still
+  finds the plant, it needs a new label, and a *Renumbered* line in its history says
+  which accession was merged into which and by whom. Each plant stays in its own
+  subcollection, with that one's letters. The accessions left empty are removed. Their
+  numbers are not given out again, since the plants remember them.
+- **Merging is allowed when numbers are otherwise locked.** Like a transfer between
+  subcollections it is a deliberate act with its own page, not a slip in an editing
+  screen. And merging never renumbers the accession kept, even while
+  `TALISIA_NUMBERS_MAY_CHANGE` is set and the date it gains is in another year.
+- **Not filled from the others: the doubt about the name** (`cf.`, `?`). A blank there
+  says there is no doubt.
+- **Accessions with different names are refused.** The plants of an accession share one
+  name. If they are the same plant under two names, the name is corrected first, on Edit,
+  which already knows how to move an accession to another name.
+- **Managers only.** Merging removes records, and a Worker never deletes, so it takes the
+  right to delete as well as to change.
+- **It cannot be undone,** and the page says so. Splitting an accession again would mean
+  knowing which plants came from where; the history lines say it, for doing by hand.
+- **Not built: merging names, families or locations.** A changed name is handled on Edit;
+  the others have not been asked for.
+- The list of sources now shows how many accessions each has, which is what tells a stray
+  spelling from the real one.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

@@ -4807,3 +4807,123 @@ class SpreadsheetStatusMigrationTests(TransactionTestCase):
             )
         finally:
             MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+class MergeTests(TestCase):
+    """Records that turned out to be one are merged from their list in Edit records."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.andys = Source.objects.create(name="Andy's Orchids", kind="nursery")
+        cls.typo = Source.objects.create(name="Andy' Orchids", notes="Encinitas.")
+        cls.orchid = Taxon.objects.create(full_name="Dracula vampira", botanical_name="Dracula vampira")
+        cls.fern = Taxon.objects.create(full_name="Platycerium ridleyi", botanical_name="Platycerium ridleyi")
+        cls.first = Accession.objects.create(year=2025, taxon=cls.orchid, source=cls.andys, notes="Mounted.")
+        cls.second = Accession.objects.create(
+            year=2026, taxon=cls.orchid, source=cls.typo, date_acquired=date(2025, 3, 9),
+            received_as="plant", notes="Bought at the spring sale.", extra={"Pot": "4 in"},
+        )
+        cls.other = Accession.objects.create(year=2026, taxon=cls.fern, source=cls.typo)
+        cls.a, cls.b = (Plant.objects.create(accession=cls.first) for _ in range(2))
+        cls.c, cls.d = (Plant.objects.create(accession=cls.second) for _ in range(2))
+        Plant.objects.update(label_exported_on=date(2026, 1, 5))
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+
+    def ask(self, model, records, **more):
+        chosen = {"action": "merge", "_selected_action": [str(record.pk) for record in records]}
+        return self.client.post(reverse(f"admin:collection_{model}_changelist"), {**chosen, **more}, follow=True)
+
+    # Sources
+
+    def test_merging_sources_asks_which_to_keep_and_changes_nothing_yet(self):
+        page = self.ask("source", [self.andys, self.typo])
+        self.assertContains(page, "Which one is to be kept?")
+        self.assertEqual(page.context["offered"], self.typo)  # the one most accessions have
+        self.assertContains(page, "This cannot be undone.")
+        self.assertEqual(Source.objects.count(), 2)
+
+    def test_merged_sources_become_one_and_nothing_recorded_is_lost(self):
+        page = self.ask("source", [self.andys, self.typo], keep=str(self.andys.pk))
+        self.assertContains(page, "Andy&#x27; Orchids merged into Andy&#x27;s Orchids: 2 accessions changed source.")
+        self.assertEqual(list(Source.objects.all()), [self.andys])
+        self.assertEqual(set(self.andys.accessions.all()), {self.first, self.second, self.other})
+        self.andys.refresh_from_db()
+        self.assertEqual((self.andys.kind, self.andys.notes), ("nursery", "Encinitas."))
+
+    def test_one_alone_is_not_merged(self):
+        page = self.ask("source", [self.typo], keep=str(self.typo.pk))
+        self.assertContains(page, "Tick two or more to merge them.")
+        self.assertEqual(Source.objects.count(), 2)
+
+    def test_merging_takes_the_right_to_delete(self):
+        # A worker changes records and never deletes them, so is not offered merging.
+        worker = user_with("worker", "view_source", "change_source", "view_accession", "change_accession")
+        self.client.force_login(worker)
+        self.assertNotContains(self.client.get(reverse("admin:collection_source_changelist")), "Merge selected")
+        self.ask("source", [self.andys, self.typo], keep=str(self.andys.pk))
+        self.assertEqual(Source.objects.count(), 2)
+        self.client.force_login(self.boss)
+        self.assertContains(self.client.get(reverse("admin:collection_source_changelist")), "Merge selected sources")
+
+    # Accessions
+
+    def test_merging_accessions_shows_them_side_by_side(self):
+        page = self.ask("accession", [self.first, self.second])
+        self.assertContains(page, "Which one is to be kept?")
+        for shown in (self.a.number, self.d.number, "March 9, 2025", "need new labels"):
+            self.assertContains(page, shown)
+        self.assertEqual(Accession.objects.count(), 3)
+
+    def test_merged_plants_take_the_kept_number_with_the_next_letters(self):
+        kept, gone = self.first.number, self.second.number
+        was = {plant: plant.number for plant in (self.a, self.b, self.c, self.d)}
+        page = self.ask("accession", [self.first, self.second], keep=str(self.first.pk))
+        self.assertFalse(Accession.objects.filter(pk=self.second.pk).exists())
+        for plant in was:
+            plant.refresh_from_db()
+        # The plants of the one kept are untouched, labels and all.
+        self.assertEqual([self.a.number, self.b.number], [was[self.a], was[self.b]])
+        self.assertEqual(self.a.label_exported_on, date(2026, 1, 5))
+        # The others follow on, need new labels, and are still found by their old numbers.
+        self.assertEqual([self.c.number, self.d.number], [f"{kept}/C", f"{kept}/D"])
+        self.assertEqual({self.c.accession, self.d.accession}, {self.first})
+        self.assertIsNone(self.c.label_exported_on)
+        self.assertEqual(self.c.former_numbers, was[self.c])
+        line = self.c.events.get(kind="renumbered")
+        self.assertEqual(line.note, f"Was {was[self.c]}. Accession {gone} was merged into {kept}.")
+        self.assertEqual(line.user, self.boss)
+        self.assertContains(page, f"{gone} merged into {kept}.")
+        self.assertContains(page, f"{was[self.d]} is now {kept}/D")
+        found = self.client.get(reverse("plant_list"), {"q": was[self.c]})
+        self.assertContains(found, f"{kept}/C")
+
+    def test_blanks_in_the_one_kept_are_filled_and_its_number_stays(self):
+        with override_settings(NUMBERS_MAY_CHANGE=True):  # even while a date in another year renumbers
+            self.ask("accession", [self.first, self.second], keep=str(self.first.pk))
+        kept = Accession.objects.get(pk=self.first.pk)
+        self.assertEqual(kept.number, self.first.number)
+        self.assertEqual((kept.date_acquired, kept.received_as), (date(2025, 3, 9), "plant"))
+        self.assertEqual(kept.source, self.andys)  # it had one of its own
+        self.assertEqual(kept.notes, "Mounted.\nBought at the spring sale.")
+        self.assertEqual(kept.extra, {"Pot": "4 in"})
+
+    def test_no_record_of_the_date_carries_over_when_no_date_does(self):
+        Accession.objects.filter(pk=self.second.pk).update(date_acquired=None, date_unknown=True)
+        self.ask("accession", [self.first, self.second], keep=str(self.first.pk))
+        kept = Accession.objects.get(pk=self.first.pk)
+        self.assertEqual((kept.date_acquired, kept.date_unknown), (None, True))
+
+    def test_the_number_given_up_is_not_given_out_again(self):
+        gone = (self.second.year, self.second.serial)
+        Accession.objects.filter(pk=self.other.pk).delete()  # so that the merged one was the year's last
+        self.ask("accession", [self.first, self.second], keep=str(self.first.pk))
+        new = Accession.objects.create(year=gone[0], taxon=self.fern)
+        self.assertGreater(new.serial, gone[1])
+
+    def test_accessions_with_different_names_are_not_merged(self):
+        page = self.ask("accession", [self.second, self.other], keep=str(self.second.pk))
+        self.assertContains(page, "These accessions have different names (Dracula vampira; Platycerium ridleyi)")
+        self.assertEqual(Accession.objects.count(), 3)
