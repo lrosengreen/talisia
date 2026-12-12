@@ -91,7 +91,7 @@
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
   <dt>Position</dt><dd>{% if plant.map_url %}<a href="{{ plant.map_url }}" target="_blank" rel="noopener">{{ plant.latitude }}, {{ plant.longitude }}</a>{% if plant.gps_accuracy_m is not None %} <span class="muted">to within {{ plant.gps_accuracy_m|floatformat:0 }} m</span>{% endif %}{% if plant.position_recorded %} <span class="muted">· found {{ plant.position_recorded|date:"j M Y" }}</span>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}</dd>
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
-  <dt>Acquired</dt><dd>{{ accession.date_acquired|default:"date unknown" }}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
+  <dt>Acquired</dt><dd>{% if accession.date_unknown %}no record of the date{% else %}{{ accession.date_acquired|default:"date unknown" }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
   {% if accession.parentage %}<dt>Parentage</dt><dd>{{ accession.parentage }}</dd>{% endif %}
   {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|linebreaksbr }} <span class="muted">(on the public page)</span></dd>{% endif %}

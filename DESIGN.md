@@ -139,6 +139,7 @@ One acquisition: a plant or batch that arrived together from one source.
 - `taxon`
 - `id_qualifier` — doubt about the identification, e.g. `?`, `cf.`, `aff.`
 - `date_acquired`
+- `date_unknown` — ticked when there is no record of the date and nobody to ask (§10)
 - `source` (link to Source)
 - `received_as` — plant, seed, cutting, division, flask, bare root
 - `parentage` — cross or seed-parent details, e.g. `'Rogue Elephant' x self`
@@ -1308,6 +1309,34 @@ its lines in `deploy/talisia.env.example` and `DEPLOY.md`, the lines marked TEMP
 paragraph in `USING.md`, and this section. The small pictures in *Edit records → Photos*
 are worth keeping. The photos stay; the "visitor" login can be deleted afterwards, which
 leaves its photos with nobody recorded.
+
+### A date nobody has a record of (2026-12-11)
+
+The inventory turned up plants that have been here for years with no record of when they
+came and nobody left to ask. A blank date had meant two things, "not filled in yet" and
+"there is nothing to fill in", and *Missing… → No date acquired* could not tell them
+apart, so such plants would have stayed on that list for good.
+
+- **A tick box on the accession**, *There is no record of the date*, under the date on
+  Edit and in the editing screens. The date stays blank. A ticked plant is off the list
+  of plants with no date acquired, its page says *no record of the date* where a blank
+  one says *date unknown*, and the first inventory no longer offers it an earlier
+  list's rows on account of its date.
+- **A date that turns up is the record:** saving a date clears the tick. Unticking with
+  no date puts the plant back on the list.
+- **Turned down: a made-up date** such as the first day of 1900. It looks like a date
+  everywhere a date is shown, sorted or downloaded, the date acquired is never guessed
+  (see above), and while numbers may change a date in another year moves the plant's
+  number. **Also turned down: a word in the notes** that the list would look for, which
+  breaks the first time it is worded differently, and **dates known only roughly**
+  ("before 2014"), which is the fuller answer and far more to build; what is known
+  roughly goes in the notes.
+- It is a new field, which is usually turned down. No field already there could say
+  that something is known to be unknown.
+- The CSV download and the label file still show a blank for such a plant. Add plant
+  does not have the box; a plant is added first and marked on Edit.
+- **A source nobody knows** needed nothing: a source named *Unknown* takes a plant off
+  *No source*.
 
 ### Not built yet
 

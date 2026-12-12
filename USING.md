@@ -177,6 +177,12 @@ whose name is a synonym or was not found at Kew, once `check_names` has been run
 the CSV and label downloads follow it. The value report links straight to the plants that
 have no value.
 
+Some plants have no date to find: there is no record of when they came and nobody to ask.
+For those, tick *There is no record of the date* under the date on the plant's Edit page.
+The date stays blank and the plant leaves the *no date acquired* list. If a date turns up
+later, type it in and the tick goes. For a plant whose source nobody knows, a source named
+*Unknown* does the same for *no source*.
+
 ## Checking plants
 
 **Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or

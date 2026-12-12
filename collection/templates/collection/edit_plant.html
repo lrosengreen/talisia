@@ -61,7 +61,14 @@
     {% endif %}
     <div class="entry">
       {% for field in form.acquisition_fields %}
-        {% if field.name == "description" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+        {% if field.name == "description" %}{% include "collection/_field.html" with wide=True %}
+        {% elif field.name == "date_unknown" %}
+        {# A tick box: the words beside it, not above. #}
+        <div>
+          <label for="{{ field.id_for_label }}" style="display:flex;align-items:center;gap:8px;min-height:36px"><input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}" style="width:auto"{% if field.value %} checked{% endif %}> {{ field.label }}</label>
+          <div class="help">{{ field.help_text }}</div>
+        </div>
+        {% else %}{% include "collection/_field.html" %}{% endif %}
       {% endfor %}
     </div>
   </div>

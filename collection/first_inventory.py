@@ -178,7 +178,8 @@ def _offer(entry, plant, row=None, chosen=False):
     one that was chosen for it by hand.
     """
     name = plant.accession.taxon.full_name
-    missing = plant.accession.date_acquired is None or plant.accession.source_id is None or plant.value is None
+    no_date = plant.accession.date_acquired is None and not plant.accession.date_unknown
+    missing = no_date or plant.accession.source_id is None or plant.value is None
     if row and chosen:
         rows, said = [row], f"{row['old']} on the list of old numbers"
     elif not missing:

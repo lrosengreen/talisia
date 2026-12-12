@@ -393,6 +393,13 @@ class Accession(Record):
         help_text="Doubt about the identification: ?, cf., aff.",
     )
     date_acquired = models.DateField(null=True, blank=True)
+    date_unknown = models.BooleanField(
+        "no record of the date", default=False,
+        help_text=(
+            "Tick when there is no record of when the plant was acquired and nobody to ask. "
+            "The date stays blank, and the plant is no longer listed as missing its date."
+        ),
+    )
     source = models.ForeignKey(
         Source, null=True, blank=True, on_delete=models.PROTECT, related_name="accessions"
     )
@@ -435,6 +442,8 @@ class Accession(Record):
     def save(self, *args, **kwargs):
         if self.extra is None:
             self.extra = {}  # an emptied box in the editing screens means "nothing", not an error
+        if self.date_acquired:
+            self.date_unknown = False  # a date that has turned up is the record
         before = None
         if not self._state.adding:
             before = Accession.objects.filter(pk=self.pk).values(

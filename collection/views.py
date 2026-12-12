@@ -56,7 +56,8 @@ NO_SLASH = re.compile(r"^([A-Za-z]*\d{4}-\d+)([A-Za-z]+)$")
 MISSING = {
     "location": ("No location", Q(location__isnull=True)),
     "value": ("No value", Q(value__isnull=True)),
-    "date": ("No date acquired", Q(accession__date_acquired__isnull=True)),
+    # A date that nobody has a record of is not one still to be filled in.
+    "date": ("No date acquired", Q(accession__date_acquired__isnull=True, accession__date_unknown=False)),
     "source": ("No source", Q(accession__source__isnull=True)),
     "family": ("No family", Q(accession__taxon__family__isnull=True)),
     "common_name": ("No common name", Q(accession__taxon__common_name="")),

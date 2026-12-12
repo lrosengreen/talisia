@@ -188,7 +188,7 @@ class AccessionAdmin(RecordAdmin):
     inlines = [PlantInline]
     fieldsets = [
         (None, {"fields": ("number", ("prefix", "year", "serial"), "taxon", "id_qualifier")}),
-        ("Acquisition", {"fields": ("date_acquired", "source", "received_as", "parentage", "description")}),
+        ("Acquisition", {"fields": ("date_acquired", "date_unknown", "source", "received_as", "parentage", "description")}),
         ("Notes", {"fields": ("notes", "extra")}),
     ]
 

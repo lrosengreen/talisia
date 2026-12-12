@@ -2483,6 +2483,11 @@ class FirstInventoryTests(TestCase):
             date_acquired=timezone.localdate(), source=Source.objects.create(name="Somewhere else"),
         )
         self.assertNotIn("fills", self.log(self.send(old="663"))[0])
+        # Nor is one whose date nobody has a record of: that is not a date still to be found.
+        Accession.objects.filter(pk=self.unplaced.accession_id).update(date_acquired=None, date_unknown=True)
+        self.assertNotIn("fills", self.log(self.send(old="663"))[0])
+        Accession.objects.filter(pk=self.unplaced.accession_id).update(date_unknown=False)
+        self.assertIn("fills", self.log(self.send(old="663"))[0])
 
     def test_a_name_on_a_list_asks_before_adding(self):
         self.with_list()
@@ -2658,6 +2663,42 @@ class EditPlantTests(TestCase):
 
     def save(self, **changes):
         return self.client.post(self.url, self.values(**changes), follow=True)
+
+    def test_a_date_nobody_has_a_record_of_can_be_marked_so(self):
+        """A blank date is one still to be filled in; the tick says there is nothing to fill in."""
+        from datetime import date
+
+        def without_a_date():
+            return set(self.client.get(reverse("plant_list"), {"missing": "date"}).context["page"].object_list)
+
+        def accession():
+            return Accession.objects.get(pk=self.other.accession_id)
+
+        self.url = reverse("edit_plant", args=[self.other.pk])
+        box = 'name="date_unknown" id="id_date_unknown" style="width:auto"'
+        self.assertEqual(without_a_date(), {self.other})
+        self.assertContains(self.client.get(self.other.get_absolute_url()), "date unknown")
+        page = self.client.get(self.url)
+        self.assertContains(page, "There is no record of the date")
+        self.assertContains(page, box + ">")
+        # Ticked: the date stays blank, and the plant is no longer among those missing one.
+        self.save(date_unknown="on")
+        self.assertEqual((accession().date_acquired, accession().date_unknown), (None, True))
+        self.assertEqual(without_a_date(), set())
+        self.assertContains(self.client.get(self.other.get_absolute_url()), "no record of the date")
+        self.assertContains(self.client.get(self.url), box + " checked>")
+        # Saving anything else leaves it ticked.
+        self.save(parentage="unknown")
+        self.assertTrue(accession().date_unknown)
+        # A date that turns up is the record, and the tick goes.
+        self.save(date_acquired="03/04/2027")
+        self.assertEqual((accession().date_acquired, accession().date_unknown), (date(2027, 3, 4), False))
+        self.assertNotContains(self.client.get(self.other.get_absolute_url()), "no record of the date")
+        # Unticked with no date, the plant is back on the list.
+        self.save(date_acquired="", date_unknown="on")
+        self.save(date_unknown="")
+        self.assertEqual((accession().date_acquired, accession().date_unknown), (None, False))
+        self.assertEqual(without_a_date(), {self.other})
 
     def test_the_plant_page_leads_to_it_and_it_shows_the_plant_as_it_is(self):
         page = self.client.get(self.plant.get_absolute_url())

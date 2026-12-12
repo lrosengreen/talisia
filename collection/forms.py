@@ -497,6 +497,10 @@ class EditPlantForm(forms.Form):
         help_text="Leave blank if the name is certain. Otherwise ?, cf. or aff.",
     )
     date_acquired = TypedDateField(help_text="Leave blank if unknown.")
+    date_unknown = forms.BooleanField(
+        label="There is no record of the date", required=False,
+        help_text="Takes the plant off the list of plants with no date acquired. Anything that is known can go in the notes.",
+    )
     source = forms.CharField(label="Acquired from", max_length=200, required=False)
     received_as = forms.ChoiceField(choices=BLANK + choices.RECEIVED_AS, required=False)
     parentage = forms.CharField(max_length=300, required=False)
@@ -520,7 +524,7 @@ class EditPlantForm(forms.Form):
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     NAME = (*NAME_FIELDS, *CONSERVATION_FIELDS)
-    ACQUISITION = ("id_qualifier", "date_acquired", "source", "received_as", "parentage", "description")
+    ACQUISITION = ("id_qualifier", "date_acquired", "date_unknown", "source", "received_as", "parentage", "description")
     PLANT = ("location", "new_location", "legacy_number", "status", "value", "value_basis", "notes")
 
     def __init__(self, *args, plant, with_values=False, new_locations=False,
@@ -569,6 +573,7 @@ class EditPlantForm(forms.Form):
             "powo_id": taxon.powo_id, "name_status": taxon.name_status, "checked_name": taxon.full_name,
             "rename_scope": "accession",
             "id_qualifier": accession.id_qualifier, "date_acquired": accession.date_acquired,
+            "date_unknown": accession.date_unknown,
             "source": accession.source.name if accession.source else "",
             "received_as": accession.received_as, "parentage": accession.parentage,
             "description": accession.description,
@@ -675,6 +680,7 @@ class EditPlantForm(forms.Form):
         if self.may_acquire:
             accession.id_qualifier = data["id_qualifier"].strip()
             accession.date_acquired = data["date_acquired"]
+            accession.date_unknown = data["date_unknown"]  # saving unticks it when there is a date
             accession.source = source_named(data["source"])
             accession.received_as = data["received_as"]
             accession.parentage = clean_text(data["parentage"])
