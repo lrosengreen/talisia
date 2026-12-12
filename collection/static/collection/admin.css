@@ -1,114 +1,156 @@
-/* Talisia's colours for the editing screens and the login page, in place of
-   Django's blue and gold: the green of the plant pages, and the pink of the leaf.
-   Loaded after Django's own stylesheets, so these values win. */
+/* The editing screens and the login page, made to look like the plant pages.
 
-html[data-theme="light"], :root {
+   These are Django's own screens. Their layout is left alone; this file gives them the
+   plant pages' colours, type and shapes. It is loaded after all of Django's stylesheets
+   (see admin/base_site.html), so a rule here wins over one of Django's that is no more
+   exact. Light or dark follows the device, as on the plant pages.
+
+   The first nine colours are the plant pages' own, under the same names, copied from
+   collection/base.html: change one there and change it here. The rest of each list
+   hands them to Django under the names its stylesheets use. */
+
+:root {
+  --bg: #fbfbf8; --panel: #ffffff; --text: #1d241f; --muted: #66706a;
+  --line: #dfe3dc; --accent: #2f6b45; --accent-soft: #e6f0e8; --warn: #9a5b00; --bad: #a3392b;
+
   --primary: #3d7a54;
   --secondary: #2f6b45;
-  --accent: #f5c3d4;
   --primary-fg: #fff;
 
-  --body-fg: #1d241f;
-  --body-bg: #fff;
-  --body-quiet-color: #66706a;
+  --body-fg: var(--text);
+  --body-bg: var(--panel);
+  --body-quiet-color: var(--muted);
   --body-medium-color: #444b46;
   --body-loud-color: #000;
 
-  --header-color: #e6f0e8;
-  --header-branding-color: var(--accent);
-  --header-bg: var(--secondary);
-  --header-link-color: var(--primary-fg);
-
-  --breadcrumbs-fg: #cfe3d5;
-  --breadcrumbs-link-fg: #fff;
-  --breadcrumbs-bg: #24553a;
-
-  --link-fg: #2f6b45;
+  --link-fg: var(--accent);
   --link-hover-color: #1c4a2e;
-  --link-selected-fg: #2f6b45;
+  --link-selected-fg: var(--text);
 
-  --hairline-color: #e8ebe5;
-  --border-color: #cfd5cc;
+  --hairline-color: var(--line);
+  --border-color: var(--line);
+  --darkened-bg: var(--panel);
+  --selected-bg: var(--accent-soft);
+  --selected-row: var(--accent-soft);
 
-  --darkened-bg: #f5f7f3;
-  --selected-bg: #e6f0e8;
-  --selected-row: #fce7ee;
+  --error-fg: var(--bad);
+  --message-success-bg: var(--accent-soft);
+  --message-warning-bg: #fbf1dc;
+  --message-error-bg: #fbe9e5;
 
-  --button-fg: #fff;
-  --button-bg: var(--secondary);
+  --button-fg: var(--bg);
+  --button-bg: var(--accent);
   --button-hover-bg: #24553a;
-  --default-button-bg: #24553a;
-  --default-button-hover-bg: var(--secondary);
+  --default-button-bg: var(--accent);
+  --default-button-hover-bg: #24553a;
+  --close-button-bg: var(--muted);
+  --close-button-hover-bg: #444b46;
+  --delete-button-bg: var(--bad);
+  --delete-button-hover-bg: #862c20;
+  --object-tools-bg: var(--accent);
+  --object-tools-hover-bg: #24553a;
+
+  --font-family-primary: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #151916; --panel: #1d231f; --text: #e6ebe6; --muted: #9aa69e;
+    --line: #313a34; --accent: #7fc496; --accent-soft: #24332a; --warn: #e0a84a; --bad: #f0907f;
+
     --primary: #2c5a3d;
     --secondary: #24553a;
-    --accent: #f1afc5;
     --primary-fg: #f7f7f7;
 
-    --body-fg: #e6ebe6;
-    --body-bg: #151916;
-    --body-quiet-color: #9aa69e;
     --body-medium-color: #c9d1cb;
     --body-loud-color: #fff;
-
-    --header-color: #e6f0e8;
-    --breadcrumbs-fg: #b5cdbd;
-    --breadcrumbs-link-fg: #e0e0e0;
-    --breadcrumbs-bg: #1c3a28;
-
-    --link-fg: #7fc496;
     --link-hover-color: #a8dbb8;
-    --link-selected-fg: #7fc496;
 
-    --hairline-color: #262d28;
-    --border-color: #313a34;
+    --message-warning-bg: #3a2c12;
+    --message-error-bg: #3d211c;
 
-    --darkened-bg: #1d231f;
-    --selected-bg: #24332a;
-    --selected-row: #3d2731;
-
-    --button-bg: #2f6b45;
-    --button-hover-bg: #3d7a54;
-    --default-button-bg: #3d7a54;
-    --default-button-hover-bg: #2f6b45;
+    --button-hover-bg: #a8dbb8;
+    --default-button-hover-bg: #a8dbb8;
+    --close-button-hover-bg: #c9d1cb;
+    --delete-button-hover-bg: #f6b3a7;
+    --object-tools-hover-bg: #a8dbb8;
   }
 }
 
-html[data-theme="dark"] {
-  --primary: #2c5a3d;
-  --secondary: #24553a;
-  --accent: #f1afc5;
-  --primary-fg: #f7f7f7;
+/* The page: off-white, with white panels on it, in the plant pages' type. */
+body { background: var(--bg); font-size: 15px; }
+body.login { background: var(--bg); }
+input, select, textarea, progress { accent-color: var(--accent); }
+h1 { font-size: 22px; font-weight: 700; margin: 4px 0 12px; }
+h2 { font-size: 16px; }
+td, th, li, dt, dd, .form-row, input, textarea, select, .form-row p, form .button { font-size: 14px; }
+td, th { line-height: 1.35; }
+.help, p.help, form p.help, div.help, form div.help, div.help li { font-size: 12px; }
 
-  --body-fg: #e6ebe6;
-  --body-bg: #151916;
-  --body-quiet-color: #9aa69e;
-  --body-medium-color: #c9d1cb;
-  --body-loud-color: #fff;
+/* The top of the page: the leaf and the name on a white strip, as on the plant pages. */
+body #header {
+  flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
+  padding: 12px 16px; background: var(--panel); color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+body #site-name { font-size: 18px; font-weight: 650; margin: 0; }
+#site-name img { width: 26px; height: 26px; vertical-align: -6px; margin-right: 4px; }
+body #header a:link, body #header a:visited, body #logout-form button { color: var(--accent); }
+body #site-name a:link, body #site-name a:visited { color: var(--text); }
+body #user-tools, body #logout-form button {
+  font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none;
+}
+body #user-tools { float: none; margin: 0 0 0 auto; }
+body #user-tools a, body #logout-form button { border-bottom: 0; margin-bottom: 0; }
+body #logout-form button:hover { text-decoration: underline; }
 
-  --header-color: #e6f0e8;
-  --breadcrumbs-fg: #b5cdbd;
-  --breadcrumbs-link-fg: #e0e0e0;
-  --breadcrumbs-bg: #1c3a28;
+/* Where one is, under the top strip: quiet words in place of a dark band. */
+body div.breadcrumbs { background: none; color: var(--muted); padding: 12px 16px; }
+body div.breadcrumbs a { color: var(--accent); }
+body div.breadcrumbs a:focus, body div.breadcrumbs a:hover { color: var(--link-hover-color); text-decoration: underline; }
 
-  --link-fg: #7fc496;
-  --link-hover-color: #a8dbb8;
-  --link-selected-fg: #7fc496;
+/* Headings of the lists and of the parts of a form: plain words, not a green bar. */
+.module h2, .module caption, .inline-group h2,
+fieldset .fieldset-heading, fieldset .inline-heading, :not(.inline-related) .collapse summary {
+  background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text);
+  padding: 8px 10px; font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none;
+}
+.module caption a.section:link, .module caption a.section:visited { color: var(--text); }
+#nav-sidebar .current-app .section:link, #nav-sidebar .current-app .section:visited { color: var(--text); }
+#changelist-filter h2 { font-size: 16px; letter-spacing: 0; text-transform: none; padding: 10px 15px; }
 
-  --hairline-color: #262d28;
-  --border-color: #313a34;
+/* Tables: column names small and grey, as on the plant list. */
+thead th, tfoot td {
+  background: var(--panel); color: var(--muted);
+  font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+}
 
-  --darkened-bg: #1d231f;
-  --selected-bg: #24332a;
-  --selected-row: #3d2731;
+/* Boxes to type in and buttons, with the plant pages' corners. */
+input:not([type]), input[type=text], input[type=password], input[type=email], input[type=url],
+input[type=number], input[type=tel], textarea, select, .vTextField { border-radius: 6px; }
+.button, input[type=submit], input[type=button], .submit-row input, a.button,
+.submit-row a.deletelink, .submit-row a.closelink,
+.delete-confirmation form input[type="submit"], .delete-confirmation form .cancel-link { border-radius: 6px; }
+.button.default, input[type=submit].default, .submit-row input.default { font-weight: 600; text-transform: none; }
+.object-tools a { border-radius: 6px; }
+.object-tools a:link, .object-tools a:visited { font-size: 13px; letter-spacing: 0; text-transform: none; }
 
-  --button-bg: #2f6b45;
-  --button-hover-bg: #3d7a54;
-  --default-button-bg: #3d7a54;
-  --default-button-hover-bg: #2f6b45;
+/* What Django shades grey to set apart, the plant pages put in a white panel with a line
+   round it: the search box, the filters, the row of Save buttons, recent actions. */
+#toolbar, #changelist-filter, #content-related, .submit-row {
+  border: 1px solid var(--line); border-radius: 8px;
+}
+
+/* Messages after a change. */
+ul.messagelist li.warning { color: var(--warn); }
+ul.messagelist li.error { color: var(--bad); }
+
+/* The login page: one white panel in the middle of the page. */
+.login #container { border-color: var(--line); border-radius: 8px; }
+body.login #header { justify-content: center; padding: 16px; }
+.login .submit-row { border: 0; }
+.login .submit-row input {
+  min-height: 44px; padding: 10px 24px; font-size: 15px; font-weight: 600; text-transform: none;
 }
 
 /* Django's small icons (the pencil, the eye, the calendar and clock, the sorting and

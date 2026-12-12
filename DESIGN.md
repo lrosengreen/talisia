@@ -812,7 +812,8 @@ than of one plant.
 - **Colours.** The editing screens and the login page use the green of the plant pages
   and the pink of the leaf in place of Django's blue and gold. The small icons are
   recoloured copies kept in `collection/static/collection/admin-icons/` and put in
-  place by `admin.css`; they need a look when Django is upgraded.
+  place by `admin.css`; they need a look when Django is upgraded. Since 2026-12-12 these
+  screens follow the plant pages in more than colour; see *One look for every page* below.
 
 ### Keeping one's place, and dates (2026-12-06)
 
@@ -1334,6 +1335,56 @@ apart, so such plants would have stayed on that list for good.
   does not have the box; a plant is added first and marked on Edit.
 - **A source nobody knows** needed nothing: a source named *Unknown* takes a plant off
   *No source*.
+
+### One look for every page (2026-12-12)
+
+The login page and the editing screens (*Edit records*) are Django's own. They had been
+given Talisia's green, but as Django uses colour: a solid green band across the top with
+the name in pink, green bars over every list, grey shading, small capitals, Django's own
+type. Beside the plant pages they looked like another site.
+
+- **They now use the plant pages' look:** the off-white page with white panels, the same
+  type and sizes of heading, the leaf and the name in dark letters on a white strip at
+  the top, column names small and grey, plain headings where the green bars were, the
+  same green buttons with the same corners, and the same red for what went wrong. The login page is one white panel with the leaf, the name and a green
+  button. The small recoloured icons stay as they were.
+- **It is done in one stylesheet,** `collection/static/collection/admin.css`, and nothing
+  of Django's layout is changed, so an upgrade of Django cannot break a screen, only
+  return a detail to Django's look. The plant pages' nine colours are written out there
+  under the same names as in `collection/base.html`, and handed on to Django under the
+  names its stylesheets use. They are in two places: a colour changed in one has to be
+  changed in the other. `admin/base_site.html` loads the stylesheet after all of
+  Django's, so that its rules win.
+- **Light or dark follows the device,** as on the plant pages. Django's button for
+  choosing one or the other on these screens alone is gone, with the script behind it:
+  with it the two halves of Talisia could disagree.
+- **Left as it was: the links at the top of the editing screens** (*View site*, *Change
+  password*, *Log out*, after the name of whoever is logged in). The plant pages' own
+  menu is not repeated there. It would be one more thing to keep in step, and *Change
+  password* has no other home.
+
+### Labels wait for a date acquired (2026-12-12)
+
+A label prints the date acquired. A plant whose date is still to be filled in would get a
+label that has to be printed again when the date arrives, and during the inventory there
+are many such plants for a while.
+
+- **Making a label file on the Labels page leaves these plants out,** and they stay on
+  the list of plants needing a label until they have a date. The page says how many
+  there are and links to *Missing… → No date acquired*. A tick box, *Include the N with
+  no date acquired*, lets them through. It is the rule already used for a name too long
+  for a label, and works the same way.
+- **A plant marked as having no record of the date is not held back.** Its date is not
+  going to change, so its label, with the date blank, is as good as it will get. This is
+  the same line that *No date acquired* draws (see *A date nobody has a record of*).
+- **Not checked: *Label file for these* on the plant list.** That file is for exactly the
+  plants shown and changes nothing about who needs a label; a file cannot leave plants
+  out and say so, and stopping to ask, as is done for long names, seemed more than the
+  need.
+- **Not built: marking a label as needing printing again when a date is filled in.** A
+  date in another year can change the plant's number, which does that already; a date in
+  the same year does not. Holding the label back until there is a date makes it
+  unnecessary for the plants this is about.
 
 ### Not built yet
 

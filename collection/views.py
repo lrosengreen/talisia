@@ -53,11 +53,15 @@ NO_SLASH = re.compile(r"^([A-Za-z]*\d{4}-\d+)([A-Za-z]+)$")
 
 # Details a plant can lack, for the "missing" filter of the plant list: what the list
 # shows for each, and how to find the plants that lack it.
+
+# A date acquired that is still to be filled in. A date that nobody has a record of is not
+# one: it is not going to change.
+NO_DATE = Q(accession__date_acquired__isnull=True, accession__date_unknown=False)
+
 MISSING = {
     "location": ("No location", Q(location__isnull=True)),
     "value": ("No value", Q(value__isnull=True)),
-    # A date that nobody has a record of is not one still to be filled in.
-    "date": ("No date acquired", Q(accession__date_acquired__isnull=True, accession__date_unknown=False)),
+    "date": ("No date acquired", NO_DATE),
     "source": ("No source", Q(accession__source__isnull=True)),
     "family": ("No family", Q(accession__taxon__family__isnull=True)),
     "common_name": ("No common name", Q(accession__taxon__common_name="")),
@@ -787,9 +791,15 @@ def labels(request):
                 chosen = chosen.filter(Q(location=location) | Q(location__parent=location))
             elif request.POST.get("location") == "none":
                 chosen = chosen.filter(location__isnull=True)  # the plants nobody has placed yet
-            # The last check before a file is made: a plant whose name is too long for a
-            # label is left needing one, unless the person chose to let those through.
-            held = [] if request.POST.get("long") else list(chosen.filter(name_too_long()).values_list("pk", flat=True))
+            # The last check before a file is made. Two kinds of plant are left needing a
+            # label, unless the person chose to let them through: one whose name is too
+            # long for a label, and one with no date acquired yet, whose label would have
+            # to be printed again once the date is filled in.
+            def left_out(why, unless):
+                return [] if request.POST.get(unless) else list(chosen.filter(why).values_list("pk", flat=True))
+
+            long_names, undated = left_out(name_too_long(), "long"), left_out(NO_DATE, "undated")
+            held = {*long_names, *undated}
             today = timezone.localdate()
             count = chosen.exclude(pk__in=held).update(label_exported_on=today)
             if count:
@@ -807,13 +817,16 @@ def labels(request):
                     ))
             elif not held:
                 messages.info(request, "No plants there need a label.")
-            if held:
-                messages.warning(
-                    request,
-                    f"{len(held)} plant{' was' if len(held) == 1 else 's were'} left out, because "
-                    f"{'its name is' if len(held) == 1 else 'their names are'} too long for a label. "
-                    "See below for what to do.",
-                )
+            for left, one, several in (
+                (long_names, "its name is too long for a label", "their names are too long for a label"),
+                (undated, "it has no date acquired", "they have no date acquired"),
+            ):
+                if left:
+                    messages.warning(
+                        request,
+                        f"{len(left)} plant{' was' if len(left) == 1 else 's were'} left out, because "
+                        f"{one if len(left) == 1 else several}. See below for what to do.",
+                    )
         elif request.POST.get("action") == "undo":
             count = batch(request.POST.get("date")).update(label_exported_on=None)
             messages.success(request, f"{count} plant{'' if count == 1 else 's'} need a label again.")
@@ -836,6 +849,8 @@ def labels(request):
         "needing": needing.count(),
         # Plants about to get a label whose name will not fit on it.
         "too_long": needing.filter(name_too_long()).count(),
+        # And those with no date acquired yet, whose label would not last.
+        "undated": needing.filter(NO_DATE).count(),
         "living": living.count(),
         "subcollections": parts,
         "part": part,

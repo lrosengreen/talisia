@@ -2,7 +2,7 @@ import io
 import os
 import sqlite3
 import tempfile
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest import mock
 from decimal import Decimal
@@ -360,7 +360,16 @@ class PageTests(TestCase):
         self.assertEqual(self.client.get("/").status_code, 200)
 
     def test_login_and_editing_screens_wear_talisia_colours(self):
-        self.assertContains(self.client.get(reverse("admin:login")), "collection/admin.css")
+        page = self.client.get(reverse("admin:login"))
+        self.assertContains(page, "collection/admin.css")
+        # Talisia's stylesheet comes after all of Django's, so that its rules win.
+        text = page.content.decode()
+        self.assertGreater(text.index("collection/admin.css"), text.index("admin/css/responsive.css"))
+        # Light or dark follows the device, as on the plant pages: no button to choose.
+        self.assertNotContains(page, "theme.js")
+        self.assertNotContains(page, "theme-toggle")
+        self.client.force_login(user_with("clerk", "change_plant"))
+        self.assertNotContains(self.client.get(reverse("admin:index")), "theme-toggle")
 
     def test_qr_address_leads_to_plant(self):
         plant = Plant.objects.first()
@@ -583,6 +592,56 @@ class LabelTests(TestCase):
         # Every row has every column, so nothing shifts when a value is missing.
         self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
         self.assertEqual(len(rows), 3)
+
+    # A plant with no date acquired yet waits for its label
+
+    def undated(self, **marks):
+        """Takes the date from the two plants on the bench, which came together."""
+        on_bench = Accession.objects.filter(plants__location=self.bench)
+        on_bench.update(date_acquired=None, **marks)
+        return Plant.objects.filter(location=self.bench)
+
+    def waiting(self):
+        """The plants still needing a label. The donated iris never does."""
+        return Plant.objects.filter(label_exported_on__isnull=True).exclude(status="donated")
+
+    def test_a_plant_with_no_date_acquired_is_left_out_of_the_file(self):
+        undated = self.undated()
+        page = self.client.get(reverse("labels"))
+        self.assertContains(page, "2 of them have no date acquired")
+        self.assertContains(page, f'href="{reverse("plant_list")}?missing=date"')
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertContains(page, "2 plants added to today")
+        self.assertContains(page, "2 plants were left out, because they have no date acquired.")
+        self.assertEqual(set(self.waiting()), set(undated))
+        # They are still on the list, and none of them is in the file.
+        self.assertContains(page, "2 of 4 plants need a label")
+        self.assertEqual(len(self.rows(self.client.get(reverse("labels"), {"download": self.today.isoformat()}))), 3)
+        # Nothing but undated plants there: no file, and the page says why, once.
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertContains(page, "2 plants were left out")
+        self.assertNotContains(page, "No plants there need a label.")
+        # Once they have their date they go into the next file.
+        Accession.objects.filter(plants__in=undated).update(date_acquired=date(2020, 10, 29))
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertContains(page, "2 plants added to today")
+        self.assertNotContains(page, "left out")
+        self.assertFalse(self.waiting().exists())
+
+    def test_a_plant_with_no_record_of_its_date_gets_its_label(self):
+        self.undated(date_unknown=True)
+        page = self.client.get(reverse("labels"))
+        self.assertNotContains(page, "no date acquired")
+        self.assertNotContains(page, 'name="undated"')
+        self.client.post(reverse("labels"), {"action": "export"})
+        self.assertFalse(self.waiting().exists())
+
+    def test_undated_plants_can_be_let_through_on_purpose(self):
+        self.undated()
+        self.assertContains(self.client.get(reverse("labels")), "Include the 2 with no date acquired")
+        page = self.client.post(reverse("labels"), {"action": "export", "undated": "on"}, follow=True)
+        self.assertFalse(self.waiting().exists())
+        self.assertNotContains(page, "left out")
 
     def test_only_the_latest_file_and_the_one_before_it_are_offered_under_one_name(self):
         days = [self.today - timedelta(days=ago) for ago in (0, 3, 40)]
@@ -3297,11 +3356,13 @@ class NameForLabelsTests(TestCase):
             full_name=cls.LONG, botanical_name="Myrtillocactus geometrizans", cultivar="'Fukurokuryuzinboku'",
         )
         cls.short = Taxon.objects.create(full_name="Monstera deliciosa", botanical_name="Monstera deliciosa")
-        accession = Accession.objects.create(year=2025, taxon=cls.long)
+        # Each has its date acquired, so that only a name can hold a label back here.
+        dated = {"year": 2025, "date_acquired": date(2025, 5, 1)}
+        accession = Accession.objects.create(taxon=cls.long, **dated)
         cls.plant = Plant.objects.create(accession=accession)
         cls.twin = Plant.objects.create(accession=accession)
-        cls.doubtful = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.long, id_qualifier="cf."))
-        cls.plain = Plant.objects.create(accession=Accession.objects.create(year=2025, taxon=cls.short))
+        cls.doubtful = Plant.objects.create(accession=Accession.objects.create(taxon=cls.long, id_qualifier="cf.", **dated))
+        cls.plain = Plant.objects.create(accession=Accession.objects.create(taxon=cls.short, **dated))
         everything = ("add_plant", "change_plant", "change_accession", "change_taxon")
         cls.worker = user_with("worker", *everything)
 
@@ -4228,6 +4289,7 @@ class SubcollectionTests(TestCase):
 
     def test_labels_are_made_for_one_part_at_a_time(self):
         Plant.objects.update(label_exported_on=None)
+        Accession.objects.update(date_unknown=True)  # no dates to wait for, so no label is held back
         self.a.transfer(self.glass)
         self.a.location = self.bench
         self.a.save()

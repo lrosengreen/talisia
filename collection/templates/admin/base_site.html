@@ -1,22 +1,33 @@
 {% extends "admin/base.html" %}
-{% load static %}
-{# Django's own header for the editing screens, with the Talisia leaf and colours added. #}
+{% load i18n static %}
+{# Django's own editing screens and login page, dressed as the plant pages are. #}
 
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
 
-{% block extrastyle %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'collection/admin.css' %}">
+{# Light or dark follows the device, as on the plant pages, so Django's script that lets #}
+{# each person choose is left out, and with it the button that did the choosing. #}
+{% block dark-mode-vars %}
+<link rel="stylesheet" href="{% static 'admin/css/dark_mode.css' %}">
 {% endblock %}
 
 {% block extrahead %}{{ block.super }}
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
 {% endblock %}
 
+{# Talisia's stylesheet goes last, after every one of Django's, so that its rules win. #}
+{% block responsive %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'collection/admin.css' %}">
+{% endblock %}
+
 {% block branding %}
-<div id="site-name"><a href="{% url 'admin:index' %}"><img src="{% static 'collection/leaf.svg' %}" alt="" style="height:1.4em;vertical-align:-0.3em;margin-right:0.3em">{{ site_header|default:_('Django administration') }}</a></div>
-{% if user.is_anonymous %}
-  {% include "admin/color_theme_toggle.html" %}
-{% endif %}
+<div id="site-name"><a href="{% url 'admin:index' %}"><img src="{% static 'collection/leaf.svg' %}" alt="">{{ site_header|default:_('Django administration') }}</a></div>
+{% endblock %}
+
+{# Django's own links, without the light-or-dark button. #}
+{% block userlinks %}
+{% if site_url %}<a href="{{ site_url }}">{% translate 'View site' %}</a> /{% endif %}
+{% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">{% translate 'Change password' %}</a> /{% endif %}
+<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">{% translate 'Log out' %}</button></form>
 {% endblock %}
 
 {% block nav-global %}{% endblock %}

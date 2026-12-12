@@ -291,6 +291,14 @@ the file. *Missing… → Name too long for a label* on the Plants list finds th
 question. To change the 35, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
 `manage.py fit_label_names` finds the names that now fit and no longer need a shorter one.
 
+A plant with no date acquired is held back in the same way on the **Labels** page: its
+label would have to be printed again once the date is filled in, so it is left out of the
+file and stays on the list until it has a date, unless you tick the box to include those
+too. *Missing… → No date acquired* on the Plants list finds them. A plant marked *There is
+no record of the date* is not held back, since its date is not going to change. *Label
+file for these* on the Plants list does not make this check: it makes a file for exactly
+the plants shown.
+
 There are two ways to choose the plants. **Labels** takes the plants that have never had a
 label, everywhere, in one location, or with no location yet, and remembers that they were
 exported. In a collection with subcollections the page is about one of them at a time,

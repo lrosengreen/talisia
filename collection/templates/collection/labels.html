@@ -30,6 +30,7 @@
     </select>
     <button class="act yes">Make a label file</button>
     {% if too_long %}<label style="flex-basis:100%"><input type="checkbox" name="long" style="width:auto"> Include the {{ too_long|intcomma }} whose name{{ too_long|pluralize:" is,s are" }} too long for a label</label>{% endif %}
+    {% if undated %}<label style="flex-basis:100%"><input type="checkbox" name="undated" style="width:auto"> Include the {{ undated|intcomma }} with no date acquired</label>{% endif %}
   </form>
   <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the file below and they come back.</p>
   {% else %}
@@ -38,6 +39,10 @@
   {% if too_long %}
   <p class="note">{{ too_long|intcomma }} of them {{ too_long|pluralize:"has,have" }} a name longer than {{ name_length }} characters, which is about what fits on a label. {{ too_long|pluralize:"It is,They are" }} left out of the file, and stay{{ too_long|pluralize:"s," }} on this list, until
     <a href="{% url 'plant_list' %}?missing=label_name{% if part %}&amp;sub={{ part.pk }}{% endif %}">{{ too_long|pluralize:"it has a shorter name,they have shorter names" }} for labels</a>.</p>
+  {% endif %}
+  {% if undated %}
+  <p class="note">{{ undated|intcomma }} of them {{ undated|pluralize:"has,have" }} no date acquired, and a label printed now would have to be printed again once the date is filled in. {{ undated|pluralize:"It is,They are" }} left out of the file, and stay{{ undated|pluralize:"s," }} on this list, until
+    <a href="{% url 'plant_list' %}?missing=date{% if part %}&amp;sub={{ part.pk }}{% endif %}">{{ undated|pluralize:"it has a date,they have dates" }}</a>. A plant marked as having no record of the date is not held back.</p>
   {% endif %}
   {% if unplaced %}<p class="note">{{ unplaced|intcomma }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere"{% if rows %} or "No location recorded"{% endif %} to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}
 </div>
