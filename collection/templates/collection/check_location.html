@@ -15,10 +15,9 @@
 
 {% include "collection/_find.html" %}
 
-<form method="post" data-position="{{ roughest_position }}">
+<form method="post">
 {% csrf_token %}
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
-{% if can_check %}<p class="position" data-position-status hidden style="margin:0 0 8px"></p>{% endif %}
 <div class="scroll">
 <table>
   <thead><tr><th>Plant</th><th class="wide">Last check</th><th></th></tr></thead>

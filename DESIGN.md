@@ -36,8 +36,8 @@ and testing use the author's own plant collection.
 | Old numbers | Kept as a searchable legacy field, never discarded |
 | Taxonomy | Names checked against a local copy of Kew's World Checklist of Vascular Plants; every suggestion can be overridden |
 | Adding plants | One Add plant screen checks the name and creates the family, name, source and accession as needed |
-| Locations | Nested named places, created by typing them where they are needed; outdoor plants will carry GPS points |
-| Mapping | Every plant's position, indoors and out, is captured from a phone when it is marked as here or added (§10); positions are for staff only. A map is planned, not built (phase 4) |
+| Locations | Nested named places, created by typing them where they are needed |
+| Mapping | No coordinates are recorded, for plants or for locations. Capturing a plant's position from a phone was built on 2026-12-07 and taken out on 2026-12-11 (§10, *Positions*). There is no map |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
 | Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary) |
@@ -180,7 +180,6 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `value` — optional; one current dollar figure for this plant, overwritten when reassessed;
   staff-only, never shown publicly
 - `value_basis` — purchase price or assessed
-- `latitude`, `longitude`, `gps_accuracy_m` — optional, mainly outdoor plants
 - `last_checked` — date of the most recent inventory check
 - `last_check_result` — what that check found (present, not found, dead, wrong location);
   kept on the plant so lists can be filtered by it without reading the history
@@ -212,7 +211,6 @@ Grounds > Courtyard
 ```
 
 - `name`, `parent`, `kind` (site, building, greenhouse, room, bench, garden, bed, area)
-- `latitude`, `longitude` — optional centre point, used when a plant has no point of its own
 
 A location is made by typing its name where one is needed: `Greenhouse > Bench 3` makes
 Bench 3 inside Greenhouse, creating whichever is missing. Typing a name that exists already,
@@ -412,8 +410,10 @@ command, and two lines in the list's filter, so that the whole can be taken out 
 
 ## 7. Locations and mapping
 
-*Built: named, nested locations. Not built: everything about coordinates and the map, which
-is phase 4.*
+*Built: named, nested locations. Nothing about coordinates or the map is built. Capturing a
+plant's position from a phone was built and taken out again on 2026-12-11 (§10,
+*Positions*), and neither plants nor locations have coordinate fields. What follows about GPS points and the
+map is the plan as first written, kept for the record.*
 
 - **Greenhouse plants:** located by named room and bench. No coordinates per pot.
 - **Outdoor plants:** each has a GPS point (WGS84 latitude and longitude stored as plain
@@ -583,7 +583,7 @@ backup_database`. Settings that differ between the Mac and the server are a few 
 `talisia.env`. The steps are in `DEPLOY.md`; `deploy/update.sh` brings the server up to date.
 
 **Swift app:** talks to the JSON API. Since connectivity is good, it can be a thin online
-client: scan QR, show plant, record a check, capture GPS, take a photo. UUID keys keep the
+client: scan QR, show plant, record a check, take a photo. UUID keys keep the
 option of offline support open without committing to it.
 
 ## 10. Phases
@@ -594,7 +594,7 @@ option of offline support open without committing to it.
 | 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report | Built |
 | 2 | Name checking against Kew's World Checklist of Vascular Plants | Built, except a review of names already recorded |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
-| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Position capture is built, for all plants; the map is not |
+| 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not built. Position capture was built and taken out again on 2026-12-11; adding plants from the phone is the ordinary Add plant screen |
 | 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
 | 6 | Swift iPhone app | Not started |
 
@@ -996,33 +996,31 @@ lost: the history lines stayed, without the name. What was changed:
 What made the cause findable is worth keeping: copies of the database that can be compared
 with one another, and a request log with the time and address of every change.
 
-### Positions (2026-12-07)
+### Positions (built 2026-12-07, taken out 2026-12-11)
 
-Every plant is to be mapped, indoors and out, so that staff who do not know the collection
-can find a plant. Collecting the positions comes first; a map comes when there are
-positions to draw.
+For four days Talisia kept where each plant was, as a phone found it: on a phone where
+someone had tapped *Record positions*, marking a plant *Here*, moving it or adding it sent
+the phone's latitude, longitude and how far out they might be, and the plant kept the most
+exact fix. The plant's page showed it to staff with a link to a map, the CSV download had
+it, and *Missing… → No position* found the plants not yet done.
 
-- **Where it comes from.** The phone of whoever is standing at the plant: when a plant is
-  marked *Here*, when it is moved to another place, and when a new plant is added. The
-  browser asks the phone where it is (this needs HTTPS, which the site has) and the
-  position travels with the form. Nothing else is asked of the person.
-- **Chosen per device.** A phone is asked only where someone has tapped *Record
-  positions*, which that phone then remembers. A desk computer's idea of where it is says
-  nothing about where a plant is, so it is not asked unless someone chooses that.
-- **Every position has its doubt.** The phone says how far out it may be: a few metres
-  under open sky, tens of metres under glass. That is stored with the position and shown
-  beside it. A fix rougher than 100 m is not kept.
-- **Which fix wins.** A position already recorded gives way to a new one when the new one
-  is at least as exact, when the plant has been moved, or when the two are further apart
-  than their doubts allow, which means the plant is not where it was. Otherwise the more
-  exact one stays, so a rough fix indoors never spoils a good one. A position typed in by
-  hand in Edit records is never replaced by a phone.
-- **Private.** Positions are shown on the plant's working page, with a link to a map, and
-  are in the CSV download. They are never on the public page or in the label file.
-- **Finding the plants still to do:** *Missing… → No position* on the plant list.
-- Not built: the map itself, positions for locations (a bench or a room, which would give
-  indoor plants a place more exact than a phone can find), and putting a plant on a map by
-  hand.
+It was taken out on 2026-12-11 because positions were not being used. Recording stopped
+and the coordinates were removed from the database:
+
+- **No page asks a phone where it is.** The script, the *Record positions* line on the
+  check pages and on Add plant, the *Position* line on a plant's page, the *Map position*
+  part of Edit records, the *No position* filter and the three position columns of the CSV
+  download are gone. A form sent from a page that was loaded before the change may still
+  carry a position; it is ignored and the check is recorded as usual.
+- **The plant's fields are removed**, not left empty: `latitude`, `longitude`,
+  `gps_accuracy_m` and `position_recorded` (migration `0023_no_positions`). The positions
+  recorded in those four days are deleted from the database by that migration. They remain
+  only in backups made before it ran, until those are cleared out.
+- **A location's own `latitude` and `longitude` are removed too**, by the same migration.
+  They were meant as a centre point for plants with no point of their own, were never
+  part of the recording, and no page ever filled them in or read them.
+- A plant is found by its named location (§7). A map, if one is wanted later, starts
+  again from here.
 
 ### Subcollections and transfers (2026-12-08)
 
@@ -1163,7 +1161,6 @@ hundreds for plants long gone. So, for this one pass through the greenhouses:
 - **A job for the plant** can be written in the box under the plant just found; it goes
   on the To do list (see *To do* below). The count of plants found sits below the
   entries, so that this box is near the number box and clear of the phone's own controls.
-- Positions are not recorded by this page.
 
 **Tags from an earlier list, and names (2026-12-10).** Some plants carry a tag from a
 list that Talisia was never given: they came from a private collection, whose own list
@@ -1350,7 +1347,7 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for the plant list only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.
-- **The map** (phase 4; positions are being collected), the **public catalogue** (phase 5; the plant page from a QR
+- **The map** (phase 4; no positions are recorded), the **public catalogue** (phase 5; the plant page from a QR
   code is built) and the **Swift app** with its API (phase 6).
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of
   existing pictures.

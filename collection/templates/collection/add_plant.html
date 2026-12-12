@@ -47,7 +47,7 @@
 {% endif %}
 {% include "collection/_name_found.html" %}
 
-<form method="post" action="{% url 'add_plant' %}" enctype="multipart/form-data" id="plant-form" data-position="{{ roughest_position }}">
+<form method="post" action="{% url 'add_plant' %}" enctype="multipart/form-data" id="plant-form">
   {% csrf_token %}
   {{ form.powo_id }}{{ form.name_status }}
   {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
@@ -81,7 +81,6 @@
 
   <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
-  <p class="position" data-position-status hidden style="margin:0 0 10px"></p>
   <div class="actions"><button class="act yes">Add to the collection</button></div>
 </form>
 {% endif %}
