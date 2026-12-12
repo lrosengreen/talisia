@@ -11,7 +11,7 @@ computer at a desk, runs on one small server or a laptop, and keeps everything i
 file.
 
 It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
-version 0.1: young, still changing, and shaped so far by what that one collection needs.
+version 0.2: young, still changing, and shaped so far by what that one collection needs.
 
 ## What it does
 
@@ -28,6 +28,8 @@ version 0.1: young, still changing, and shaped so far by what that one collectio
   record where the plant stands.
 - **Makes labels.** A file for a Brother P-touch label printer, with the plant's name,
   number and a QR code.
+- **Prints description cards.** A short paragraph about a plant, written for visitors, is
+  printed on a card to stand beside it, and shown on its public page.
 - **Gives every plant a public page.** A visitor who scans a label sees the plant's name,
   family, where it is native, its photos and a few words about it. Its value, source,
   location and history stay private.
