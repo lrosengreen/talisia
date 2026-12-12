@@ -211,6 +211,14 @@ through what plants lack, choose it under *Missing…* on the Plants list: there
 number opens it for editing, and saving returns to the same list. The list also says how
 many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
+### What came from a source
+
+Open a source under *Edit records → Sources* and its page lists every accession that came
+from it, with its name, date acquired and plants. An accession's number opens it in Edit
+records; a plant's number opens the plant's page. A plant that is not alive says so in
+brackets. The search box of *Edit records → Accessions* also finds accessions by the name
+of their source.
+
 ### Merging records that are really one
 
 A source typed two ways (*Andy's Orchids* and *Andy' Orchids*) makes two sources. Under

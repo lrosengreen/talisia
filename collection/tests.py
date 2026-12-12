@@ -4927,3 +4927,47 @@ class MergeTests(TestCase):
         page = self.ask("accession", [self.second, self.other], keep=str(self.second.pk))
         self.assertContains(page, "These accessions have different names (Dracula vampira; Platycerium ridleyi)")
         self.assertEqual(Accession.objects.count(), 3)
+
+
+class SourcePageTests(TestCase):
+    """A source's page in Edit records lists what came from it."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.andys = Source.objects.create(name="Andy's Orchids")
+        cls.elsewhere = Source.objects.create(name="Elsewhere")
+        orchid = Taxon.objects.create(full_name="Dracula vampira", botanical_name="Dracula vampira")
+        fern = Taxon.objects.create(full_name="Platycerium ridleyi", botanical_name="Platycerium ridleyi")
+        cls.first = Accession.objects.create(year=2025, taxon=orchid, source=cls.andys, date_acquired=date(2025, 3, 9))
+        cls.second = Accession.objects.create(year=2026, taxon=fern, source=cls.andys, date_unknown=True)
+        cls.other = Accession.objects.create(year=2026, taxon=fern, source=cls.elsewhere)
+        cls.alive = Plant.objects.create(accession=cls.first)
+        cls.dead = Plant.objects.create(accession=cls.first, status="dead")
+        cls.theirs = Plant.objects.create(accession=cls.other)
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+
+    def page(self, source):
+        return self.client.get(reverse("admin:collection_source_change", args=[source.pk]))
+
+    def test_it_lists_its_accessions_and_their_plants(self):
+        page = self.page(self.andys)
+        for accession in (self.first, self.second):
+            address = reverse("admin:collection_accession_change", args=[accession.pk])
+            self.assertContains(page, f'<a href="{address}">{accession.number}</a>', html=True)
+        self.assertContains(page, "Dracula vampira")
+        self.assertContains(page, "9 Mar 2025")
+        self.assertContains(page, "no record of the date")
+        self.assertContains(page, f'<a href="{self.alive.get_absolute_url()}">{self.alive.number}</a>', html=True)
+        # A plant that is gone is still listed, and says so.
+        self.assertContains(page, f"{self.dead.number}</a> (dead)")
+        # Nothing from anywhere else.
+        self.assertNotContains(page, self.other.number)
+
+    def test_a_source_nothing_came_from_says_so_and_a_new_one_says_nothing(self):
+        empty = Source.objects.create(name="Nobody yet")
+        self.assertContains(self.page(empty), "None yet.")
+        self.assertNotContains(self.client.get(reverse("admin:collection_source_add")), "Accessions:")
+        self.assertContains(self.page(empty), "Accessions:")

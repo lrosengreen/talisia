@@ -7,7 +7,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.template.response import TemplateResponse
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.formats import date_format
+from django.utils.html import format_html, format_html_join
 
 from . import choices, merging
 from .logins import LoginForm
@@ -187,9 +188,49 @@ class SourceAdmin(Merging, RecordAdmin):
     list_filter = ("kind",)
     search_fields = ("name",)
 
+    readonly_fields = ("accession_list",)
+
     @admin.display(description="accessions")
     def accession_count(self, obj):
         return obj.accessions.count()
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        # A source being added has no accessions to show yet.
+        return fields if obj else [field for field in fields if field != "accession_list"]
+
+    @admin.display(description="accessions")
+    def accession_list(self, source):
+        """Everything that came from this source, on its own page: each accession, and
+        its plants. A number opens the accession here in Edit records; a plant's number
+        opens the plant's page. A plant no longer in the collection says so."""
+        accessions = source.accessions.select_related("taxon").prefetch_related("plants")
+        if not accessions:
+            return "None yet."
+        whole = '<td style="white-space:nowrap">{}</td>'  # a number or a date is not broken over two lines
+        rows = format_html_join("", f"<tr>{whole}<td>{{}}</td>{whole}<td>{{}}</td></tr>", (
+            (
+                format_html(
+                    '<a href="{}">{}</a>',
+                    reverse("admin:collection_accession_change", args=[accession.pk]), accession.number,
+                ),
+                accession.taxon.full_name,
+                # Written as on the plant list: 13 Oct 1989.
+                date_format(accession.date_acquired, "j M Y") if accession.date_acquired
+                else "no record of the date" if accession.date_unknown else "",
+                format_html_join(", ", '<a href="{}">{}</a>{}', (
+                    (plant.get_absolute_url(), plant.number,
+                     "" if plant.in_collection else f" ({plant.get_status_display().lower()})")
+                    for plant in accession.plants.all()
+                )),
+            )
+            for accession in accessions
+        ))
+        return format_html(
+            # On a phone the table is wider than the page, and slides sideways in its own box.
+            '<div style="overflow-x:auto"><table><thead><tr><th>Number</th><th>Name</th>'
+            "<th>Date acquired</th><th>Plants</th></tr></thead><tbody>{}</tbody></table></div>", rows,
+        )
 
     # One source entered under two spellings.
     merge_columns = ("Name", "Kind", "Accessions")

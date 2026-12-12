@@ -1431,6 +1431,24 @@ accessions was not possible at all once numbers are locked.
 - The list of sources now shows how many accessions each has, which is what tells a stray
   spelling from the real one.
 
+### What came from a source (2026-12-12)
+
+There was no way from a source to what came from it, short of searching the accessions
+for its name.
+
+- **A source's page in Edit records lists its accessions:** number, name, date acquired
+  and plants. The accession's number opens it in Edit records, and a plant's number opens
+  the plant's own page, since that is where one usually wants to go next. A plant that
+  is not alive has its status after it in brackets, so that a source whose plants have
+  all died does not look like a living one. The list is only to read: nothing is edited
+  there.
+- **It is on the source's own page** because that was where it was looked for, and it
+  needed no new page or filter. A source with a few hundred accessions makes a long page,
+  which is accepted.
+- **Not built: a search by source on the plant list.** The search box there looks at
+  numbers, names, families and ranges, not sources. The Accessions list in Edit records
+  already finds accessions by the name of their source.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
