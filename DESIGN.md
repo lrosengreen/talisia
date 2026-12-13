@@ -1668,6 +1668,15 @@ and the scrolling from the top bar to the job were counted.
   over it (checked in the simulator), and while the keyboard is up the row is behind
   the keyboard, where it is out of the way of typing.
 
+- **Edit opens at the box that is lacking.** On a list of plants that lack something
+  (*Missing…* on the Plants list) a plant's number already opened Edit, but at the top,
+  with the box wanted up to two screens further down. The link now ends with the name of
+  that box (`#id_source` for *No source*), so the page opens there, and the box is
+  outlined. `EDIT_AT` in `views.py` says which box belongs to which list; *Name is a
+  synonym* and *Name not found at Kew* open at the scientific name. Nothing is focused,
+  because on a phone that would put the keyboard up before the page had been read.
+  With the Save row in reach, a plant on such a list is now a tap, the typing, and a tap.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

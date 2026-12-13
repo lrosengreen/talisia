@@ -75,6 +75,13 @@ MISSING = {
     # one. Worked out when asked, because how long is too long is a setting.
     "label_name": ("Name too long for a label", lambda: name_too_long()),
 }
+# The box on the Edit page where each of them is put right. A plant opened from one of
+# these lists opens at that box, and not at the top of a form three screens long.
+EDIT_AT = {
+    "location": "location", "value": "value", "date": "date_acquired", "source": "source",
+    "family": "family", "common_name": "common_name", "native_range": "native_range",
+    "synonym": "full_name", "unmatched": "full_name", "label_name": "label_name",
+}
 
 
 def name_too_long(accession="accession__"):
@@ -202,6 +209,7 @@ def plant_list(request):
         "held": plants.filter(name_too_long()).count() if request.GET.get("held") else 0,
         "name_length": settings.LABEL_NAME_LENGTH,
         "to_edit": to_edit,
+        "edit_at": EDIT_AT.get(gap, ""),
         "accessions": counts["accessions"],
         "family_count": counts["families"],
         "total": page.paginator.count,

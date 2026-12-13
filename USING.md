@@ -221,7 +221,7 @@ were shown. They are not kept anywhere, so copy first.
 itself on one screen. To give a plant a different name, type it and choose Check name; the
 page then asks whether only this accession is meant or every plant of the old name. To work
 through what plants lack, choose it under *Missing…* on the Plants list: there a plant's
-number opens it for editing, and saving returns to the same list. The list also says how
+number opens it for editing, at the box for what is lacking, and saving returns to the same list. The list also says how
 many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
 
 ### What came from a source

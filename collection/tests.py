@@ -2930,7 +2930,14 @@ class EditPlantTests(TestCase):
         # On a list of plants that lack something (here a value), the number leads to Edit.
         way_back = "?next=%2Fcollection%2F%3Fmissing%3Dvalue%26q%3Dmonstera"
         edit = reverse("edit_plant", args=[self.sibling.pk])
-        self.assertContains(page, f'<a href="{edit}{way_back}" title="Edit {self.sibling.number}">{self.sibling.number}</a>', html=True)
+        # It opens at the box for what is lacking, so the address ends with that box's name.
+        self.assertContains(page, f'<a href="{edit}{way_back}#id_value" title="Edit {self.sibling.number}">{self.sibling.number}</a>', html=True)
+        self.assertContains(self.client.get(self.url + way_back), 'id="id_value"')
+        from .forms import EditPlantForm
+        from .views import EDIT_AT, MISSING
+        for gap, box in EDIT_AT.items():
+            self.assertIn(gap, MISSING)
+            self.assertIn(box, EditPlantForm.base_fields)
         self.assertNotContains(page, f'href="{self.sibling.get_absolute_url()}"')
         self.assertNotContains(page, ">Edit</a>")
         self.assertNotContains(page, "<input name=")  # no boxes in the rows any more

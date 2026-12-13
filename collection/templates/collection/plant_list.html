@@ -94,7 +94,7 @@
   <tbody>
     {% for plant in page %}
     <tr>
-      <td class="plantno">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
+      <td class="plantno">{% if to_edit %}<a href="{% url 'edit_plant' plant.pk %}?next={{ request.get_full_path|urlencode:'' }}{% if edit_at %}#id_{{ edit_at }}{% endif %}" title="Edit {{ plant.number }}">{{ plant.number }}</a>{% else %}<a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% endif %}</td>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}
         {# Nearly every plant listed is alive, so only one that is not says so. #}
