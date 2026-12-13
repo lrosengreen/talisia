@@ -1677,6 +1677,14 @@ and the scrolling from the top bar to the job were counted.
   because on a phone that would put the keyboard up before the page had been read.
   With the Save row in reach, a plant on such a list is now a tap, the typing, and a tap.
 
+- **Add plant asks first for what is known on the spot.** The boxes of *This
+  acquisition* now come in this order: subcollection, how many plants, location, a new
+  location, old number; then date acquired and acquired from; then doubt about the
+  name, received as, value, value basis, description and notes. Before, how many and
+  where came sixth and seventh, after two boxes that are seldom filled in standing at a
+  plant. Subcollection stays first because it decides the number. No box was added or
+  taken away, and Edit keeps its own order, since it is laid out by record.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

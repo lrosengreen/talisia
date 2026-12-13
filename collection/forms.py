@@ -44,10 +44,13 @@ class TypedDateField(forms.DateField):
 NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_range", "label_name")
 # Looked up by Talisia itself, and so only on the Edit page, for putting right.
 CONSERVATION_FIELDS = ("conservation_status", "conservation_authority")
+# In the order of the Add plant page: first what is known standing at the plant with a
+# phone (whose it is, how many, where, the number on its old tag), then where it came
+# from, then what is seldom filled in on the spot.
 ACQUISITION_FIELDS = (
-    "subcollection", "id_qualifier", "date_acquired", "source", "received_as", "count", "location", "new_location",
-    "legacy_number",
-    "value", "value_basis", "description", "notes",
+    "subcollection", "count", "location", "new_location", "legacy_number",
+    "date_acquired", "source",
+    "id_qualifier", "received_as", "value", "value_basis", "description", "notes",
 )
 BLANK = [("", "—")]
 
