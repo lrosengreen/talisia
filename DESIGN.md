@@ -6,12 +6,16 @@ Sections 1 to 9 describe the design. Where the design and the built system diffe
 
 Talisia is a living plant collection inventory system for small collections: a greenhouse
 of around 1,000 plants in 150 families, plus selected plants growing outdoors in a garden
-or across a site.
+or across a site. It is made first for university greenhouse collections, the kind its
+author knows (§10, 2026-12-13).
 
 It is an independent personal project, not affiliated with any institution. Development
 and testing use the author's own plant collection.
 
 ## 1. Goals and principles
+
+The pillars behind the whole design are in `PRINCIPLES.md` (written 2026-12-13): phone
+forward, small and nimble, security and privacy. The working goals below sit under them.
 
 1. **Simple.** The collection is small. Prefer the plainest thing that works: few tables, few
    dependencies, one process, one database file.
@@ -27,6 +31,7 @@ and testing use the author's own plant collection.
 
 | Topic | Decision |
 |---|---|
+| Who it is for | University greenhouse collections first, because that is what the author knows (2026-12-13). Other small collections can use it; choices are made for this kind |
 | Existing data | Lives in spreadsheets; first import is built around them |
 | Record structure | Accession → individual plants (see §4) |
 | Users | Staff and student workers with logins; the public read-only, later |
@@ -42,7 +47,7 @@ and testing use the author's own plant collection.
 | Connectivity | Good everywhere, so no offline sync is required |
 | Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary) |
 | Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
-| Phone app | Native Swift, after the web system is stable |
+| Phone app | None for the foreseeable future (2026-12-13). The web pages, laid out for phones first, are what a phone uses. A native Swift app was the plan before (§10) |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
 | Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain is a public page with a picture, which does not link or redirect to the collection, so a visitor is never led to the login screen |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
@@ -277,7 +282,7 @@ Each plant has two identifiers with different jobs:
 | Identifier | Example | Used for |
 |---|---|---|
 | Accession number | `LR2026-42/A` | Humans: printed on the label, typed into search |
-| UUID | `0193a7c2-5d1e-…` | Machines: QR code, links, the phone app; never typed |
+| UUID | `0193a7c2-5d1e-…` | Machines: QR code, links; never typed |
 | Legacy number | `2019-042`, `1187` | Finding plants by their old label |
 
 **QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
@@ -576,7 +581,7 @@ version control.
 | Label reading | Anthropic's API, optional; OpenAI's can be chosen instead (2026-12-12) | The only outside service used at the moment of use; off unless a key is set |
 | Maps | Leaflet + OpenStreetMap (planned) | Free, no account, no GIS server |
 | Labels and QR codes | CSV export only | Brother P-touch software lays out the label and draws the QR code |
-| API | Added when the Swift app starts | JSON over the same models; not built before it is needed |
+| API | Not built | It was to come with the Swift app, which is set aside (2026-12-13) |
 
 **Running locally:** one command (`python manage.py runserver`), data in a single
 `talisia.sqlite3` file. `manage.py backup_database` saves a safe copy of it.
@@ -587,9 +592,11 @@ reasonable choice there at this scale, with a nightly copy made by `manage.py
 backup_database`. Settings that differ between the Mac and the server are a few lines in
 `talisia.env`. The steps are in `DEPLOY.md`; `deploy/update.sh` brings the server up to date.
 
-**Swift app:** talks to the JSON API. Since connectivity is good, it can be a thin online
-client: scan QR, show plant, record a check, take a photo. UUID keys keep the
-option of offline support open without committing to it.
+**No phone app.** Until 2026-12-13 the plan was a native Swift app talking to a JSON API:
+a thin online client to scan a QR code, show the plant, record a check and take a photo.
+All of that is done by the web pages in the phone's browser, and the app is set aside
+(§10). UUID keys keep the option of an app, or of offline support, open without
+committing to it.
 
 ## 10. Phases
 
@@ -601,7 +608,7 @@ option of offline support open without committing to it.
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
 | 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not built. Position capture was built and taken out again on 2026-12-11; adding plants from the phone is the ordinary Add plant screen |
 | 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
-| 6 | Swift iPhone app | Not started |
+| 6 | Swift iPhone app | Set aside on 2026-12-13 for the foreseeable future; see *Principles, who it is for, and no phone app* |
 
 Phases 1 to 3 are in use at talisia.org, where the collection is being entered plant by
 plant through Add plant. The notes below record each piece as it was built; a summary of
@@ -1608,6 +1615,32 @@ the service can now be chosen.
   three of its five allowed tool calls, so the limit that suits Claude suits it too.
   What a lookup costs there was not measured; it read ten to twenty thousand tokens each.
 
+### Principles, who it is for, and no phone app (2026-12-13)
+
+Nothing was built. Three things about direction were written down, and one job was named
+for later.
+
+- **`PRINCIPLES.md` holds the pillars.** Three, in the author's words: *Phone Forward*
+  (made to be easy on a phone and checked there, usable on larger screens), *Small and
+  Nimble* (small, readable code, few dependencies, easy to change, able to run on a small
+  virtual server) and *Security and Privacy* (good practice against break-ins and loss of
+  data; as little personal information kept as possible, and that protected). They are
+  what a change is weighed against. The goals in §1 are older and more particular, and
+  stay as the working list under them.
+- **University greenhouse collections are the main focus,** because that is the kind of
+  collection the author knows. Until now the documents said only "small collections".
+  This says whose needs decide a question; it takes nothing out, and a small collection
+  of another kind can still use Talisia.
+- **No Swift phone app for the foreseeable future.** It was phase 6: a native app, with
+  a JSON API, once the web system was stable. The reason for setting it aside is how
+  easily the web application can be changed, which is worth a great deal while what the
+  collection needs is still being found out. The API was only ever for the app, so it is
+  set aside with it. Phones are served as the first pillar says: every page is laid out
+  for a phone first and checked in the iOS simulator. The app is put off, not ruled out.
+- **For later: a fresh look at the interface as a whole,** to see that the pages are not
+  becoming cluttered and that the core jobs are well supported. Not started, and nothing
+  about it is decided.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -1620,8 +1653,11 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for the plant list only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.
-- **The map** (phase 4; no positions are recorded), the **public catalogue** (phase 5; the plant page from a QR
-  code is built) and the **Swift app** with its API (phase 6).
+- **The map** (phase 4; no positions are recorded) and the **public catalogue** (phase 5;
+  the plant page from a QR code is built). The Swift app and its API (phase 6) are set
+  aside, not waiting to be built.
+- **A fresh look at the interface** for clutter and for how well it supports the core
+  jobs (2026-12-13).
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of
   existing pictures.
 

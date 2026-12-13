@@ -4,11 +4,11 @@
 
 **Every plant named, numbered and accounted for.**
 
-Talisia keeps the records of a living plant collection. It is made for small collections
-that teach: a greenhouse of around a thousand plants, with more growing outdoors, looked
-after by one person or a few. It is used from a phone among the plants and from a
-computer at a desk, runs on one small server or a laptop, and keeps everything in a single
-file.
+Talisia keeps the records of a living plant collection. It is made first for university
+greenhouse collections: a greenhouse of around a thousand plants, with more growing
+outdoors, looked after by one person or a few. It is used from a phone among the plants
+and from a computer at a desk, runs on one small server or a laptop, and keeps everything
+in a single file.
 
 It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
 version 0.2: young, still changing, and shaped so far by what that one collection needs.
@@ -24,8 +24,7 @@ version 0.2: young, still changing, and shaped so far by what that one collectio
 - **Brings in spreadsheets.** A collection that lives in a spreadsheet is imported as it
   is, old numbers and all, after a dry run that reports what the import would do.
 - **Takes inventory from a phone.** Scan a plant's QR code, or walk through a location
-  ticking off what is there. Each check goes into the plant's history, and the phone can
-  record where the plant stands.
+  ticking off what is there. Each check goes into the plant's history.
 - **Makes labels.** A file for a Brother P-touch label printer, with the plant's name,
   number and a QR code.
 - **Prints description cards.** A short paragraph about a plant, written for visitors, is
@@ -41,8 +40,9 @@ version 0.2: young, still changing, and shaped so far by what that one collectio
   can have parts that belong to different owners, each with letters of its own in its
   plants' numbers.
 
-Not built yet: a map of the outdoor plants, a public catalogue, and a phone app. The
-list is at the end of [DESIGN.md](DESIGN.md).
+Not built yet: a map of the outdoor plants and a public catalogue. The list is at the end
+of [DESIGN.md](DESIGN.md). There is no separate phone app, and none is planned for now:
+the pages are made for a phone first.
 
 ## How it is made
 
@@ -77,6 +77,7 @@ Then open <http://localhost:8000/collection/> and log in. The bare address,
 |---|---|
 | [USING.md](USING.md) | How to use each part: importing, adding plants, checking names, inventory, labels, photos, logins |
 | [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backups and updates |
+| [PRINCIPLES.md](PRINCIPLES.md) | The three principles behind the design: phone forward, small and nimble, security and privacy |
 | [DESIGN.md](DESIGN.md) | Why it is built the way it is, what has been built and when, and what has not |
 
 ## Licence
