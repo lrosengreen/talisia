@@ -5046,6 +5046,8 @@ class DescriptionCardTests(TestCase):
         self.assertContains(printed, "<i>Deppea</i> is in the coffee family")
         self.assertContains(printed, f'<p class="number">{self.accession.number}</p>', html=True)
         self.assertContains(printed, "@page { size: 6in 4in;")
+        # Safari cuts the top off a card, and the page says which browser to use.
+        self.assertContains(printed, "Print from Chrome or Firefox.")
 
         self.client.post(reverse("cards"), self.marks(printed))
         self.assertContains(self.client.get(reverse("cards")), "0 of 1 card to print")

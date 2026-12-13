@@ -1515,6 +1515,19 @@ for its name.
   already sets type well and already has the fonts. A description too long for its card
   is set in smaller type until it fits; nothing is cut off. That fitting is the one
   thing here that needs JavaScript.
+- **Known and left: Safari cuts the top off every card, so cards are printed from
+  Chrome or Firefox** (found 2026-12-12, on the first cards printed). The page asks for a page with
+  no margins, which is what lets a card fill its paper. Chrome and Firefox place it correctly.
+  Safari's print window pushed every card about 0.56 inches up, cutting off the heading
+  and leaving the foot blank. WebKit's print path, run outside Safari, does the same
+  when the paper has margins of its own: it takes the left and right margins from the
+  page but puts the paper's top and bottom margins back, and places the full-height page
+  that far up. There, a paper with margins of 0 is placed correctly; in Safari itself it
+  was not, so Safari adds something more that could not be seen from here. Nothing was
+  found that the page can say to make Safari place it properly, and a guess could only
+  be tried on the printer, a card at a time. So the page of cards says *Print from
+  Chrome or Firefox*, and so does `USING.md`. Printing the cards on letter paper with crop marks,
+  to be cut down, was the alternative offered and was not needed.
 - **Which cards need printing** follows the labels' idea, by another means. A label
   records the day it was exported and is put back by hand when something on it changes.
   A card records a mark (a hash) of everything it says: the accession number, both

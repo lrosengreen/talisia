@@ -356,9 +356,12 @@ with a description and a plant in the collection has a card.
 
 1. Choose *Show these cards for printing*. The cards open one under another, as they
    will print, one to a page.
-2. Choose *Print*. In the print window pick paper of 4 by 6 inches (landscape, 6 wide),
-   margins *None* and scale 100%, with headers and footers off. To make a file instead,
-   pick *Save as PDF* as the printer.
+2. Choose *Print*, in Chrome or Firefox. In the print window pick paper of 4 by 6
+   inches (landscape, 6 wide), margins *None* and scale 100%, with headers and footers
+   off, and one-sided. To make a file instead, pick *Save as PDF* as the printer.
+
+   Print from Chrome or Firefox. Safari cuts off the top of every card and leaves the foot blank,
+   whatever the paper's margins are set to; the page of cards says so too.
 3. When the cards have printed, choose *Mark as printed*. They leave the list until
    something on them changes.
 

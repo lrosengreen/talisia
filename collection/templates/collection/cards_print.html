@@ -17,6 +17,7 @@
   .bar button.yes { background: #2f6b45; color: #fff; font-weight: 600; }
   .bar a { color: #2f6b45; }
   .bar .muted { color: #555; }
+  .bar .note { color: #9a5b00; }
   .card {
     position: relative; width: 6in; height: 4in; margin: 14px auto; padding: .34in .42in .56in;
     overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
@@ -50,6 +51,7 @@
   <p><a href="{% url 'cards' %}">← Cards</a></p>
   {% if cards %}
   <p><strong>{{ cards|length }} card{{ cards|length|pluralize }}</strong>, each 6 inches wide and 4 high. In the print window choose paper of that size, no margins and 100% scale; <em>Save as PDF</em> there makes a file instead.</p>
+  <p class="note"><strong>Print from Chrome or Firefox.</strong> Safari cuts off the top of every card.</p>
   <div class="actions">
     <button type="button" class="yes" id="print">Print</button>
     {% if due %}
