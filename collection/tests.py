@@ -5045,7 +5045,7 @@ class DescriptionCardTests(TestCase):
         )
         self.assertContains(printed, "<i>Deppea</i> is in the coffee family")
         self.assertContains(printed, f'<p class="number">{self.accession.number}</p>', html=True)
-        self.assertContains(printed, "@page { size: 7in 5in;")
+        self.assertContains(printed, "@page { size: 6in 4in;")
 
         self.client.post(reverse("cards"), self.marks(printed))
         self.assertContains(self.client.get(reverse("cards")), "0 of 1 card to print")

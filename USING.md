@@ -346,7 +346,7 @@ group, search or filter the **Plants** list and choose *Label file for these*.
 
 A card is the description on paper, to stand beside the plants: the common name, the
 botanical name, a special conservation status, the description, and the accession number
-in small type at the foot. A card is 7 inches wide and 5 high, and there is one for an
+in small type at the foot. A card is 6 inches wide and 4 high, and there is one for an
 accession however many plants it has. The heading is green and the status red or
 yellow, as on the plant's page, so a colour printer is the one to use.
 
@@ -356,7 +356,7 @@ with a description and a plant in the collection has a card.
 
 1. Choose *Show these cards for printing*. The cards open one under another, as they
    will print, one to a page.
-2. Choose *Print*. In the print window pick paper of 5 by 7 inches (landscape, 7 wide),
+2. Choose *Print*. In the print window pick paper of 4 by 6 inches (landscape, 6 wide),
    margins *None* and scale 100%, with headers and footers off. To make a file instead,
    pick *Save as PDF* as the printer.
 3. When the cards have printed, choose *Mark as printed*. They leave the list until

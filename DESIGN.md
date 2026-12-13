@@ -1507,8 +1507,9 @@ for its name.
   a space beside it, as in `2 * 3`, is left as it is. Everything else in a description
   is shown as typed, never as HTML.
 - **A card is a page the browser prints,** not a file Talisia makes. *Cards* shows the
-  cards one to a page of 7 by 5 inches, and the browser's print window sends them to the
-  printer or, with *Save as PDF*, to a file. A PDF or Word file made on the server was
+  cards one to a page of 6 by 4 inches, the size of the index cards in use (first
+  built as 7 by 5, which was a mistake about the cards), and the browser's print window
+  sends them to the printer or, with *Save as PDF*, to a file. A PDF or Word file made on the server was
   considered: either needs another library and its own fonts for letters such as ō and
   ʻ, and a second description of the layout to keep in step with the first. The browser
   already sets type well and already has the fonts. A description too long for its card

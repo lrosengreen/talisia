@@ -931,7 +931,7 @@ def cards(request):
 @login_required
 @permission_required("collection.change_accession", raise_exception=True)
 def cards_print(request, pk=None):
-    """The cards themselves, one to a page 7 inches wide and 5 high, for the browser to
+    """The cards themselves, one to a page 6 inches wide and 4 high, for the browser to
     print or save as a PDF: those that are due, all of them, or one accession's."""
     if pk:
         # One card can be shown whatever has become of the plants: to see it, or replace it.
