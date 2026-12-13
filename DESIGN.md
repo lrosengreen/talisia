@@ -1702,6 +1702,22 @@ and the scrolling from the top bar to the job were counted.
   from a menu still needs Search; a menu that searched by itself was left alone, as a
   change to how the page behaves and not to how it is laid out.
 
+- **The name folds to one line in Add plant when the check has settled it.** After
+  Check name, seven boxes that Kew had already filled in stood between the name and the
+  first box anyone had to fill in. When the check finds the name as one Kew accepts, and
+  the author, family and native range are filled in, *The name* is now a line (the name,
+  its author, the family, the common name or *no common name*) with *Show the boxes*.
+  The boxes are still in the page and are saved as before. They stay out whenever there
+  is something to look at: a synonym, a name Kew does not know or has not placed, a
+  genus with no species, a name too long for a label, a form sent back with a mistake,
+  and details read from a label or taken from a list of old numbers (the first
+  inventory), which are there to be checked. `_name_settled` in `views.py` decides. A
+  missing common name does not keep the boxes out, because Kew never supplies one and
+  the fold would then never close for a new name; the line says so instead, and
+  *Missing… → No common name* finds such plants later. With this and the new order of
+  boxes, how many and where are on a phone's first screen after Check name. Edit is not
+  folded: there the name's boxes are what one came for.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

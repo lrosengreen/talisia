@@ -74,6 +74,13 @@
   .tag.warn { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 12px 0; }
   .panel h2 { margin-top: 0; }
+  /* A panel that folds to its heading and one line: The name, where a plant is added. */
+  details.foldable > summary { cursor: pointer; padding: 4px 0; }
+  details.foldable > summary h2 { display: inline; margin-right: 6px; }
+  details.foldable > summary .folded { color: var(--muted); }
+  details.foldable > summary .open-it { color: var(--accent); white-space: nowrap; }
+  details.foldable[open] > summary { margin-bottom: 6px; }
+  details.foldable[open] > summary .folded { display: none; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   button.act {
     font: inherit; color: var(--text); background: var(--panel); cursor: pointer;

@@ -868,6 +868,28 @@ class AddPlantTests(TestCase):
         data.update(changes)
         return data
 
+    def test_the_name_folds_to_one_line_when_the_check_has_settled_it(self):
+        folded, out = '<details class="panel foldable">', '<details class="panel foldable" open>'
+        page = self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis"})
+        self.assertContains(page, folded)
+        self.assertContains(page, "no common name")
+        # Its boxes are still in the page, filled in, and are saved with the rest.
+        self.assertContains(page, 'name="author" value="Hook.f."')
+        self.client.post(reverse("add_plant"), self.entry(name="welwitschia mirabilis"))
+        self.assertEqual(Taxon.objects.get(full_name="Welwitschia mirabilis").author, "Hook.f.")
+        # Anything in doubt keeps the boxes out: a synonym, a name Kew does not know, a
+        # genus with no species, and a name too long for a label, which wants a shorter one.
+        for name in ("Welwitschia bainesii", "Nonesuchia imaginaria", "Welwitschia sp.",
+                     "Welwitschia mirabilis 'A Cultivar With A Very Long Name'"):
+            self.assertContains(self.client.get(reverse("add_plant"), {"name": name}), out, msg_prefix=name)
+        # So does a blank among the boxes the check fills, here in a name recorded before.
+        Taxon.objects.filter(full_name="Welwitschia mirabilis").update(common_name="tree tumbo")
+        self.assertContains(self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis"}), "tree tumbo ·")
+        self.assertContains(self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis"}), folded)
+        # And a form sent back with a mistake in it shows everything.
+        again = self.client.post(reverse("add_plant"), self.entry(name="welwitschia mirabilis", count="0"))
+        self.assertContains(again, out)
+
     def test_name_is_checked_and_details_filled_in(self):
         page = self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis 'Big One'"})
         self.assertContains(page, "an accepted name")
@@ -2590,6 +2612,8 @@ class FirstInventoryTests(TestCase):
         self.assertContains(page, "none of that name is in Big house")
         add = self.client.get(entry["add"])
         self.assertContains(add, "Filled in from the list of old numbers, as LR500")
+        # What a list says is to be checked, so the name's boxes are never folded away here.
+        self.assertContains(add, '<details class="panel foldable" open>')
         initial = add.context["form"].initial
         self.assertEqual(
             (initial["full_name"], initial["source"], str(initial["date_acquired"]), initial["value"], initial["legacy_number"]),

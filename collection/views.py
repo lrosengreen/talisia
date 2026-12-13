@@ -1107,6 +1107,7 @@ def add_plant(request):
     new_locations = request.user.has_perm("collection.add_location")
     name = tidy_name(request.GET.get("name", ""))
     form = found = None
+    name_folded = False
     with_photos = request.user.has_perm("collection.add_photo")
     if request.method == "POST":
         form = AddPlantForm(request.POST, with_values=with_values, new_locations=new_locations)
@@ -1151,17 +1152,37 @@ def add_plant(request):
             form.fields["location"].help_text = (
                 "Where you put the last plant you added. Change it if this one is going somewhere else."
             )
+        name_folded = _name_settled(found, form)
     return render(request, "collection/add_plant.html", {
         "name": name,
         "label_reader": label_reader.available(),
         "ai": ai.service(),
         "form": form,
         "found": found,
+        "name_folded": name_folded,
         "with_photos": with_photos,
         "checklist": checklist.version(),
         "families": Family.objects.values_list("name", flat=True) if form else [],
         "sources": Source.objects.values_list("name", flat=True) if form else [],
     })
+
+
+def _name_settled(found, form):
+    """Whether Add plant shows The name folded away, as one line that opens.
+
+    It does when the name check found the name as one Kew accepts and filled in its boxes,
+    so that nothing there has to be looked at before saving. Anything unsure keeps the
+    boxes out: a synonym, a name Kew does not know or has not placed, a genus with no
+    species, a blank among the boxes the check fills, a name too long for a label, and
+    details read from a label or from a list of old numbers, which are there to be checked.
+    A common name is not something the check fills; the line says when there is none.
+    """
+    check = found.get("check")
+    return bool(
+        check and check.kind == "accepted" and not found.get("genus_only") and not found.get("label")
+        and all(form[name].value() for name in ("author", "family", "native_range"))
+        and not getattr(form.fields["label_name"], "wanted", False)
+    )
 
 
 # How long Add plant goes on suggesting the location of the plant added before.

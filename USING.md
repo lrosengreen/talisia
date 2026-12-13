@@ -59,7 +59,9 @@ report lists every such change.
 **Add plant** in the top bar is the way to enter a new plant. Type the scientific name,
 with any cultivar, and choose *Check name*. Talisia looks the name up in Kew's World
 Checklist of Vascular Plants and fills in the author, family, group and native range; all
-of them can be changed. Saving creates whatever is needed: the family, the name, the source
+of them can be changed. When Kew accepts the name and nothing about it is in doubt, *The
+name* is folded to one line, which says whether there is a common name; *Show the
+boxes* opens it. Saving creates whatever is needed: the family, the name, the source
 and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
 
 ### More plants for an accession
