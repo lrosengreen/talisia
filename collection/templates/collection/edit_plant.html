@@ -86,7 +86,7 @@
   <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
   <datalist id="name-list"></datalist>
-  <div class="actions">
+  <div class="actions savebar">
     <button class="act yes">{% if next %}Save and go back to the list{% else %}Save{% endif %}</button>
     <a href="{% if next %}{{ next }}{% else %}{{ plant.get_absolute_url }}{% endif %}" style="padding:10px 8px">Cancel</a>
   </div>

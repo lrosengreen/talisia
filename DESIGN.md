@@ -1638,8 +1638,35 @@ for later.
   set aside with it. Phones are served as the first pillar says: every page is laid out
   for a phone first and checked in the iOS simulator. The app is put off, not ruled out.
 - **For later: a fresh look at the interface as a whole,** to see that the pages are not
-  becoming cluttered and that the core jobs are well supported. Not started, and nothing
-  about it is decided.
+  becoming cluttered and that the core jobs are well supported. It was taken the same
+  day; see *A fresh look at the interface* below.
+
+### A fresh look at the interface (2026-12-13)
+
+The look asked for under *Principles* above was taken the same day. Every page was opened
+at phone size in the iOS simulator and at desktop size, and for each core job the taps
+and the scrolling from the top bar to the job were counted.
+
+- **The core jobs,** as the author counts them: finding a plant, adding a plant, the
+  inventory check (by QR code or by place), adding photos, making labels, editing a plant
+  and filling in what plants lack, to-do jobs, and printing description cards. Labels and
+  cards are made at a desk, on a larger screen; the other six are judged on a phone first.
+- **What it found.** The pages are not cluttered. Checking, photos, labels and cards
+  needed nothing. What stood in the way on a phone was the length of the two forms, Add
+  plant and Edit (22 and 23 boxes, more than three screens each, with the button at the
+  very end), and a few controls that were small or badly placed.
+- **Ten changes were proposed and seven chosen.** They are listed below as they were
+  built, each as a commit of its own so that any one can be taken back. Nothing was
+  removed: every change is to where a thing is put or how it is shown. Left for later:
+  a To do box that wraps a long job, the name as a link beside the number in lists, and
+  moving *Count checks made since* to the foot of the Check page.
+- **Save stays within reach.** On Add plant and Edit the row with the button (*Add to
+  the collection*, *Save*) sticks to the foot of the screen for as long as the form is
+  on it (`.savebar` in `base.html`). Before, saving meant scrolling to the end of the
+  form: about 2,400 pixels down on a phone. It is the same at every width, since the
+  forms are longer than a laptop's screen too. Safari's own toolbar sits below it, not
+  over it (checked in the simulator), and while the keyboard is up the row is behind
+  the keyboard, where it is out of the way of typing.
 
 ### Not built yet
 
@@ -1656,8 +1683,8 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 - **The map** (phase 4; no positions are recorded) and the **public catalogue** (phase 5;
   the plant page from a QR code is built). The Swift app and its API (phase 6) are set
   aside, not waiting to be built.
-- **A fresh look at the interface** for clutter and for how well it supports the core
-  jobs (2026-12-13).
+- **The rest of the fresh look at the interface** (2026-12-13): the three changes it
+  proposed that were not chosen, listed under that heading above.
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of
   existing pictures.
 

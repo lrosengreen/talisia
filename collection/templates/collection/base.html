@@ -103,6 +103,10 @@
   .entry .help { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .entry .help.wanted { font-size: 13px; color: var(--warn); }  /* something is being asked for */
   .entry .error { font-size: 13px; color: var(--bad); margin-top: 2px; }
+  /* The row with a long form's Save button stays at the foot of the screen for as long as
+     the form is on it, so that saving never means scrolling to the end first. */
+  .savebar { position: sticky; bottom: 0; z-index: 1; margin: 0 -16px; padding: 10px 16px;
+             background: var(--bg); border-top: 1px solid var(--line); }
   .found { border-left: 4px solid var(--accent); }
   .found.unsure { border-left-color: var(--warn); }
   .photo-button {
