@@ -4,13 +4,16 @@
 {% block content %}
 <p class="muted"><a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a></p>
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="muted" style="font-size:15px;font-weight:400">{{ taxon.author }}</span>{% endif %}</h1>
-<p>
+<p class="plant-head">
   <strong>{{ plant.number }}</strong>
   <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
-  {% if perms.collection.change_plant %}· <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
-  {% if perms.collection.add_plant %}· <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
-  {% if several and perms.collection.change_plant %}· <a href="{% url 'transfer_plant' plant.pk %}">Transfer</a>{% endif %}
-  · <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
+  {# On a phone these get a line of their own and the height of a finger; see base.html. #}
+  <span class="plant-links">
+  {% if perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
+  {% if perms.collection.add_plant %}<span class="dot">·</span> <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
+  {% if several and perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'transfer_plant' plant.pk %}">Transfer</a>{% endif %}
+  <span class="dot">·</span> <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
+  </span>
 </p>
 
 {% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" or plant.status == "unknown" %}

@@ -1685,6 +1685,13 @@ and the scrolling from the top bar to the job were counted.
   plant. Subcollection stays first because it decides the number. No box was added or
   taken away, and Edit keeps its own order, since it is laid out by record.
 
+- **The links on a plant's page have room for a finger.** *Edit*, *Add plants to this
+  accession*, *Transfer* and *Public page* were a run of words with dots between, 18
+  pixels high, and *Edit*, the way into a core job, was 26 wide. On a phone they now get
+  a line of their own under the number, apart from one another, each 44 pixels high.
+  With all four they take two lines, which moves the check panel down by about 60
+  pixels; *Here* is still on the first screen. At desk width nothing has changed.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

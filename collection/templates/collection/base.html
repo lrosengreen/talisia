@@ -146,6 +146,12 @@
     header.site nav.folds.open .desk {
       display: block; flex: 0 0 100%; border-top: 1px solid var(--line); box-shadow: none;
     }
+    /* The links under a plant's name (Edit and the rest) were a run of words 18 pixels
+       high. On a phone they get a line of their own, apart, each the height of a finger. */
+    .plant-head { margin-bottom: 4px; }
+    .plant-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
+    .plant-links .dot { display: none; }
+    .plant-links a { padding: 11px 0; min-width: 44px; }
     /* iPhones zoom the page when a field with smaller text is tapped. */
     input, select, textarea { font-size: 16px !important; }
   }
