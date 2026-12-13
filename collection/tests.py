@@ -1,10 +1,11 @@
+import importlib.util
 import io
 import os
 import sqlite3
 import tempfile
 from datetime import date, timedelta
 from types import SimpleNamespace
-from unittest import mock
+from unittest import mock, skipUnless
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 from django.utils import timezone
 
-from . import checklist, conservation, label_reader, logins
+from . import ai, checklist, conservation, label_reader, logins
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
 from .models import (
@@ -1014,14 +1015,12 @@ def photo_file(size=(3000, 2000), name="label.png"):
     return SimpleUploadedFile(name, data.getvalue(), content_type="image/png")
 
 
-def reply(stop_reason="end_turn", **fields):
-    """A stand-in for Claude's response: no test here calls the real service."""
+def reply(declined=False, **fields):
+    """A stand-in for what ai.py's call to the service returns, a reading and the whole
+    response: no test here calls the real service."""
     blank = dict.fromkeys(label_reader.LabelReading.model_fields, "")
-    reading = None if stop_reason == "refusal" else label_reader.LabelReading(**{**blank, **fields})
-    return SimpleNamespace(
-        parsed_output=reading, stop_reason=stop_reason, model="test-model",
-        usage=SimpleNamespace(input_tokens=1, output_tokens=1),
-    )
+    reading = None if declined else label_reader.LabelReading(**{**blank, **fields})
+    return reading, SimpleNamespace(model="test-model", usage=SimpleNamespace(input_tokens=1, output_tokens=1))
 
 
 @override_settings(DATA_DIR=KEW_FOLDER)
@@ -1041,7 +1040,8 @@ class LabelReaderTests(TestCase):
         self.client.force_login(self.adder)
         # A key that is not real, and a guarantee that the real service is never called.
         env = mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key-not-real"})
-        self.ask = mock.patch.object(label_reader, "ask", return_value=reply()).start()
+        self.ask = mock.Mock(return_value=reply())
+        mock.patch.dict(ai._ASK, {("anthropic", "read"): self.ask, ("openai", "read"): self.ask}).start()
         env.start()
         self.addCleanup(mock.patch.stopall)
 
@@ -1052,15 +1052,15 @@ class LabelReaderTests(TestCase):
     def test_photo_is_shrunk_and_sent_as_jpeg(self):
         from PIL import Image
         self.read(scientific_name="Talisia princeps")
-        sent = Image.open(io.BytesIO(self.ask.call_args.args[0]))
+        sent = Image.open(io.BytesIO(self.ask.call_args.args[4]))
         self.assertEqual((sent.format, max(sent.size)), ("JPEG", label_reader.LONGEST_SIDE))
 
     def test_price_and_date_are_only_used_when_sensible(self):
-        reading = reply(price="$1,014.95", date="2024-03-14").parsed_output
+        reading = reply(price="$1,014.95", date="2024-03-14")[0]
         self.assertEqual((reading.value, reading.acquired.isoformat()), (Decimal("1014.95"), "2024-03-14"))
-        odd = reply(price="call for price", date="spring 2024").parsed_output
+        odd = reply(price="call for price", date="spring 2024")[0]
         self.assertEqual((odd.value, odd.acquired), (None, None))
-        self.assertIsNone(reply(date="2999-01-01").parsed_output.acquired)
+        self.assertIsNone(reply(date="2999-01-01")[0].acquired)
 
     def test_reading_fills_the_form_and_the_name_is_still_checked(self):
         response = self.read(
@@ -1156,9 +1156,61 @@ class LabelReaderTests(TestCase):
             self.client.post(reverse("read_label"), {"photo": photo_file()})
             self.assertContains(self.client.get(reverse("add_plant")), words)
         self.ask.side_effect = None
-        self.ask.return_value = reply(stop_reason="refusal")
+        self.ask.return_value = reply(declined=True)
         self.client.post(reverse("read_label"), {"photo": photo_file()})
         self.assertContains(self.client.get(reverse("add_plant")), "could not be read from that photo")
+
+    def test_another_service_can_be_chosen(self):
+        page = self.client.get(reverse("add_plant"))
+        self.assertContains(page, "The photo is sent to Anthropic&#x27;s Claude to be read.")
+        with override_settings(AI_SERVICE="openai"):
+            # Claude's key is no use to it, so nothing is offered until it has its own.
+            self.assertNotContains(self.client.get(reverse("add_plant")), "Or photograph the label")
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test-key-not-real"}):
+                page = self.client.get(reverse("add_plant"))
+                self.assertContains(page, "The photo is sent to OpenAI&#x27;s GPT to be read.")
+                self.assertEqual(ai.key_name(), "OPENAI_API_KEY")
+
+    @skipUnless(importlib.util.find_spec("openai"), "the openai package is installed only where it is used")
+    def test_the_other_service_reads_a_label_and_its_failures_are_explained(self):
+        import httpx2
+        import openai
+        request = httpx2.Request("POST", "https://api.openai.com/v1/responses")
+        with override_settings(AI_SERVICE="openai"), mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test-key-not-real"}):
+            response = self.read(scientific_name="Talisia princeps")
+            self.assertRedirects(response, reverse("add_plant") + "?name=Talisia+princeps&label=1", fetch_redirect_response=False)
+            self.assertIs(self.ask.call_args.args[0], openai)
+            self.assertEqual(self.ask.call_args.args[1], ai.SERVICES["openai"]["model"])
+            for problem, words in [
+                (openai.APITimeoutError(request=request), "took too long"),
+                (openai.RateLimitError("no credit", response=httpx2.Response(429, request=request), body=None), "is busy"),
+                (openai.AuthenticationError("bad key", response=httpx2.Response(401, request=request), body=None), "API key was not accepted"),
+            ]:
+                self.ask.side_effect = problem
+                self.client.post(reverse("read_label"), {"photo": photo_file()})
+                self.assertContains(self.client.get(reverse("add_plant")), words)
+
+    def test_what_is_sent_to_the_other_service(self):
+        """The call itself, with a stand-in for OpenAI's client that keeps what it is given."""
+        sent = {}
+
+        def parse(**details):
+            sent.update(details)
+            return SimpleNamespace(status=sent.pop("status", "completed"), output_parsed="the answer")
+
+        client = SimpleNamespace(OpenAI=lambda **options: SimpleNamespace(responses=SimpleNamespace(parse=parse)))
+        found, _ = ai._openai_read(client, "a-model", "Instructions.", "Read this.", b"jpeg", label_reader.LabelReading)
+        self.assertEqual(found, "the answer")
+        self.assertEqual((sent["model"], sent["instructions"], sent["text_format"]), ("a-model", "Instructions.", label_reader.LabelReading))
+        picture, words = sent["input"][0]["content"]
+        self.assertEqual(picture, {"type": "input_image", "image_url": "data:image/jpeg;base64,anBlZw=="})
+        self.assertEqual(words, {"type": "input_text", "text": "Read this."})
+
+        found, _ = ai._openai_search(client, "a-model", "Instructions.", "What of Talisia?", conservation.Finding, 5)
+        self.assertEqual(found, "the answer")
+        self.assertEqual((sent["input"], sent["tools"], sent["max_tool_calls"]), ("What of Talisia?", [{"type": "web_search"}], 5))
+        sent["status"] = "incomplete"  # cut short: whatever came back is not an answer
+        self.assertIsNone(ai._openai_search(client, "a-model", "Instructions.", "What of Talisia?", conservation.Finding, 5)[0])
 
     def test_bad_uploads(self):
         self.client.post(reverse("read_label"), {})
@@ -3970,7 +4022,22 @@ class ConservationTests(TestCase):
         self.assertContains(page, "Looking up 2 names in the background, one at a time with a pause between")
         # Without a key the page says why there is no button.
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
-            self.assertContains(self.client.get(reverse("conservation")), "needs an Anthropic API key")
+            self.assertContains(self.client.get(reverse("conservation")), "needs an API key for Anthropic&#x27;s Claude")
+
+    def test_a_lookup_asks_the_service_chosen_and_explains_a_failure(self):
+        response = SimpleNamespace(model="test-model", usage=SimpleNamespace(input_tokens=1, output_tokens=1))
+        ask = mock.Mock(return_value=(self.found, response))
+        with mock.patch.dict(ai._ASK, {("anthropic", "search"): ask}), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            self.assertEqual(conservation.look_up("Wollemia nobilis", "Araucariaceae"), self.found)
+            model, instructions, question, answer, searches = ask.call_args.args[1:]
+            self.assertEqual(question, "What is the conservation status of Wollemia nobilis (Araucariaceae)?")
+            self.assertEqual((answer, searches), (conservation.Finding, conservation.SEARCHES))
+            ask.return_value = (None, response)
+            with self.assertRaisesMessage(conservation.LookupFailed, "No answer came back"):
+                conservation.look_up("Wollemia nobilis")
+        with override_settings(AI_SERVICE="openai"), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            with self.assertRaisesMessage(conservation.LookupFailed, "not set up"):  # it has no key of its own
+                conservation.look_up("Wollemia nobilis")
 
     def test_the_command_goes_through_the_names_and_carries_on_after_a_failure(self):
         out = io.StringIO()

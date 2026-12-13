@@ -573,7 +573,7 @@ version control.
 | Pages | Server-rendered Django templates, laid out for phones first | No separate front-end build; a few lines of script where they help |
 | Name lookup | A separate SQLite file built from Kew's checklist | Rebuilt at will; never mixed with the collection's own data |
 | Photos | Pillow; files in a folder beside the database | Reduced on arrival, so storage stays small |
-| Label reading | Anthropic's API, optional | The only outside service used at the moment of use; off unless a key is set |
+| Label reading | Anthropic's API, optional; OpenAI's can be chosen instead (2026-12-12) | The only outside service used at the moment of use; off unless a key is set |
 | Maps | Leaflet + OpenStreetMap (planned) | Free, no account, no GIS server |
 | Labels and QR codes | CSV export only | Brother P-touch software lays out the label and draws the QR code |
 | API | Added when the Swift app starts | JSON over the same models; not built before it is needed |
@@ -1562,6 +1562,51 @@ for its name.
   there is left alone unless `--replace` is given. It reports only, unless `--save` is
   given, like the other commands that change many records. It was built for the first
   load from the Word files and stays for the next batch written outside Talisia.
+
+### A choice of AI service (2026-12-12)
+
+Reading a label photo and looking up a conservation status were written for Anthropic's
+Claude alone. Someone else running Talisia may have an account with another company, so
+the service can now be chosen.
+
+- **One setting.** `TALISIA_AI_SERVICE` in `talisia.env` is `anthropic` or `openai`.
+  Without the line it is `anthropic`, so a computer set up before this, the server
+  included, goes on as it was with nothing changed. Each service has its own key line,
+  `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and only the key of the service chosen counts:
+  with `openai` chosen and no OpenAI key, neither feature is offered, even if an
+  Anthropic key is there. One service does both jobs; choosing one per job was not
+  wanted and would be a second setting.
+- **Where the code is.** `collection/ai.py` holds the calls, two per service (show it a
+  photo; have it search the web), and turns each service's errors into one small set of
+  reasons (`key`, `permission`, `busy`, `slow`, `unreachable`, `other`, `nothing`).
+  `label_reader.py` and `conservation.py` keep the instructions, the fields of the answer
+  and the words shown to people, and no longer know which service answers. Both services
+  get the same instructions and the same fields, so what is saved has the same shape
+  whichever is used.
+- **Models.** Claude is `claude-opus-5-5`, as before, with its call unchanged. OpenAI is
+  `gpt-6.3-astra`, the one its documentation says to start with, through its Responses
+  API with its own web search. The model is a constant in `ai.py`, not a setting: it
+  changes with the code that calls it.
+- **The pages say which.** Add plant says where the photo is sent, and the Conservation
+  page who looks a status up, by the name of the service in use.
+- **OpenAI's package is not in `requirements.txt`.** It is installed by hand where it is
+  used, so the server, which stays with Claude, does not carry it. Choosing `openai`
+  without the package stops Talisia at start-up with a message saying what to install.
+- **Tests** run as with Anthropic whatever the computer's `talisia.env` says, and with
+  its keys blanked, so they cannot call either service. (Before the keys were blanked, a
+  new test did make a real OpenAI lookup on a Mac that had a key: the reason for the rule.) The test that uses OpenAI's own error classes is skipped where its
+  package is not installed.
+- **Google's Gemini: not built.** It was asked about as a possibility. Its API was
+  replaced this year (the *Interactions* API), there was no key to try it with, and a
+  service that has never once been run would be a guess. It would be one more entry in
+  `SERVICES` and two more functions in `ai.py`; its errors are named differently from the
+  other two, so they would need their own translation there.
+- **Tried against OpenAI itself** the same day, on a development Mac, outside the
+  database: a made-up label was read correctly in about four seconds, and three lookups
+  (*Wollemia nobilis*, *Dudleya stolonifera*, *Hoya kerrii*) each gave a sensible answer
+  in six to twelve seconds, the last correctly reporting no listing. Each used one to
+  three of its five allowed tool calls, so the limit that suits Claude suits it too.
+  What a lookup costs there was not measured; it read ten to twenty thousand tokens each.
 
 ### Not built yet
 

@@ -136,6 +136,18 @@ This needs an Anthropic API key, from <https://platform.claude.com>, in a file n
 Git ignores that file. Never put the key anywhere else in the project. Without a key the
 option to photograph a label is simply not shown, and no conservation status is looked up.
 
+To use OpenAI's GPT for both instead of Claude, install its package once:
+
+    .venv/bin/pip install "openai>=3,<4"
+
+and put these two lines in `talisia.env`, with a key from <https://platform.openai.com>:
+
+    TALISIA_AI_SERVICE=openai
+    OPENAI_API_KEY=your-key-here
+
+Then stop Talisia and start it again. To go back to Claude, put a `#` in front of the
+first of the two lines. The pages say which service is in use.
+
 ## Checking names against Kew
 
 Add plant and Edit check a name as it is typed. That needs a lookup file that is built once, and again whenever you want Kew's
@@ -273,7 +285,7 @@ made on the other as well.
 ## Conservation status
 
 Talisia looks up whether a species is endangered, threatened or
-rare by asking Claude, which searches the web (the IUCN Red List, the US Endangered
+rare by asking Claude (or the AI service chosen instead), which searches the web (the IUCN Red List, the US Endangered
 Species Act, then national and state lists) and reports the most serious listing with the
 page it found it on. This happens by itself, in the background, when a name new to the
 collection is added, and the answer is saved as found. A special status is shown on the
@@ -290,7 +302,7 @@ half a minute between one search and the next, so 100 take about two hours; only
 batch runs at a time. Each lookup uses a few cents of API credit.
 A status that comes in with an imported spreadsheet is not taken on trust: it is kept as
 what the spreadsheet said, and the name is looked up before the others.
-It needs the same Anthropic API key as reading labels (see *Reading a label from a
+It needs the same API key as reading labels (see *Reading a label from a
 photo*); without one nothing is looked up.
 
 ## Locations
@@ -400,13 +412,14 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/checklist.py` | Looking names up in the Kew checklist |
 | `collection/family_groups.py` | Which group each plant family belongs to |
 | `collection/forms.py` | The Add plant form |
-| `collection/label_reader.py` | Reading a photographed label with Claude |
+| `collection/label_reader.py` | Reading a photographed label |
+| `collection/ai.py` | The calls to the AI service that reads labels and looks up conservation status: Claude, or OpenAI's GPT |
 | `collection/photos.py` | Saving photos of plants |
 | `collection/visitor_photos.py` | Temporary: a photo added from a plant's public page, with no login |
 | `photos/` | The photo files themselves. Never in git |
 | `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, for trying things out on real data. See `DEPLOY.md` |
 | `collection/logins.py` | Making password guessers wait |
-| `talisia.env` | Settings and secrets for this computer, such as the Anthropic API key. Never in git |
+| `talisia.env` | Settings and secrets for this computer, such as the API key of the AI service. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |

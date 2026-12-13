@@ -1,28 +1,23 @@
-"""Reading a photographed plant label with Claude.
+"""Reading a photographed plant label with an AI service.
 
-A photo of a nursery tag or pot label goes to Anthropic's API, which returns what is
-written on it as a few named fields. Add plant uses those to fill in its form. The
-photo is not stored by Talisia.
+A photo of a nursery tag or pot label goes to the AI service (Anthropic's Claude unless
+another is chosen; see ai.py), which returns what is written on it as a few named fields.
+Add plant uses those to fill in its form. The photo is not stored by Talisia.
 
-This needs an Anthropic API key in the environment, as ANTHROPIC_API_KEY. On a server
-that is one line in talisia.env. Without a key the feature is simply not offered.
+This needs the service's API key, which on a server is one line in talisia.env. Without
+a key the feature is simply not offered.
 """
 
-import base64
 import io
-import logging
-import os
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-import anthropic
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
-log = logging.getLogger(__name__)
+from . import ai
 
-MODEL = "claude-opus-5-5"
 LONGEST_SIDE = 1568      # pixels; larger photos are shrunk before sending
 MAX_UPLOAD = 20_000_000  # bytes
 
@@ -77,8 +72,20 @@ class LabelError(Exception):
     """The label could not be read. The message is written for the person at the screen."""
 
 
+# What the person at the screen is told when the service gives no answer (see ai.Failed).
+PROBLEMS = {
+    "key": "Reading labels is not working: the API key was not accepted. Tell the administrator.",
+    "permission": "Reading labels is not working: the API account is not allowed to do this. Tell the administrator.",
+    "busy": "The label reader is busy. Wait a moment and try again.",
+    "slow": "Reading the label took too long. Try again, or type the name.",
+    "unreachable": "The label reader could not be reached. Try again, or type the name.",
+    "other": "The label could not be read just now. Try again, or type the name.",
+    "nothing": "The label could not be read from that photo. Try again, or type the name.",
+}
+
+
 def available():
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return ai.available()
 
 
 def prepare(photo):
@@ -94,32 +101,6 @@ def prepare(photo):
     return out.getvalue()
 
 
-def ask(jpeg):
-    """Send the photo to Claude and return the whole response."""
-    client = anthropic.Anthropic(timeout=22.0, max_retries=0)
-    return client.beta.messages.parse(
-        model=MODEL,
-        max_tokens=16000,
-        # If Claude's safety filters wrongly decline a request, retry it on the model
-        # Anthropic recommends, within the same call.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "low"},
-        system=INSTRUCTIONS,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "image", "source": {
-                    "type": "base64", "media_type": "image/jpeg",
-                    "data": base64.standard_b64encode(jpeg).decode("ascii"),
-                }},
-                {"type": "text", "text": "Read this plant label."},
-            ],
-        }],
-        output_format=LabelReading,
-    )
-
-
 def read(photo):
     """What the label in an uploaded photo says, as a LabelReading."""
     if not available():
@@ -128,26 +109,6 @@ def read(photo):
         raise LabelError("That photo is too large. Try again with a smaller one.")
     jpeg = prepare(photo)
     try:
-        response = ask(jpeg)
-    except anthropic.AuthenticationError:
-        log.error("Label reading: the Anthropic API key was rejected.")
-        raise LabelError("Reading labels is not working: the API key was not accepted. Tell the administrator.")
-    except anthropic.PermissionDeniedError as problem:
-        log.error("Label reading: permission denied: %s", problem.message)
-        raise LabelError("Reading labels is not working: the API account is not allowed to do this. Tell the administrator.")
-    except anthropic.RateLimitError:
-        raise LabelError("The label reader is busy. Wait a moment and try again.")
-    except anthropic.APITimeoutError:
-        raise LabelError("Reading the label took too long. Try again, or type the name.")
-    except anthropic.APIConnectionError:
-        raise LabelError("The label reader could not be reached. Try again, or type the name.")
-    except anthropic.APIStatusError as problem:
-        log.error("Label reading failed (%s): %s", problem.status_code, problem.message)
-        raise LabelError("The label could not be read just now. Try again, or type the name.")
-
-    if response.stop_reason == "refusal" or response.parsed_output is None:
-        log.warning("Label reading: no result (stop reason %s).", response.stop_reason)
-        raise LabelError("The label could not be read from that photo. Try again, or type the name.")
-    usage = response.usage
-    log.info("Label read with %s: %s tokens in, %s out.", response.model, usage.input_tokens, usage.output_tokens)
-    return response.parsed_output
+        return ai.read_photo(INSTRUCTIONS, "Read this plant label.", jpeg, LabelReading)
+    except ai.Failed as problem:
+        raise LabelError(PROBLEMS[problem.why])

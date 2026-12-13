@@ -1,9 +1,10 @@
-"""Looking up a plant's conservation status with Claude.
+"""Looking up a plant's conservation status with an AI service.
 
 Whether a species is endangered is not in the Kew checklist, and no single list covers it:
 the IUCN Red List is global, the US Endangered Species Act is a law, and states keep lists
-of their own. So Talisia asks Claude, which searches the web for the species' current
-listing and reports the most serious one, with the page it was found on.
+of their own. So Talisia asks an AI service (Anthropic's Claude unless another is chosen;
+see ai.py), which searches the web for the species' current listing and reports the most
+serious one, with the page it was found on.
 
 The answer is saved without anyone checking it first, and shown on the plant's public
 page. Staff can correct it on the Edit page; the page it came from is kept so that they
@@ -17,31 +18,28 @@ A status that comes in with a spreadsheet is not taken on trust. It is kept besi
 as what the spreadsheet said, for anyone who wants to compare, and the name is looked up
 like any other, before the others.
 
-This needs an Anthropic API key in the environment, as ANTHROPIC_API_KEY, like reading
-labels does. Without a key nothing is looked up.
+This needs the service's API key, like reading labels does. Without a key nothing is
+looked up.
 """
 
 import fcntl
 import logging
-import os
 import re
 import threading
 import time
 
-import anthropic
 from django.conf import settings
 from django.db import connections, transaction
 from django.db.models import Case, IntegerField, When
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
+from . import ai
 from .models import Taxon
 
 log = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-5"
-SEARCHES = 5       # the most web searches for one name
-CONTINUATIONS = 3  # how often a long search may be picked up again
+SEARCHES = 5  # the most web searches for one name
 # Seconds between one name's search and the next in a batch, so that a long batch asks
 # little of the sites it reads: with the search itself, about one name a minute.
 PAUSE = 30
@@ -117,8 +115,20 @@ class LookupFailed(Exception):
     """The lookup could not be done. The message is written for the person at the screen."""
 
 
+# What the person at the screen is told when the service gives no answer (see ai.Failed).
+PROBLEMS = {
+    "key": "The API key was not accepted. Tell the administrator.",
+    "permission": "The API account is not allowed to do this. Tell the administrator.",
+    "busy": "The service is busy. Try again in a while.",
+    "slow": "The lookup took too long. Try again.",
+    "unreachable": "The service could not be reached. Try again.",
+    "other": "The lookup did not work just now. Try again.",
+    "nothing": "No answer came back. Try again.",
+}
+
+
 def available():
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return ai.available()
 
 
 def in_turn(names):
@@ -141,63 +151,15 @@ def has_species(taxon):
     )
 
 
-def ask(name, family=""):
-    """Ask Claude about one species and return the whole response."""
-    client = anthropic.Anthropic(timeout=240.0, max_retries=2)
-    question = f"What is the conservation status of {name}" + (f" ({family})" if family else "") + "?"
-    messages = [{"role": "user", "content": question}]
-    for _ in range(CONTINUATIONS + 1):
-        response = client.beta.messages.parse(
-            model=MODEL,
-            max_tokens=16000,
-            # If Claude's safety filters wrongly decline a request, retry it on the model
-            # Anthropic recommends, within the same call.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": "medium"},
-            system=INSTRUCTIONS,
-            tools=[{"type": "web_search_20260209", "name": "web_search", "max_uses": SEARCHES}],
-            messages=messages,
-            output_format=Finding,
-        )
-        if response.stop_reason != "pause_turn":
-            break
-        # A long search stops part-way. Sending it back as it is makes the server go on.
-        messages = [messages[0], {"role": "assistant", "content": response.content}]
-    return response
-
-
 def look_up(name, family=""):
     """The conservation status of a species, as a Finding."""
     if not available():
         raise LookupFailed("Looking up conservation status is not set up on this computer.")
+    question = f"What is the conservation status of {name}" + (f" ({family})" if family else "") + "?"
     try:
-        response = ask(name, family)
-    except anthropic.AuthenticationError:
-        log.error("Conservation lookup: the Anthropic API key was rejected.")
-        raise LookupFailed("The API key was not accepted. Tell the administrator.")
-    except anthropic.PermissionDeniedError as problem:
-        log.error("Conservation lookup: permission denied: %s", problem.message)
-        raise LookupFailed("The API account is not allowed to do this. Tell the administrator.")
-    except anthropic.RateLimitError:
-        raise LookupFailed("The service is busy. Try again in a while.")
-    except anthropic.APITimeoutError:
-        raise LookupFailed("The lookup took too long. Try again.")
-    except anthropic.APIConnectionError:
-        raise LookupFailed("The service could not be reached. Try again.")
-    except anthropic.APIStatusError as problem:
-        log.error("Conservation lookup failed (%s): %s", problem.status_code, problem.message)
-        raise LookupFailed("The lookup did not work just now. Try again.")
-
-    if response.stop_reason != "end_turn" or response.parsed_output is None:
-        log.warning("Conservation lookup of %s: no result (stop reason %s).", name, response.stop_reason)
-        raise LookupFailed("No answer came back. Try again.")
-    usage = response.usage
-    log.info(
-        "Conservation status of %s looked up with %s: %s tokens in, %s out.",
-        name, response.model, usage.input_tokens, usage.output_tokens,
-    )
-    return response.parsed_output
+        return ai.search(INSTRUCTIONS, question, Finding, SEARCHES)
+    except ai.Failed as problem:
+        raise LookupFailed(PROBLEMS[problem.why])
 
 
 def record(taxon):

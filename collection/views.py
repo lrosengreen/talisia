@@ -27,7 +27,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
+from . import ai, checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
 from .family_groups import group_for
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
@@ -522,6 +522,7 @@ def conservation_page(request):
         "claims_waiting": waiting.exclude(conservation_claimed="").count(),
         "may_look_up": may_look_up,
         "available": conservation.available() and settings.CONSERVATION_LOOKUPS,
+        "ai": ai.service(),
         "at_once": LOOKUPS_AT_ONCE,
         "running": conservation.running(),
         "pause": conservation.PAUSE,
@@ -1141,6 +1142,7 @@ def add_plant(request):
     return render(request, "collection/add_plant.html", {
         "name": name,
         "label_reader": label_reader.available(),
+        "ai": ai.service(),
         "form": form,
         "found": found,
         "with_photos": with_photos,

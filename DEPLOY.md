@@ -135,6 +135,9 @@ add this line with your key, then save (Ctrl-O, Enter) and leave (Ctrl-X):
 
     ANTHROPIC_API_KEY=your-key-here
 
+(OpenAI's GPT can do both jobs instead of Anthropic's Claude; see *Reading a label from a
+photo* in `USING.md`.)
+
 Make the file readable only by Talisia, and restart Talisia if it is already running:
 
     sudo chmod 600 /srv/talisia/app/talisia.env

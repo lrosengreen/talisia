@@ -2,14 +2,14 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 
-from collection import choices, conservation
+from collection import ai, choices, conservation
 from collection.models import Taxon
 
 
 class Command(BaseCommand):
     help = (
         "Look up the conservation status of names that have not been looked up yet, one "
-        "after another with a pause between. Each uses a few cents of Anthropic API credit. "
+        "after another with a pause between. Each uses a few cents of API credit. "
         "Stop it with Control-C at any time; what has been found is kept, and running it "
         "again goes on from there."
     )
@@ -27,7 +27,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, limit, **options):
         if not conservation.available():
-            raise CommandError("There is no ANTHROPIC_API_KEY, so nothing can be looked up.")
+            raise CommandError(f"There is no {ai.key_name()}, so nothing can be looked up.")
         names = Taxon.objects.select_related("family").filter(conservation_checked__isnull=True)
         if not options["all"]:
             names = names.filter(accessions__plants__status__in=choices.IN_COLLECTION).distinct()

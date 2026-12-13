@@ -5,3 +5,5 @@ whitenoise>=6.6
 # Reading label photos: the Anthropic API client and an image library.
 anthropic>=2,<3
 pillow>=11
+# Only where TALISIA_AI_SERVICE=openai, and then installed by hand, so that a computer
+# that uses Claude does without it:   .venv/bin/pip install "openai>=3,<4"

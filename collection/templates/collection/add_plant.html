@@ -22,7 +22,7 @@
     <button class="act" id="label-send">Read the label</button>
   </div>
   <p class="note" id="label-problem" hidden></p>
-  <p class="muted" style="font-size:13px;margin-bottom:0">The photo is sent to Anthropic's Claude to be read. Talisia does not keep it.</p>
+  <p class="muted" style="font-size:13px;margin-bottom:0">The photo is sent to {{ ai.name }} to be read. Talisia does not keep it.</p>
 </form>
 {% endif %}
 {% if not checklist %}<p class="note">Name checking is not set up on this computer, so details are entered by hand. An administrator can set it up with <code>manage.py build_names</code>.</p>{% endif %}

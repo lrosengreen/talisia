@@ -5,7 +5,7 @@
 <h1>Conservation</h1>
 <p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:
   <span class="status-danger">in red</span> for anything endangered or ranked 1A, 1B.1 or 1B.2 in California, <span class="status-watch">in yellow</span> for threatened, vulnerable, rare and the like.
-  A status is looked up by Claude, which searches the web, and is saved as found; correct one on the plant's Edit page.</p>
+  A status is looked up by {{ ai.name }}, which searches the web, and is saved as found; correct one on the plant's Edit page.</p>
 
 <h2>{{ listed|length|intcomma }} name{{ listed|length|pluralize }} with a special status{% if listed %} <span class="muted" style="font-weight:400">· {{ plants|intcomma }} plant{{ plants|pluralize }}</span>{% endif %}</h2>
 {% if listed %}
@@ -37,7 +37,7 @@
     {% if claims_waiting %}<p class="note">{{ claims_waiting|intcomma }} of them came with a status in a spreadsheet. {{ claims_waiting|pluralize:"That is,Those are" }} not taken on trust: {{ claims_waiting|pluralize:"it is,they are" }} looked up first.</p>{% endif %}
     <p class="muted">Next: {% for name in next_up %}{{ name.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if waiting > next_up|length %}, …{% endif %}</p>
     {% if not available %}
-    <p class="note">Looking up needs an Anthropic API key, which this computer does not have.</p>
+    <p class="note">Looking up needs an API key for {{ ai.name }}, which this computer does not have.</p>
     {% elif running %}
     <p class="note">Names are being looked up now, one at a time. Load this page again to see them arrive; more can be asked for when these are done.</p>
     {% elif may_look_up %}

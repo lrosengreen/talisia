@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -87,9 +88,26 @@ VISITOR_PHOTOS = os.environ.get('TALISIA_VISITOR_PHOTOS', '').strip().lower() no
 # label files are only downloaded.
 LABEL_FILE_FOLDER = Path(os.environ['TALISIA_LABEL_FILE_FOLDER']) if os.environ.get('TALISIA_LABEL_FILE_FOLDER') else None
 
-# Conservation status is looked up with Claude when a name is first added, which costs a
-# little each time. Never while the tests run: they add hundreds of names.
+# TALISIA_AI_SERVICE: which AI service reads label photos and looks up conservation
+# status: "anthropic" (Claude), which it is without this line, or "openai" (GPT). The key
+# is a line of its own, ANTHROPIC_API_KEY or OPENAI_API_KEY. See collection/ai.py.
+AI_SERVICE = os.environ.get('TALISIA_AI_SERVICE', '').strip().lower() or 'anthropic'
+if AI_SERVICE not in ('anthropic', 'openai'):
+    raise ImproperlyConfigured('TALISIA_AI_SERVICE must be anthropic or openai.')
+if AI_SERVICE == 'openai' and importlib.util.find_spec('openai') is None:
+    raise ImproperlyConfigured(
+        'TALISIA_AI_SERVICE is openai, which needs a package that is not installed. '
+        'Install it with: .venv/bin/pip install openai'
+    )
+
+# Conservation status is looked up by the AI service when a name is first added, which
+# costs a little each time. Never while the tests run: they add hundreds of names. And
+# the tests run as with Anthropic whatever this computer's talisia.env says, and without
+# its keys, so that no test can reach a real service; a test that needs a key makes one up.
 CONSERVATION_LOOKUPS = sys.argv[1:2] != ['test']
+if not CONSERVATION_LOOKUPS:
+    AI_SERVICE = 'anthropic'
+    os.environ['ANTHROPIC_API_KEY'] = os.environ['OPENAI_API_KEY'] = ''
 
 # The secret key lives in a local file that is never put in version control.
 # It is created the first time the project runs.
