@@ -6,8 +6,10 @@
 {# TEMPORARY: see visitor_photos.py. #}
 {% if visitor_photos %}<p>{% if user.is_staff %}<a href="{{ visitor_photos.link }}">{% endif %}{{ visitor_photos.count }} photo{{ visitor_photos.count|pluralize }} from visitors{% if user.is_staff %}</a>{% endif %} {{ visitor_photos.count|pluralize:"is,are" }} waiting to be looked at.</p>{% endif %}
 
-<form class="filters" method="get">
+{# On a phone the menus fold away under Filters, and are out already when one is in use. #}
+<form class="filters{% if filtered %} open{% endif %}" id="plant-filters" method="get">
   <input type="search" name="q" value="{{ params.q }}" placeholder="Name, family, number, old number…" aria-label="Search">
+  <button type="button" class="link fold" aria-expanded="true">Filters</button>
   <select name="status" aria-label="Status">
     <option value="">In collection</option>
     <option value="all" {% if params.status == "all" %}selected{% endif %}>All, including dead</option>
@@ -57,6 +59,17 @@
   {% if params.sort %}<input type="hidden" name="sort" value="{{ params.sort }}">{% endif %}
   <button class="go">Search</button>
 </form>
+<script>
+// Without this script the menus all show, as they do at desk width.
+(function () {
+  var form = document.getElementById("plant-filters"), fold = form.querySelector(".fold");
+  form.classList.add("folds");
+  fold.setAttribute("aria-expanded", form.classList.contains("open"));
+  fold.addEventListener("click", function () {
+    fold.setAttribute("aria-expanded", form.classList.toggle("open"));
+  });
+})();
+</script>
 
 <div class="bar">
   <span>{{ total|intcomma }} plant{{ total|pluralize }}{% if total %}<span class="muted"> · {{ accessions|intcomma }} accession{{ accessions|pluralize }} · {{ family_count|intcomma }} famil{{ family_count|pluralize:"y,ies" }}</span>{% endif %}</span>

@@ -226,6 +226,23 @@ class PageTests(TestCase):
         self.assertNotContains(page, "Sambuca")
         self.assertContains(self.client.get(reverse("plant_list"), {"status": "all"}), "Sambuca")
 
+    def test_the_filter_menus_fold_away_on_a_phone_unless_one_is_in_use(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("plant_list"), {"q": "welwitschia"})
+        self.assertContains(page, '<form class="filters" id="plant-filters" method="get">')
+        self.assertContains(page, '<button type="button" class="link fold" aria-expanded="true">Filters</button>', html=True)
+        from .views import FILTERS
+        in_use = {
+            "status": "all", "sub": Subcollection.default().pk, "location": Location.objects.first().pk,
+            "group": "monocot", "family": Family.objects.first().pk, "check": "never", "missing": "location",
+        }
+        self.assertEqual(set(in_use), set(FILTERS))
+        for name, value in in_use.items():
+            if name != "sub":  # only shown in a collection with subcollections
+                self.assertContains(page, f'<select name="{name}"')
+            filtered = self.client.get(reverse("plant_list"), {name: value})
+            self.assertContains(filtered, '<form class="filters open" id="plant-filters" method="get">', msg_prefix=name)
+
     def test_search_by_old_number_and_name(self):
         self.client.force_login(self.worker)
         self.assertContains(self.client.get(reverse("plant_list"), {"q": "664"}), "1 plant<")

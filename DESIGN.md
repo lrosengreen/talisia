@@ -1692,6 +1692,16 @@ and the scrolling from the top bar to the job were counted.
   With all four they take two lines, which moves the check panel down by about 60
   pixels; *Here* is still on the first screen. At desk width nothing has changed.
 
+- **The plant list's filters fold away on a phone.** The six menus (seven with
+  subcollections) took five lines between the search box and the list, on the page that
+  is opened most. On a phone they are now behind *Filters*, on one line with Search, and
+  the list starts 170 pixels higher. They are out already when a filter is in use
+  (`FILTERS` in `views.py`), so nothing in force is ever hidden on arrival, and a folded
+  menu is still sent with the form. It works as *More* does in the top bar: a script
+  folds them, so without scripts, and at desk width, they all show as before. Choosing
+  from a menu still needs Search; a menu that searched by itself was left alone, as a
+  change to how the page behaves and not to how it is laid out.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

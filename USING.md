@@ -188,7 +188,8 @@ source, no family, no common name, no native range, or no photo. It also finds t
 whose name is a synonym or was not found at Kew, once `check_names` has been run (see
 *Checking names against Kew*). It combines with the search box and the other filters, and
 the CSV and label downloads follow it. The value report links straight to the plants that
-have no value.
+have no value. On a phone this and the other filters are folded away under *Filters*,
+beside Search, until one of them is in use.
 
 Some plants have no date to find: there is no record of when they came and nobody to ask.
 For those, tick *There is no record of the date* under the date on the plant's Edit page.

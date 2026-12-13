@@ -75,6 +75,8 @@ MISSING = {
     # one. Worked out when asked, because how long is too long is a setting.
     "label_name": ("Name too long for a label", lambda: name_too_long()),
 }
+# The menus beside the plant list's search box, by the names they are sent under.
+FILTERS = ("status", "sub", "location", "group", "family", "check", "missing")
 # The box on the Edit page where each of them is put right. A plant opened from one of
 # these lists opens at that box, and not at the top of a form three screens long.
 EDIT_AT = {
@@ -209,6 +211,8 @@ def plant_list(request):
         "held": plants.filter(name_too_long()).count() if request.GET.get("held") else 0,
         "name_length": settings.LABEL_NAME_LENGTH,
         "to_edit": to_edit,
+        # A filter in use: on a phone the menus, which fold away, are then out already.
+        "filtered": any(request.GET.get(name) for name in FILTERS),
         "edit_at": EDIT_AT.get(gap, ""),
         "accessions": counts["accessions"],
         "family_count": counts["families"],

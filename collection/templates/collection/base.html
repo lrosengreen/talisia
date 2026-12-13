@@ -54,6 +54,7 @@
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
   form.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   form.filters input[type=search] { flex: 1 1 220px; }
+  form.filters .fold { display: none; }  /* only on a phone: see below */
   input, select, button.go {
     font: inherit; color: inherit; background: var(--panel);
     border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; max-width: 100%;
@@ -146,6 +147,14 @@
     header.site nav.folds.open .desk {
       display: block; flex: 0 0 100%; border-top: 1px solid var(--line); box-shadow: none;
     }
+    /* The plant list's menus fold away under Filters, which shares a line with Search, so
+       that the list starts just under the search box. Folded menus are still sent. */
+    form.filters.folds input[type=search] { flex-basis: 100%; }
+    form.filters.folds .fold { display: block; margin-right: auto; padding: 7px 0; }
+    form.filters.folds .fold::after { content: " \25BE"; }
+    form.filters.folds.open .fold { flex-basis: 100%; }
+    form.filters.folds.open .fold::after { content: " \25B4"; }
+    form.filters.folds:not(.open) select { display: none; }
     /* The links under a plant's name (Edit and the rest) were a run of words 18 pixels
        high. On a phone they get a line of their own, apart, each the height of a finger. */
     .plant-head { margin-bottom: 4px; }
