@@ -1718,6 +1718,14 @@ and the scrolling from the top bar to the job were counted.
   boxes, how many and where are on a phone's first screen after Check name. Edit is not
   folded: there the name's boxes are what one came for.
 
+- **The plant's page, reordered.** Two things moved, and nothing else. *Add photos* is
+  now above the pictures and not below them, so it stays in one place, on a phone's
+  first screen, however many pictures a plant has; before, each row of pictures pushed it
+  further down. And in the list of facts, the subcollection, location, old number and
+  acquisition now follow *Where native*, ahead of the lines about the name (the name
+  for labels, its standing at Kew, California, conservation). The conservation note can
+  run to eight lines on a phone, and where the plant is used to come after it.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
