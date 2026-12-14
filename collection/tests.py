@@ -3,7 +3,7 @@ import io
 import os
 import sqlite3
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest import mock, skipUnless
 from decimal import Decimal
@@ -23,6 +23,17 @@ from .models import (
     Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon, conservation_level,
 )
 from .names import clean_name, clean_range, parse_name
+
+
+def moment(*when):
+    """A moment at which a label file was made: year, month, day and, if wanted, the time."""
+    return timezone.make_aware(datetime(*when))
+
+
+def label_file_of(plant):
+    """The label file a plant is in, as a link or form on the Labels page names it: the
+    moment it was made, in seconds."""
+    return int(Plant.objects.get(pk=plant.pk).label_exported_on.timestamp())
 
 
 class NameTests(TestCase):
@@ -611,13 +622,28 @@ class LabelTests(TestCase):
     def rows(self, response, encoding="utf-8-sig"):
         return [line.split(",") for line in response.content.decode(encoding).splitlines()]
 
+    def files(self):
+        """The label files the Labels page offers, the newest first, each as its link names it."""
+        return [int(row["made"].timestamp()) for row in self.client.get(reverse("labels")).context["exports"]]
+
+    def download(self, file=None):
+        """A label file from the Labels page: the newest, unless another is named."""
+        return self.client.get(reverse("labels"), {"download": file or self.files()[0]})
+
+    def earlier_today(self):
+        """Turns the label files made so far in a test into one made earlier today, since a
+        test makes its files within a second. Returns it as its link names it."""
+        made = moment(self.today.year, self.today.month, self.today.day, 0, 0, 1)
+        Plant.objects.filter(label_exported_on__isnull=False).update(label_exported_on=made)
+        return int(made.timestamp())
+
     def test_export_marks_plants_and_file_has_the_agreed_columns(self):
         self.assertContains(self.client.get(reverse("labels")), "4 of 4 plants need a label")
         self.client.post(reverse("labels"), {"action": "export", "location": str(self.bench.pk)})
-        self.assertEqual(Plant.objects.filter(label_exported_on=self.today).count(), 2)
+        self.assertEqual(Plant.objects.filter(label_exported_on__date=self.today).count(), 2)
         self.assertContains(self.client.get(reverse("labels")), "2 of 4 plants need a label")
 
-        rows = self.rows(self.client.get(reverse("labels"), {"download": self.today.isoformat()}))
+        rows = self.rows(self.download())
         self.assertEqual(rows[0], [
             "scientific_name", "botanical_name", "cultivar", "common_name", "native_range",
             "plant_number", "qr_url", "family", "date_acquired", "source", "location", "old_number",
@@ -633,6 +659,32 @@ class LabelTests(TestCase):
         # Every row has every column, so nothing shifts when a value is missing.
         self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
         self.assertEqual(len(rows), 3)
+
+    def test_labels_made_later_in_the_day_are_a_file_of_their_own(self):
+        on_bench = set(Plant.objects.filter(location=self.bench).values_list("number", flat=True))
+        self.client.post(reverse("labels"), {"action": "export", "location": str(self.bench.pk)})
+        first = self.earlier_today()
+        page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
+        self.assertContains(page, "A new label file was made, with 2 plants.")
+        self.assertNotContains(page, "today's")
+        # Two files, the newest first and marked, and each holds its own plants only: merging
+        # the new one prints no label of the earlier one again.
+        self.assertEqual(self.files(), [label_file_of(Plant.objects.get(legacy_number="931")), first])
+        self.assertContains(page, '<span class="tag">newest</span>', count=1)
+        numbers = lambda file: {row[5] for row in self.rows(self.download(file))[1:]}  # noqa: E731
+        newest, earlier = self.files()
+        self.assertEqual(numbers(earlier), on_bench)
+        self.assertEqual(len(numbers(newest)), 2)
+        self.assertFalse(numbers(newest) & on_bench)
+        # Undoing one leaves the other as it was.
+        undone = self.client.post(reverse("labels"), {"action": "undo", "file": newest}, follow=True)
+        self.assertContains(undone, "2 plants need a label again.")
+        self.assertEqual(self.files(), [first])
+        self.assertEqual(set(Plant.objects.filter(label_exported_on__isnull=False).values_list("number", flat=True)), on_bench)
+        # A file that is not there is no file: nothing is undone, and the download is empty.
+        self.client.post(reverse("labels"), {"action": "undo", "file": "yesterday"})
+        self.assertEqual(self.files(), [first])
+        self.assertEqual(len(self.rows(self.download(newest))), 1)
 
     # A plant with no date acquired yet waits for its label
 
@@ -652,12 +704,12 @@ class LabelTests(TestCase):
         self.assertContains(page, "2 of them have no date acquired")
         self.assertContains(page, f'href="{reverse("plant_list")}?missing=date"')
         page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
-        self.assertContains(page, "2 plants added to today")
+        self.assertContains(page, "A new label file was made, with 2 plants.")
         self.assertContains(page, "2 plants were left out, because they have no date acquired.")
         self.assertEqual(set(self.waiting()), set(undated))
         # They are still on the list, and none of them is in the file.
         self.assertContains(page, "2 of 4 plants need a label")
-        self.assertEqual(len(self.rows(self.client.get(reverse("labels"), {"download": self.today.isoformat()}))), 3)
+        self.assertEqual(len(self.rows(self.download())), 3)
         # Nothing but undated plants there: no file, and the page says why, once.
         page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
         self.assertContains(page, "2 plants were left out")
@@ -665,7 +717,7 @@ class LabelTests(TestCase):
         # Once they have their date they go into the next file.
         Accession.objects.filter(plants__in=undated).update(date_acquired=date(2020, 10, 29))
         page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
-        self.assertContains(page, "2 plants added to today")
+        self.assertContains(page, "A new label file was made, with 2 plants.")
         self.assertNotContains(page, "left out")
         self.assertFalse(self.waiting().exists())
 
@@ -684,19 +736,30 @@ class LabelTests(TestCase):
         self.assertFalse(self.waiting().exists())
         self.assertNotContains(page, "left out")
 
-    def test_only_the_latest_file_and_the_one_before_it_are_offered_under_one_name(self):
-        days = [self.today - timedelta(days=ago) for ago in (0, 3, 40)]
-        for plant, day in zip(Plant.objects.order_by("number")[:3], days):
-            Plant.objects.filter(pk=plant.pk).update(label_exported_on=day)
+    def test_todays_files_and_the_last_one_before_today_are_offered_under_one_name(self):
+        start = moment(self.today.year, self.today.month, self.today.day)
+        # Two made today, one three days ago when only the day was recorded, and an older one.
+        made = [start + timedelta(seconds=2), start + timedelta(seconds=1), start - timedelta(days=3),
+                start - timedelta(days=40, hours=2)]
+        for plant, when in zip(Plant.objects.order_by("number"), made):
+            Plant.objects.filter(pk=plant.pk).update(label_exported_on=when)
         page = self.client.get(reverse("labels"))
-        self.assertEqual([row["label_exported_on"] for row in page.context["exports"]], days[:2])
-        self.assertContains(page, f'?download={days[1].isoformat()}')
-        self.assertNotContains(page, f'?download={days[2].isoformat()}')
+        self.assertEqual([row["made"] for row in page.context["exports"]], made[:3])
+        links = [f"?download={int(when.timestamp())}" for when in made]
+        for link in links[:3]:
+            self.assertContains(page, link)
+        self.assertNotContains(page, links[3])
+        # The newest is the first and is marked. A file with only a day shows no time: the
+        # two times on the page are those of today's files, made just after midnight.
+        self.assertContains(page, '<span class="tag">newest</span>', count=1)
+        self.assertEqual([row["timed"] for row in page.context["exports"]], [True, True, False])
+        self.assertContains(page, ", 12:00 a.m.", count=2)
         # The plants of the older file keep the record that their label was made.
-        self.assertEqual(Plant.objects.filter(label_exported_on=days[2]).count(), 1)
+        self.assertEqual(Plant.objects.filter(label_exported_on=made[3]).count(), 1)
         # Whichever file is downloaded, it has the name a P-touch layout is linked to.
-        for day in days[:2]:
-            file = self.client.get(reverse("labels"), {"download": day.isoformat()})
+        for when in made[:3]:
+            file = self.download(int(when.timestamp()))
+            self.assertEqual(len(self.rows(file)), 2)
             self.assertEqual(file["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
         listed = self.client.get(reverse("plant_list"), {"format": "labels"})
         self.assertEqual(listed["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
@@ -704,6 +767,7 @@ class LabelTests(TestCase):
     def test_the_file_is_also_saved_on_the_server_where_a_folder_is_named(self):
         # Without a folder nothing is saved, and the page says nothing of it.
         self.client.post(reverse("labels"), {"action": "export", "location": str(self.bench.pk)})
+        self.earlier_today()
         self.assertNotContains(self.client.get(reverse("labels")), "scp ")
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
@@ -715,27 +779,28 @@ class LabelTests(TestCase):
                 made = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
                 self.assertContains(made, "It is saved on the server, ready to fetch")
                 saved = (folder / "talisia-labels.csv").read_bytes()
-                self.assertEqual(saved, self.client.get(reverse("labels"), {"download": self.today.isoformat()}).content)
-                self.assertEqual(len(saved.decode("utf-8-sig").strip().splitlines()), 5)  # the heading and four plants
+                self.assertEqual(saved, self.download().content)
+                # The heading and the two plants of this file: the two made earlier are not in it.
+                self.assertEqual(len(saved.decode("utf-8-sig").strip().splitlines()), 3)
                 self.assertEqual(sorted(path.name for path in folder.iterdir()), ["talisia-labels.csv"])
                 self.assertContains(self.client.get(reverse("labels")), "The label file asked for last was saved")
                 # A file made from the plant list replaces it: the one kept is the one asked for last.
-                listed = self.client.get(reverse("plant_list"), {"q": "welwitschia", "format": "labels"})
+                listed = self.client.get(reverse("plant_list"), {"format": "labels"})
                 self.assertEqual((folder / "talisia-labels.csv").read_bytes(), listed.content)
-                self.assertLess(len(listed.content), len(saved))  # fewer plants than the file before
+                self.assertGreater(len(listed.content), len(saved))  # more plants than the file before
             # A folder that is not there stops nothing, and the page says what is wrong.
             Plant.objects.update(label_exported_on=None)
             with override_settings(LABEL_FILE_FOLDER=folder / "missing"):
                 made = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
-                self.assertContains(made, "4 plants added to today")
+                self.assertContains(made, "A new label file was made, with 4 plants.")
                 self.assertContains(made, "could not be saved on the server")
-                self.assertEqual(self.client.get(reverse("labels"), {"download": self.today.isoformat()}).status_code, 200)
+                self.assertEqual(self.download().status_code, 200)
 
     def test_everywhere_skips_plants_that_left_and_undo_restores(self):
         self.client.post(reverse("labels"), {"action": "export"})
-        self.assertEqual(Plant.objects.filter(label_exported_on=self.today).count(), 4)
+        self.assertEqual(Plant.objects.filter(label_exported_on__date=self.today).count(), 4)
         self.assertIsNone(Plant.objects.get(status="donated").label_exported_on)
-        self.client.post(reverse("labels"), {"action": "undo", "date": self.today.isoformat()})
+        self.client.post(reverse("labels"), {"action": "undo", "file": self.files()[0]})
         self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
 
     def test_doubtful_names_and_other_encodings(self):
@@ -754,7 +819,7 @@ class LabelTests(TestCase):
 
     def test_one_plant_can_be_put_back_on_the_list(self):
         plant = Plant.objects.get(legacy_number="663")
-        Plant.objects.update(label_exported_on=self.today)
+        Plant.objects.update(label_exported_on=timezone.now())
         self.client.post(reverse("plant_relabel", args=[plant.pk]))
         plant.refresh_from_db()
         self.assertIsNone(plant.label_exported_on)
@@ -765,6 +830,48 @@ class LabelTests(TestCase):
         self.assertEqual(self.client.get(reverse("labels")).status_code, 403)
         self.assertEqual(self.client.post(reverse("labels"), {"action": "export"}).status_code, 403)
         self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
+
+
+class LabelFileTimesMigrationTests(TransactionTestCase):
+    """The update that gives a label file its time of day must leave each day's file whole."""
+
+    def test_a_day_becomes_the_start_of_that_day_and_back(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        before, after = [("collection", "0025_description_cards")], [("collection", "0026_label_file_times")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        old = executor.loader.project_state(before).apps
+        accession = old.get_model("collection", "Accession").objects.create(
+            year=2026, serial=1, number="2026-1", taxon=old.get_model("collection", "Taxon").objects.create(full_name="Carica papaya"),
+        )
+        part = old.get_model("collection", "Subcollection").objects.create(name="LR", prefix="LR")
+        days = [date(2026, 12, 7), date(2026, 12, 7), date(2026, 7, 4), None]  # in winter time and in summer time
+        made = [
+            old.get_model("collection", "Plant").objects.create(
+                accession=accession, subcollection=part, suffix=at, number=f"2026-1/{letter}", label_exported_on=day,
+            ).pk
+            for at, (letter, day) in enumerate(zip("ABCD", days), start=1)
+        ]
+        try:
+            MigrationExecutor(connection).migrate(after)
+            now = dict(Plant.objects.values_list("pk", "label_exported_on"))
+            self.assertEqual(
+                [now[pk] for pk in made],
+                [moment(2026, 12, 7), moment(2026, 12, 7), moment(2026, 7, 4), None],
+            )
+            # The two of one day are still one file, and filter as the same moment.
+            self.assertEqual(Plant.objects.filter(label_exported_on=moment(2026, 12, 7)).count(), 2)
+            # Back again, a moment is the day it fell on here, however late in the evening.
+            Plant.objects.filter(pk=made[0]).update(label_exported_on=moment(2026, 12, 14, 23, 30))
+            executor = MigrationExecutor(connection)
+            executor.migrate(before)
+            then = executor.loader.project_state(before).apps.get_model("collection", "Plant")
+            was = dict(then.objects.values_list("pk", "label_exported_on"))
+            self.assertEqual([was[pk] for pk in made], [date(2026, 12, 14), *days[1:]])
+        finally:
+            MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
 
 # A few rows in the layout of Kew's names file, to stand in for the real checklist.
@@ -1553,7 +1660,7 @@ class RenumberingTests(TestCase):
     def setUp(self):
         Accession.objects.create(year=2024, serial=30, taxon=self.taxon)  # 2024 already has plants
         self.accession = Accession.objects.create(year=2026, serial=12, taxon=self.taxon)
-        self.plants = [Plant.objects.create(accession=self.accession, label_exported_on=timezone.localdate())
+        self.plants = [Plant.objects.create(accession=self.accession, label_exported_on=timezone.now())
                        for _ in range(2)]
 
     def correct_the_date(self, day="2024-05-01"):
@@ -2201,7 +2308,7 @@ class SetYearTests(TestCase):
         cls.by_hand = plant("")
         # Another part of the collection, and one whose label is already made.
         cls.other = plant("5", prefix="LR")
-        cls.labelled = plant("700", label_exported_on=timezone.localdate())
+        cls.labelled = plant("700", label_exported_on=timezone.now())
         # 2014 already has a number in use.
         cls.early = plant("2014-3", year=2014, serial=3)
 
@@ -2814,11 +2921,11 @@ class EditPlantTests(TestCase):
             year=2027, taxon=cls.wrong, date_acquired=date(2027, 3, 4), source=cls.nursery
         )
         cls.plant = Plant.objects.create(
-            accession=first, location=cls.bench, value=Decimal("20.00"), label_exported_on=date(2027, 4, 1)
+            accession=first, location=cls.bench, value=Decimal("20.00"), label_exported_on=moment(2027, 4, 1)
         )
-        cls.sibling = Plant.objects.create(accession=first, label_exported_on=date(2027, 4, 1))
+        cls.sibling = Plant.objects.create(accession=first, label_exported_on=moment(2027, 4, 1))
         cls.other = Plant.objects.create(
-            accession=Accession.objects.create(year=2027, taxon=cls.wrong), label_exported_on=date(2027, 4, 1)
+            accession=Accession.objects.create(year=2027, taxon=cls.wrong), label_exported_on=moment(2027, 4, 1)
         )
         everything = ("change_plant", "change_accession", "change_taxon", "add_location")
         cls.manager = user_with("manager", "view_values", *everything)
@@ -3516,7 +3623,7 @@ class NameForLabelsTests(TestCase):
         self.assertContains(page, "Only for a name longer than 27 characters")
 
     def test_what_is_given_is_saved_for_every_plant_of_the_name(self):
-        Plant.objects.filter(pk__in=[self.plant.pk, self.doubtful.pk]).update(label_exported_on=timezone.localdate())
+        Plant.objects.filter(pk__in=[self.plant.pk, self.doubtful.pk]).update(label_exported_on=timezone.now())
         page = self.client.post(self.url, self.values(label_name="  M. geometrizans  'Fukuroku' "), follow=True)
         self.assertEqual(Taxon.objects.get(pk=self.long.pk).label_name, "M. geometrizans 'Fukuroku'")
         # Labels already made show the long name, so those plants need new ones.
@@ -3526,7 +3633,7 @@ class NameForLabelsTests(TestCase):
         self.assertNotContains(self.client.get(self.url), "This name is")
         self.assertContains(self.client.get(self.plant.get_absolute_url()), "<dd>M. geometrizans &#x27;Fukuroku&#x27;</dd>", html=True)
         # Saving again with nothing changed asks for no new labels.
-        Plant.objects.filter(pk=self.plant.pk).update(label_exported_on=timezone.localdate())
+        Plant.objects.filter(pk=self.plant.pk).update(label_exported_on=timezone.now())
         self.assertNotContains(self.client.post(self.url, self.values(), follow=True), "name on labels changed")
         self.assertTrue(Plant.objects.filter(pk=self.plant.pk, label_exported_on__isnull=False).exists())
 
@@ -3611,7 +3718,7 @@ class NameForLabelsTests(TestCase):
     def test_making_a_label_file_leaves_out_the_names_too_long(self):
         page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
         self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=False)), [self.plain])
-        self.assertContains(page, "1 plant added to today")
+        self.assertContains(page, "A new label file was made, with 1 plant.")
         self.assertContains(page, "3 plants were left out, because their names are too long for a label.")
         # They are still waiting, and the page says why.
         self.assertContains(page, "3 of 4 plants need a label")
@@ -3624,7 +3731,7 @@ class NameForLabelsTests(TestCase):
         self.assertNotContains(page, 'name="long"')
 
     def test_only_long_names_there_makes_no_file_and_says_so(self):
-        Plant.objects.filter(pk=self.plain.pk).update(label_exported_on=timezone.localdate())
+        Plant.objects.filter(pk=self.plain.pk).update(label_exported_on=timezone.now())
         page = self.client.post(reverse("labels"), {"action": "export"}, follow=True)
         self.assertEqual(Plant.objects.filter(label_exported_on__isnull=False).count(), 1)
         self.assertContains(page, "3 plants were left out")
@@ -4288,7 +4395,7 @@ class SubcollectionTests(TestCase):
         Accession.objects.create(year=2024, serial=1, taxon=cls.taxon)  # LR2024-1, from an earlier year
         cls.accession = Accession.objects.create(year=2027, taxon=cls.taxon)
         cls.a, cls.b, cls.c = (
-            Plant.objects.create(accession=cls.accession, label_exported_on=timezone.localdate()) for _ in range(3)
+            Plant.objects.create(accession=cls.accession, label_exported_on=moment(2027, 3, 1, 9, 30)) for _ in range(3)
         )
         cls.editor = user_with("editor", "change_plant", "add_plant", "add_location", "view_values")
         cls.viewer = user_with("viewer")
@@ -4331,7 +4438,7 @@ class SubcollectionTests(TestCase):
         self.assertEqual(event.note, "From LR to Glasshouse. Was LR2027-1/A; now GH2027-1/A.")
         # The others of its accession are untouched.
         self.b.refresh_from_db()
-        self.assertEqual((self.b.number, self.b.label_exported_on), ("LR2027-1/B", timezone.localdate()))
+        self.assertEqual((self.b.number, self.b.label_exported_on), ("LR2027-1/B", moment(2027, 3, 1, 9, 30)))
 
     def test_a_transfer_is_undone_by_transferring_back(self):
         self.a.transfer(self.glass)
@@ -4431,7 +4538,6 @@ class SubcollectionTests(TestCase):
         self.a.transfer(self.glass)
         self.a.location = self.bench
         self.a.save()
-        today = timezone.localdate().isoformat()
         self.assertContains(self.client.get(reverse("labels")), "3 of 3 plants need a label")
         page = self.client.get(reverse("labels"), {"sub": str(self.glass.pk)}, follow=True)  # remembered
         self.assertContains(page, "1 of 1 plants in Glasshouse need a label")
@@ -4442,15 +4548,25 @@ class SubcollectionTests(TestCase):
         self.assertContains(self.client.get(reverse("labels"), {"sub": str(self.mine.pk)}, follow=True), "No location recorded (1)")
         self.client.post(reverse("labels"), {"action": "export", "sub": str(self.mine.pk), "location": "none"})
         self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.b])
+        # Say the two parts' labels were made at the very same moment, some minutes ago.
+        Plant.objects.filter(label_exported_on__isnull=False).update(
+            label_exported_on=timezone.now().replace(microsecond=0) - timedelta(minutes=5)
+        )
         self.client.post(reverse("labels"), {"action": "export", "sub": str(self.mine.pk)})
         self.assertFalse(Plant.objects.filter(label_exported_on__isnull=True).exists())
-        # Made on the same day, and still two files: one for each colour of label.
-        file = lambda part: self.client.get(reverse("labels"), {"download": today, "sub": str(part.pk)}).content.decode("utf-8-sig")  # noqa: E731
-        self.assertIn("GH2027-1/A", file(self.glass))
-        self.assertNotIn("LR2027-1/B", file(self.glass))
-        self.assertEqual(file(self.mine).count("LR2027-1/"), 2)
-        self.assertNotIn("GH2027-1/A", file(self.mine))
-        self.client.post(reverse("labels"), {"action": "undo", "date": today, "sub": str(self.glass.pk)})
+        # They are still two files: one for each colour of label.
+        file = lambda part, plant: self.client.get(  # noqa: E731
+            reverse("labels"), {"download": label_file_of(plant), "sub": str(part.pk)}
+        ).content.decode("utf-8-sig")
+        self.assertIn("GH2027-1/A", file(self.glass, self.a))
+        self.assertNotIn("LR2027-1/", file(self.glass, self.a))
+        self.assertIn("LR2027-1/C", file(self.mine, self.c))
+        self.assertNotIn("GH2027-1/A", file(self.mine, self.c))
+        # And the labels made later for the one part are a third: each making is its own file.
+        self.assertNotIn("LR2027-1/B", file(self.mine, self.c))
+        self.assertEqual(file(self.mine, self.b).count("2027-1/"), 1)
+        self.assertIn("LR2027-1/B", file(self.mine, self.b))
+        self.client.post(reverse("labels"), {"action": "undo", "file": label_file_of(self.a), "sub": str(self.glass.pk)})
         self.assertEqual(list(Plant.objects.filter(label_exported_on__isnull=True)), [self.a])
 
     def test_the_value_report_says_what_each_part_is_worth(self):
@@ -4846,10 +4962,8 @@ class FitLabelNamesTests(TestCase):
     """The command for after the number of characters that fit on a label is raised."""
 
     def setUp(self):
-        from datetime import date
-
         self.part = Subcollection.objects.create(name="Big house", prefix="BH")
-        self.made = date(2026, 12, 1)
+        self.made = moment(2026, 12, 1)
         self.fits = self.plant("Pinguicula laueana 'Crimson Flame'", "P. laueana 'Crimson Flame'")                # 34
         self.second = self.plant(self.fits.accession, labelled=False)
         self.gone = self.plant(self.fits.accession, status="dead")
@@ -4965,7 +5079,7 @@ class MergeTests(TestCase):
         cls.other = Accession.objects.create(year=2026, taxon=cls.fern, source=cls.typo)
         cls.a, cls.b = (Plant.objects.create(accession=cls.first) for _ in range(2))
         cls.c, cls.d = (Plant.objects.create(accession=cls.second) for _ in range(2))
-        Plant.objects.update(label_exported_on=date(2026, 1, 5))
+        Plant.objects.update(label_exported_on=moment(2026, 1, 5))
 
     def setUp(self):
         self.client.force_login(self.boss)
@@ -5024,7 +5138,7 @@ class MergeTests(TestCase):
             plant.refresh_from_db()
         # The plants of the one kept are untouched, labels and all.
         self.assertEqual([self.a.number, self.b.number], [was[self.a], was[self.b]])
-        self.assertEqual(self.a.label_exported_on, date(2026, 1, 5))
+        self.assertEqual(self.a.label_exported_on, moment(2026, 1, 5))
         # The others follow on, need new labels, and are still found by their old numbers.
         self.assertEqual([self.c.number, self.d.number], [f"{kept}/C", f"{kept}/D"])
         self.assertEqual({self.c.accession, self.d.accession}, {self.first})
@@ -5087,7 +5201,7 @@ class MoveToAnotherAccessionTests(TestCase):
         cls.e = Plant.objects.create(accession=cls.other)
         cls.fern_accession = Accession.objects.create(year=2020, taxon=cls.fern)
         cls.f = Plant.objects.create(accession=cls.fern_accession)
-        Plant.objects.update(label_exported_on=date(2026, 1, 5))
+        Plant.objects.update(label_exported_on=moment(2026, 1, 5))
         Plant.objects.filter(pk=cls.b.pk).update(legacy_number="921", status="dead")
 
     def setUp(self):
@@ -5133,7 +5247,7 @@ class MoveToAnotherAccessionTests(TestCase):
         # The plants it leaves, and the one it joins, are untouched, labels and all.
         for plant, number in ((self.a, f"{self.lump.number}/A"), (self.d, f"{self.lump.number}/D"), (self.e, f"{self.other.number}/A")):
             plant.refresh_from_db()
-            self.assertEqual((plant.number, plant.label_exported_on), (number, date(2026, 1, 5)))
+            self.assertEqual((plant.number, plant.label_exported_on), (number, moment(2026, 1, 5)))
         # Nor is either accession: what each says about its arrival stays.
         self.other.refresh_from_db()
         self.assertEqual((self.other.date_acquired, self.other.source, self.other.notes), (date(2018, 9, 30), None, ""))

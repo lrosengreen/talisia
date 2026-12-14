@@ -569,8 +569,10 @@ class Plant(Record):
     is_public = models.BooleanField(
         default=True, help_text="Untick to hide this plant from public pages."
     )
-    label_exported_on = models.DateField(
-        null=True, blank=True, help_text="Blank means this plant still needs a label."
+    # The moment its label file was made: the plants of one file share it to the second,
+    # which is what tells that file from another made the same day.
+    label_exported_on = models.DateTimeField(
+        null=True, blank=True, help_text="When its label file was made. Blank means this plant still needs a label."
     )
     notes = models.TextField(blank=True)
     todo = models.CharField(

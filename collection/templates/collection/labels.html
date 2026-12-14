@@ -32,7 +32,7 @@
     {% if too_long %}<label style="flex-basis:100%"><input type="checkbox" name="long" style="width:auto"> Include the {{ too_long|intcomma }} whose name{{ too_long|pluralize:" is,s are" }} too long for a label</label>{% endif %}
     {% if undated %}<label style="flex-basis:100%"><input type="checkbox" name="undated" style="width:auto"> Include the {{ undated|intcomma }} with no date acquired</label>{% endif %}
   </form>
-  <p class="muted">The plants are added to today's file and leave this list. If printing goes wrong, choose Undo next to the file below and they come back.</p>
+  <p class="muted">The plants go into a new file of their own and leave this list. If printing goes wrong, choose Undo next to the file below and they come back.</p>
   {% else %}
   <p class="muted">Every plant {% if part %}in {{ part.name }}{% else %}in the collection{% endif %} has had a label exported.</p>
   {% endif %}
@@ -57,20 +57,20 @@
   <pre style="margin:8px 0 0;overflow-x:auto"><code>scp YOU@{{ kept.host }}:{{ kept.path }} .</code></pre>
 </div>
 {% endif %}
-<p class="muted">The latest file and the one before it. Each downloads as <code>{{ file_name }}</code>, so a P-touch layout linked to a file of that name picks up the new one without being changed.</p>
+<p class="muted">Each time labels are made they are a file of their own, holding only those plants. Here are the files made today, the newest first, and the last one made before today. Each downloads as <code>{{ file_name }}</code>, so a P-touch layout linked to a file of that name picks up the new one without being changed.</p>
 <div class="scroll">
 <table>
-  <thead><tr><th>Made on</th><th class="num">Plants</th><th></th><th></th></tr></thead>
+  <thead><tr><th>Made</th><th class="num">Plants</th><th></th><th></th></tr></thead>
   <tbody>
   {% for row in exports %}
-    <tr {% if row.label_exported_on == today %}class="done"{% endif %}>
-      <td>{{ row.label_exported_on }}{% if row.label_exported_on == today %} <span class="tag">today</span>{% endif %}</td>
+    <tr {% if forloop.first %}class="done"{% endif %}>
+      <td>{{ row.made|date:"j M Y" }}{% if row.timed %}, {{ row.made|date:"g:i a" }}{% endif %}{% if forloop.first %} <span class="tag">newest</span>{% endif %}</td>
       <td class="num">{{ row.plants|intcomma }}</td>
-      <td><a href="?download={{ row.label_exported_on|date:'Y-m-d' }}{% if part %}&amp;sub={{ part.pk }}{% endif %}">Download file</a></td>
+      <td><a href="?download={{ row.made|date:'U' }}{% if part %}&amp;sub={{ part.pk }}{% endif %}">Download file</a></td>
       <td>
         <form method="post">{% csrf_token %}
           <input type="hidden" name="action" value="undo">
-          <input type="hidden" name="date" value="{{ row.label_exported_on|date:'Y-m-d' }}">
+          <input type="hidden" name="file" value="{{ row.made|date:'U' }}">
           {% if part %}<input type="hidden" name="sub" value="{{ part.pk }}">{% endif %}
           <button class="link" title="These plants go back on the list of plants that need a label">Undo</button>
         </form>

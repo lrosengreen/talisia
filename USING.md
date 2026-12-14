@@ -372,8 +372,15 @@ the plants shown.
 There are two ways to choose the plants. **Labels** takes the plants that have never had a
 label, everywhere, in one location, or with no location yet, and remembers that they were
 exported. In a collection with subcollections the page is about one of them at a time,
-chosen at the top, so that each one's labels come out as a file of their own. The page
-offers the latest file and the one before it. Every file downloads as `talisia-labels.csv`,
+chosen at the top, so that each one's labels come out as a file of their own.
+
+Each press of *Make a label file* makes a new file, holding only the plants of that
+press. Labels made later the same day are never added to a file made earlier, so merging
+the new file prints no label a second time. Under **Label files** the page lists every
+file made today, with the time it was made and its number of plants, and the last one
+made before today. The newest is first and is marked *newest*. Any of them can be
+downloaded again, and *Undo* puts that file's plants, and only those, back among the
+plants needing a label. Every file downloads as `talisia-labels.csv`,
 so a layout linked to a file of that name picks up the new one without being changed.
 On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved
 there, and the Labels page gives the `scp` command that fetches it. For any other

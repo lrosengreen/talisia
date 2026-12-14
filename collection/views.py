@@ -7,7 +7,7 @@ import re
 import subprocess
 import tempfile
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
 
@@ -688,8 +688,6 @@ LABEL_ENCODINGS = [
 # Every label file has this name, so that a P-touch layout linked to it finds the new
 # file where the old one was, with nothing to change in the layout.
 LABEL_FILE_NAME = "talisia-labels.csv"
-# The label files offered on the Labels page: the latest, and the one before it.
-LABEL_FILES_KEPT = 2
 
 
 def label_file(plants, encoding=None):
@@ -793,11 +791,15 @@ def labels(request):
     living = of_part(Plant.objects.filter(status__in=choices.IN_COLLECTION))
     needing = living.filter(label_exported_on__isnull=True)
 
+    # A label file is the plants whose labels were made at one moment: each making is a
+    # file of its own, however many are made in a day. A form or link names the file by
+    # that moment, in seconds.
     def batch(value):
         try:
-            return of_part(Plant.objects.filter(label_exported_on=date.fromisoformat(value or "")))
-        except ValueError:
+            made = datetime.fromtimestamp(int(value or ""), tz=timezone.get_current_timezone())
+        except (ValueError, OverflowError, OSError):
             return Plant.objects.none()
+        return of_part(Plant.objects.filter(label_exported_on=made))
 
     if request.GET.get("download"):
         return labels_csv(batch(request.GET["download"]), encoding)
@@ -819,13 +821,16 @@ def labels(request):
 
             long_names, undated = left_out(name_too_long(), "long"), left_out(NO_DATE, "undated")
             held = {*long_names, *undated}
-            today = timezone.localdate()
-            count = chosen.exclude(pk__in=held).update(label_exported_on=today)
+            # To the second, which is as fine as a file is told from another.
+            now = timezone.now().replace(microsecond=0)
+            count = chosen.exclude(pk__in=held).update(label_exported_on=now)
             if count:
-                saved = keep_label_file(label_file(batch(today.isoformat()), encoding))
+                # The file saved is of these plants only: a file made earlier today is
+                # another file, and merging this one prints nothing a second time.
+                saved = keep_label_file(label_file(of_part(Plant.objects.filter(label_exported_on=now)), encoding))
                 messages.success(
                     request,
-                    f"{count} plant{'' if count == 1 else 's'} added to today's label file. "
+                    f"A new label file was made, with {count} plant{'' if count == 1 else 's'}. "
                     + ("It is saved on the server, ready to fetch; or download it below." if saved
                        else "Download it from the list of label files below."),
                 )
@@ -847,7 +852,7 @@ def labels(request):
                         f"{one if len(left) == 1 else several}. See below for what to do.",
                     )
         elif request.POST.get("action") == "undo":
-            count = batch(request.POST.get("date")).update(label_exported_on=None)
+            count = batch(request.POST.get("file")).update(label_exported_on=None)
             messages.success(request, f"{count} plant{'' if count == 1 else 's'} need a label again.")
         return redirect("labels")
 
@@ -860,10 +865,18 @@ def labels(request):
         for place in Location.objects.select_related("parent") if place.pk in by_location
     ]
     rows.sort(key=lambda row: row["location"].path.lower())
-    exports = (
+    # The files offered: every one made today, the newest first, and the last one made
+    # before today. A file from when only the day was recorded has no time to show.
+    today, exports = timezone.localdate(), []
+    made = (
         of_part(Plant.objects.filter(label_exported_on__isnull=False))
-        .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")[:LABEL_FILES_KEPT]
+        .values("label_exported_on").annotate(plants=Count("id")).order_by("-label_exported_on")
     )
+    for row in made.iterator():
+        moment = timezone.localtime(row["label_exported_on"])
+        exports.append({"made": moment, "plants": row["plants"], "timed": moment.time() != time.min})
+        if moment.date() < today:
+            break
     return render(request, "collection/labels.html", {
         "needing": needing.count(),
         # Plants about to get a label whose name will not fit on it.
@@ -878,7 +891,6 @@ def labels(request):
         "exports": exports,
         "file_name": LABEL_FILE_NAME,
         "kept": _kept_label_file(),
-        "today": timezone.localdate(),
         "encoding": encoding,
         "encodings": LABEL_ENCODINGS,
         "columns": LABEL_COLUMNS,

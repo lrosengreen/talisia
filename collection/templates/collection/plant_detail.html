@@ -104,7 +104,7 @@
     <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>
   {% endif %}
   <dt>Last checked</dt><dd>{{ plant.last_checked|default:"never" }}</dd>
-  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on }}{% if perms.collection.change_plant %} · <form method="post" action="{% url 'plant_relabel' plant.pk %}" style="display:inline">{% csrf_token %}<button class="link">Needs a new label</button></form>{% endif %}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
+  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on|date }}{% if perms.collection.change_plant %} · <form method="post" action="{% url 'plant_relabel' plant.pk %}" style="display:inline">{% csrf_token %}<button class="link">Needs a new label</button></form>{% endif %}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
   {% if plant.notes %}<dt>Notes</dt><dd>{{ plant.notes|linebreaksbr }}</dd>{% endif %}
   {% if accession.notes %}<dt>Accession notes</dt><dd>{{ accession.notes|linebreaksbr }}</dd>{% endif %}
   {% if taxon.care_notes %}<dt>Care</dt><dd>{{ taxon.care_notes|linebreaksbr }}</dd>{% endif %}

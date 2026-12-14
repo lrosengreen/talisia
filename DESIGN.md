@@ -186,7 +186,9 @@ One individual pot, tree or clump. This is the thing a label is attached to.
   Unknown is a plant recorded from an old spreadsheet and not yet seen; a check that
   finds it makes it alive
 - `is_public` — on by default; off hides the plant from all public pages
-- `label_exported_on` — date its current label was last exported; blank means it needs a label
+- `label_exported_on` — the moment the label file holding its current label was made (a
+  date and a time since 2026-12-14; §10, *A label file for each making*); blank means it
+  needs a label
 - `value` — optional; one current dollar figure for this plant, overwritten when reassessed;
   staff-only, never shown publicly
 - `value_basis` — purchase price or assessed
@@ -679,7 +681,8 @@ matching can run at any time afterwards.
 - **Labels.** The Labels page makes a file for the plants that need a label, everywhere or
   in one location, and marks them as exported that day. Each day's export can be
   downloaded again or undone. Any filtered plant list can also be downloaded as a label
-  file without marking anything.
+  file without marking anything. (Since 2026-12-14 each making is a file of its own, not
+  each day: see *A label file for each making*.)
 - **Permissions.** Recording a check needs permission to add events; labels need
   permission to change plants. The Worker group has both.
 - **Repeated presses.** The same answer for a plant on the same day, with no note, is
@@ -979,8 +982,9 @@ with many cultivars was too long.)
 - **Plant numbers** in lists are set on the left, like the names they are, not on the
   right like amounts.
 - **Label files** (2026-12-07). The Labels page offers the latest file and the one before
-  it, no more; older ones had no use. A plant keeps the date its label was exported
-  either way. Every file is downloaded as `talisia-labels.csv`, without a date, so that a
+  it, no more; older ones had no use. (Which files are offered changed on 2026-12-14: see
+  *A label file for each making*. The one name stays.) A plant keeps the date its label
+  was exported either way. Every file is downloaded as `talisia-labels.csv`, without a date, so that a
   P-touch layout linked to that name needs no change for a new file.
   Where `TALISIA_LABEL_FILE_FOLDER` names a folder, the file asked for last is also saved
   there, so that it can be fetched with `scp` straight into the folder the layout reads.
@@ -1067,7 +1071,8 @@ between them often, in both directions. Each part needs letters of its own on it
   asks which part a new plant is for, starting from the one chosen last.
 - **Labels are made a part at a time**, because each part has labels of its own colour.
   The Labels page is about one subcollection or about all of them, and remembers which;
-  two parts' labels made on the same day are two files. Within a part, labels can be made
+  two parts' labels made on the same day are two files (and since 2026-12-14, so are two
+  makings for one part). Within a part, labels can be made
   for one location, or for the plants that have no location yet.
 - **Nothing shows until there are two.** A collection with one subcollection is not asked
   about parts anywhere. The second is added under *Edit records → Subcollections*; its
@@ -1787,6 +1792,45 @@ number by hand while numbers may still change.
 - **Not built:** moving a whole list of plants at once, a move page reached from Edit
   records, and telling the two accessions of the move in their own notes (offered and
   turned down; the plants' histories say it).
+
+### A label file for each making (2026-12-14)
+
+A plant recorded the day its label was exported, and a label file was the plants of one
+day. So labels made later in a day were added to the file already made that day, and
+whoever merged that file into P-touch again, not paying attention, printed the earlier
+labels a second time. The owner asked for new labels to be a new file, never added to
+"today's file".
+
+- **Each press of *Make a label file* makes a file of its own,** holding only the plants
+  of that press. A file made earlier the same day is another file and is not touched.
+  The copy saved on the server (`TALISIA_LABEL_FILE_FOLDER`) is likewise of the new
+  plants only.
+- **Told apart by the time it was made, not by its name.** The Labels page lists each
+  file with its day, its time and its number of plants, the newest first and marked
+  *newest*. Every file still downloads, and is saved on the server, as
+  `talisia-labels.csv`: the P-touch layout and the `scp` command go by that one name
+  (2026-12-07), and a time in the name would mean pointing the layout at a new file each
+  time. A running number was the other way to tell files apart; it would have needed a
+  new field, and says less than a time does.
+- **No new field.** `label_exported_on` was a date and is now a date and a time, cut to
+  the second: the plants of one file share the moment, and that moment is the file. A
+  link or form on the page names a file by it, in seconds. Two makings for one part
+  within the same second would be one file; nothing guards against it, since it takes two
+  people pressing at once.
+- **Which files are offered:** every file made today, and the last one made before
+  today. The rule had been the latest file and the one before it, when a file was a day.
+  Kept as two files, a third making before printing would have pushed the first off the
+  page, with its plants marked as labelled and only to be put back one by one; a day's
+  single file used to cover that. Each file can be downloaded again or undone, and Undo
+  puts back only that file's plants.
+- **Files from before the change stay as they were.** The update turns each recorded day
+  into the start of that day, here (migration `0026`), so a day's plants are still one
+  file. Such a file shows its day and no time, and leaves the page as newer ones are
+  made. No plant's record of having a label changes and nothing needs printing again.
+- A plant's page still says only the day its label was exported.
+- **Not built:** saying on the page which location a file was made for (it is not
+  recorded, and the time and the number of plants were thought enough), and a time in
+  the file's name.
 
 ### Not built yet
 
