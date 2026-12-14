@@ -12,6 +12,7 @@
   {% if perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
   {% if perms.collection.add_plant %}<span class="dot">·</span> <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
   {% if several and perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'transfer_plant' plant.pk %}">Transfer</a>{% endif %}
+  {% if may_move %}<span class="dot">·</span> <a href="{% url 'move_plant' plant.pk %}">Move to another accession</a>{% endif %}
   <span class="dot">·</span> <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
   </span>
 </p>

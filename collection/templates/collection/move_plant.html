@@ -1,0 +1,44 @@
+{% extends "collection/base.html" %}
+{% block title %}Move {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<h1>Move {{ plant.number }} to another accession</h1>
+<p>
+  {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %} is in accession
+  <strong>{{ accession.number }}</strong>{% if accession.date_acquired %}, acquired {{ accession.date_acquired }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %},
+  which has {{ existing }} plant{{ existing|pluralize }}.
+</p>
+
+<form method="post">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
+  <div class="panel">
+    <div class="entry">
+      {% include "collection/_field.html" with field=form.to wide=True %}
+      {% if form.others %}
+      <div class="full">
+        <label>{{ form.others.label }}</label>
+        {% for choice in form.others %}
+        {# Each line is the height of a finger: several are ticked in a row, on a phone. #}
+        <label style="display:flex;align-items:center;gap:10px;min-height:44px;color:inherit;font-size:inherit;margin:0"><input type="checkbox" name="{{ form.others.html_name }}" value="{{ choice.data.value }}" {% if choice.data.selected %}checked{% endif %} style="width:22px;height:22px;flex:none"> {{ choice.choice_label }}</label>
+        {% endfor %}
+        {% for error in form.others.errors %}<div class="error">{{ error }}</div>{% endfor %}
+        <div class="help">{{ form.others.help_text }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="actions"><button class="act yes">Move</button></div>
+</form>
+{# What a move does comes after the form: on a phone it would push the boxes off the first screen. #}
+<p class="muted">
+  Use this for a plant that was entered with others it did not arrive with. It takes the number of the accession it
+  joins, with the next free letters, and keeps its record, its history, its photos and the QR code on its label.
+  It will need a new label, because the number is printed on it; the old number still finds it.
+  To undo a move, move the plant back: it gets its old number again.
+</p>
+<p class="muted">
+  Only accessions of the same name are offered.{% if form.others %} If the plant has another name as well, move it to a
+  new accession and correct the name there, with Edit.{% endif %}
+</p>
+{% endblock %}

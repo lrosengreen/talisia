@@ -6,9 +6,11 @@ import re
 from django import forms
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
+from django.utils.formats import date_format
 
-from . import checklist, choices, conservation
+from . import checklist, choices, conservation, merging
 from .family_groups import group_for
 from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, split_listing, this_year
 from .names import clean_range, clean_text, parse_name
@@ -766,6 +768,80 @@ class TransferForm(forms.Form):
             plant.transfer(data["to"], user=user, location=location, note=clean_text(data["note"]))
             done.append((plant, was))
         return done
+
+
+class MoveForm(forms.Form):
+    """Moving a plant to another accession of its name, or to a new one, with any of its
+    accession that go too. The rules are in merging.py."""
+
+    NEW = "new"
+
+    to = forms.ChoiceField(label="Move to")
+    others = forms.ModelMultipleChoiceField(
+        Plant.objects.none(), label="Also move", required=False, widget=forms.CheckboxSelectMultiple,
+        help_text="The other plants of this accession that belong with it.",
+    )
+
+    def __init__(self, *args, plant, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.plant = plant
+        accession = plant.accession
+        together = accession.plants.exclude(pk=plant.pk).select_related("location__parent")
+        self.fields["others"].queryset = together
+        self.fields["others"].label_from_instance = lambda other: " · ".join(filter(None, [
+            other.number,
+            f"old number {other.legacy_number}" if other.legacy_number else "",
+            other.location.path if other.location else "",
+            "" if other.in_collection else other.get_status_display().lower(),
+        ]))
+        self.accessions = {
+            str(other.pk): other for other in
+            Accession.objects.filter(taxon=accession.taxon_id).exclude(pk=accession.pk)
+            .select_related("source").annotate(plant_count=Count("plants")).order_by("year", "serial")
+        }
+        offered = [("", "Choose…")]
+        if together.exists():
+            # Alone in its accession, a plant would only be renumbered by a new one.
+            offered.append((self.NEW, f"A new accession, copied from {accession.number}"))
+            self.fields["to"].help_text = (
+                f"A new accession starts as a copy of {accession.number}, with its date, source and notes, "
+                f"under the next free number of {accession.year}. What differs is corrected afterwards, "
+                "with Edit on the plant's page."
+            )
+        else:
+            del self.fields["others"]
+        offered += [(pk, self.described(other)) for pk, other in self.accessions.items()]
+        self.fields["to"].choices = offered
+        self.anywhere = len(offered) > 1
+
+    @staticmethod
+    def described(accession):
+        """An accession in a line, for choosing it: its number, date, source and plants."""
+        count = accession.plant_count
+        return " · ".join(filter(None, [
+            accession.number,
+            f"acquired {date_format(accession.date_acquired)}" if accession.date_acquired else "no date acquired",
+            f"from {accession.source}" if accession.source else "",
+            f"{count} plant{'' if count == 1 else 's'}",
+        ]))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("to") == self.NEW and len(data.get("others", [])) == len(self.fields["others"].queryset):
+            number = self.plant.accession.number
+            self.add_error("others", (
+                f"That is every plant of {number}, and a new accession for all of them would only give "
+                "them new numbers. Leave at least one behind, or choose an accession to move them to."
+            ))
+        return data
+
+    def save(self, user=None):
+        """Move the plants. Returns them with what each was called before, (plant, old
+        number), and the accession they are in now."""
+        data = self.cleaned_data
+        return merging.move_plants(
+            [self.plant, *data.get("others", [])], to=self.accessions.get(data["to"]), user=user,
+        )
 
 
 def moved_note(was, now):

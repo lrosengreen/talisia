@@ -294,7 +294,8 @@ taken to the plant's working page; anyone else sees its public page (§10).
 written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
 letters because a numeric suffix invites misreading: `.1` and `.10` look like the same
 decimal. The letters I and O are skipped, since after digits they read as 1 and 0, and
-after Z the sequence continues AA, AB, … Lists sort by year, serial and position, never by
+after Z the sequence continues AA, AB, … Letters that a plant took with it to another
+accession are not given to another plant (§10, moving a plant). Lists sort by year, serial and position, never by
 the number as text, so `2026-9/A` comes before `2026-10/A`.
 
 **Why a prefix.** A bare `2024-12` is read as a date (December 2024) by spreadsheets, and
@@ -1436,7 +1437,8 @@ accessions was not possible at all once numbers are locked.
 - **Managers only.** Merging removes records, and a Worker never deletes, so it takes the
   right to delete as well as to change.
 - **It cannot be undone,** and the page says so. Splitting an accession again would mean
-  knowing which plants came from where; the history lines say it, for doing by hand.
+  knowing which plants came from where; the history lines say it, for doing by hand
+  (since 2026-12-14 with *Move to another accession*, below).
 - **Not built: merging names, families or locations.** A changed name is handled on Edit;
   the others have not been asked for.
 - The list of sources now shows how many accessions each has, which is what tells a stray
@@ -1725,6 +1727,66 @@ and the scrolling from the top bar to the job were counted.
   acquisition now follow *Where native*, ahead of the lines about the name (the name
   for labels, its standing at Kew, California, conservation). The conservation note can
   run to eight lines on a phone, and where the plant is used to come after it.
+
+### Moving a plant to another accession (2026-12-14)
+
+Plants were sometimes entered as one accession that did not arrive together: several
+plants of one name, grouped under one number, that really came at three or four
+different times. Merging (above) puts accessions together; there was no way to take one
+apart, or to put a single plant where it belongs, short of editing the parts of its
+number by hand while numbers may still change.
+
+- **Where.** *Move to another accession* on the plant's page. Its page lists the other
+  accessions of the same name, each with its date, source and number of plants, and *A
+  new accession*. Tick boxes take other plants of the accession along in the same step,
+  as on Transfer, so splitting one accession into four is three moves. There is no page
+  for an accession among the plant pages to put it on, and the plant list, searched for
+  the name, is the way from one plant to the next.
+- **The number** follows the rules merging already had. The plant takes the number of
+  the accession it joins with the next free letters; its own subcollection's letters
+  stay in front. The old number still finds it, it needs a new label, and a *Renumbered*
+  line in its history says from which accession to which and by whom. All of that is
+  what any change of number does, so nothing new was needed to keep the old number.
+- **What goes and what stays.** The plant's own record goes with it: history, photos,
+  location, value, old number, notes, QR code. What an accession says about an arrival
+  (date, source, notes and the rest) stays with the accession: neither the one left nor
+  the one joined is changed.
+- **A new accession starts as a copy** of the one the plants leave, date, source, notes
+  and description included, under the next free number of the same year. The page asks
+  nothing about it; what differs is corrected afterwards on Edit, and the message after
+  the move says so. Asking for the date and source on the move page, and numbering the
+  new accession in the year of that date, was offered and turned down: fewer boxes for
+  each move, and Edit already has them. The record of its card having been printed is
+  not copied, since the card carries the accession's number.
+- **A new accession for every plant of the old one is refused,** and a plant alone in
+  its accession is not offered one: it would only renumber them.
+- **An accession left with no plants is kept,** as it is, and the message says where to
+  remove it (Edit records → Accessions). Folding it into the one its plants went to, as
+  a merge would, and removing it outright were both offered and turned down: nothing is
+  deleted by a move, so a move back finds everything as it was.
+- **Undo is moving the plant back,** and it gets its old number again. For that, and
+  because the old label may still be on the pot, the letters a plant took away with it
+  are not given to another plant of the accession: the next letter is counted from the
+  highest ever given there, read from the former numbers that plants keep
+  (`Accession.next_position`). Before this the question could not arise, since a plant
+  never left an accession that went on existing.
+- **Only between accessions of the same name,** as with merging. A plant that has the
+  wrong name as well is moved to a new accession and its name corrected there on Edit,
+  which changes the name of one accession.
+- **Managers only,** by the same rights as merging (to change, and to delete an
+  accession), though a move deletes nothing. It is the same kind of correction to the
+  records, made by someone who knows how the plants arrived, and using merging's rights
+  meant no new permission to set up on the server.
+- **Allowed when numbers are otherwise locked,** like a transfer and a merge: a
+  deliberate act with its own page.
+- **The boxes come before the explanation** on the move page. With the explanation
+  first, as on Transfer, the boxes started below a phone's first screen; now the choice,
+  the tick boxes and the button are all on it, and each tick box's line is the height
+  of a finger. Tried in the iOS simulator and at desk width on a copy of the data.
+- The rule is `move_plants` in `collection/merging.py`, beside the merging it undoes.
+- **Not built:** moving a whole list of plants at once, a move page reached from Edit
+  records, and telling the two accessions of the move in their own notes (offered and
+  turned down; the plants' histories say it).
 
 ### Not built yet
 

@@ -252,6 +252,28 @@ name first, with *Edit* on a plant's page.
 
 A merge cannot be undone, and since it removes records it is for a Manager, not a Worker.
 
+### Moving a plant to another accession
+
+The other way round: plants entered as one accession that did not arrive together. Open
+one of the plants that belongs elsewhere and choose **Move to another accession**. The
+page lists the other accessions of the same name, with their dates, sources and plants,
+and *A new accession*. Tick any other plants of the accession that go with it, and press
+Move.
+
+The plant takes the number of the accession it joins, with the next free letters, so it
+needs a new label; its old number still finds it, and its history says where it came
+from. Everything else about the plant stays: history, photos, location, value, QR code.
+
+A new accession starts as a copy of the old one, with its date, source, notes and
+description, under the next free number of the same year. Correct what differs
+afterwards, with *Edit* on the plant's page. To split one accession into several, move
+each group in turn; the plant list, searched for the name, is the quickest way from one
+plant to the next.
+
+To undo a move, move the plant back: it gets its old number again. An accession left with
+no plants is kept; if it is not wanted, remove it under *Edit records → Accessions*.
+Only accessions of the same name are offered, and like merging this is for a Manager.
+
 ## The public page
 
 Someone who scans a label without being logged in sees a public page

@@ -3,6 +3,9 @@ spellings, or plants entered as separate accessions that in fact arrived togethe
 
 One record is kept and the others are folded into it. Nothing that was recorded is
 thrown away: what the kept record leaves blank is taken from the others.
+
+And the other way round: plants entered as one accession that did not arrive together
+are moved, one or several at a time, to the accession they belong to.
 """
 from django.db import transaction
 from django.utils import timezone
@@ -82,3 +85,57 @@ def merge_accessions(keep, others, user=None):
         for other in others:
             other.delete()
     return moved
+
+
+# What a new accession made for plants that are moved out of another starts with: all
+# that the one they leave says. It is put right afterwards, on Edit.
+COPIED = ("prefix", "year", "taxon", "id_qualifier", "date_acquired", "date_unknown", "source",
+          "received_as", "parentage", "description", "notes")
+
+
+def move_plants(plants, to=None, user=None):
+    """Move plants of one accession to the accession `to`, or with no `to` to a new one
+    that starts as a copy of theirs. Returns the plants, each with the number it had
+    before, and the accession they are in now.
+
+    Each takes the number of the accession it joins with the next free letters, or the
+    letters it had there if it is going back. As for any change of number the old one
+    still finds it and it needs a new label, which is Plant.save's doing; its history
+    says where it came from. The accession it leaves is left as it is, even with no
+    plants: nothing is removed here.
+    """
+    plants = list(plants)
+    left = plants[0].accession
+    if any(plant.accession_id != left.pk for plant in plants):
+        raise ValueError("Plants are moved from one accession at a time.")
+    if to is None and len(plants) == left.plants.count():
+        raise ValueError(f"A new accession for every plant of {left.number} would only renumber it.")
+    if to is not None and to.pk == left.pk:
+        raise ValueError(f"The plants are already in {left.number}.")
+    if to is not None and to.taxon_id != left.taxon_id:
+        raise ValueError("Plants are moved between accessions of the same name.")
+    moved = []
+    with transaction.atomic():
+        made = to is None
+        if made:
+            to = Accession.objects.create(
+                **{name: getattr(left, name) for name in COPIED}, extra=dict(left.extra or {})
+            )
+        # The letters a plant had here before, if it is coming back and they are still free.
+        taken = set(to.plants.values_list("suffix", flat=True))
+        had = {plant: position for position, plant in to.positions_left().items() if position not in taken}
+        for plant in plants:
+            was = plant.number
+            plant.accession, plant.suffix = to, had.get(plant.pk)
+            plant._transferring = True  # the line in its history is written here, with the reason
+            try:
+                plant.save()
+            finally:
+                plant._transferring = False
+            plant.events.create(
+                date=timezone.localdate(), user=user, kind="renumbered",
+                note=f"Was {was}. Moved from accession {left.number} to {to.number}"
+                     + (", a new accession." if made else "."),
+            )
+            moved.append((plant, was))
+    return moved, to

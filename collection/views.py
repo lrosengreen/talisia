@@ -30,7 +30,7 @@ from django.views.decorators.http import require_POST
 from . import ai, checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
 from .family_groups import group_for
 from .forms import (
-    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, TransferForm,
+    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
     suggestions, tidy_name,
 )
 from .models import Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
@@ -297,12 +297,17 @@ def plant_detail(request, pk):
         ),
         pk=pk,
     )
+    siblings = plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent")
     return render(request, "collection/plant_detail.html", {
         "several": bool(subcollections()),
         "plant": plant,
         "accession": plant.accession,
         "taxon": plant.accession.taxon,
-        "siblings": plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent"),
+        "siblings": siblings,
+        # Offered only where there is another accession to go to, or others to leave behind.
+        "may_move": request.user.has_perms(MAY_MOVE) and (
+            siblings.exists() or plant.accession.taxon.accessions.exclude(pk=plant.accession_id).exists()
+        ),
         "events": plant.events.select_related("user"),
         "locations": Location.objects.select_related("parent"),
         "photos": plant.photos.all(),
@@ -1362,6 +1367,55 @@ def transfer_plant(request, pk):
     return render(request, "collection/transfer.html", {
         "plant": plant, "accession": plant.accession, "taxon": plant.accession.taxon, "form": form,
         "becomes": [(part, f"{part.prefix}{bare}") for part in form.fields["to"].queryset],
+    })
+
+
+# Moving a plant to another accession corrects the records as merging accessions does,
+# so it asks for the same rights: to change, and to delete (which a Worker never has).
+MAY_MOVE = ("collection.change_plant", "collection.delete_accession")
+
+
+@login_required
+@permission_required(MAY_MOVE, raise_exception=True)
+def move_plant(request, pk):
+    """Move a plant to another accession of its name, or to a new one made for it: for
+    plants that were entered as one accession and did not arrive together."""
+    plant = get_object_or_404(
+        Plant.objects.select_related("accession__taxon", "accession__source", "location__parent"), pk=pk
+    )
+    left = plant.accession
+    form = MoveForm(request.POST or None, plant=plant)
+    if not form.anywhere:
+        messages.info(request, (
+            f"{plant.number} is the only plant of the only accession of its name, so there is "
+            "no other accession to move it to."
+        ))
+        return redirect(plant)
+    if request.method == "POST" and form.is_valid():
+        new = form.cleaned_data["to"] == form.NEW
+        done, to = form.save(request.user)
+        where = f"the new accession {to.number}" if new else f"accession {to.number}"
+        if len(done) == 1:
+            said = f"{done[0][1]} is now {done[0][0].number}, in {where}. It needs a new label."
+        else:
+            said = (
+                f"{len(done)} plants are now in {where}: "
+                + ", ".join(moved.number for moved, _ in done) + ". They need new labels."
+            )
+        messages.success(request, said)
+        if new:
+            messages.info(request, (
+                f"{to.number} starts as a copy of {left.number}. Correct its date, source and notes with Edit."
+            ))
+        if not left.plants.exists():
+            messages.info(request, (
+                f"Accession {left.number} has no plants left. It is kept as it is; if it is not "
+                "wanted, remove it under Edit records → Accessions."
+            ))
+        return redirect(done[0][0])
+    return render(request, "collection/move_plant.html", {
+        "plant": plant, "accession": left, "taxon": left.taxon, "form": form,
+        "existing": left.plants.count(),
     })
 
 

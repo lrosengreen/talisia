@@ -5067,6 +5067,180 @@ class MergeTests(TestCase):
         self.assertEqual(Accession.objects.count(), 3)
 
 
+class MoveToAnotherAccessionTests(TestCase):
+    """Plants entered as one accession that did not arrive together are moved, from a
+    plant's page, to the accession they belong to or to a new one."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.nursery = Source.objects.create(name="Plant Delights", kind="nursery")
+        cls.konjac = Taxon.objects.create(full_name="Amorphophallus konjac", botanical_name="Amorphophallus konjac")
+        cls.fern = Taxon.objects.create(full_name="Platycerium ridleyi", botanical_name="Platycerium ridleyi")
+        cls.lump = Accession.objects.create(
+            year=2020, taxon=cls.konjac, id_qualifier="cf.", source=cls.nursery, date_acquired=date(2020, 5, 2),
+            received_as="plant", parentage="seed parent unknown", description="Smells of carrion.",
+            notes="Corms, in one box.", extra={"Pot": "2 gal"}, card_printed="printed",
+        )
+        cls.a, cls.b, cls.c, cls.d = (Plant.objects.create(accession=cls.lump) for _ in range(4))
+        cls.other = Accession.objects.create(year=2018, taxon=cls.konjac, date_acquired=date(2018, 9, 30))
+        cls.e = Plant.objects.create(accession=cls.other)
+        cls.fern_accession = Accession.objects.create(year=2020, taxon=cls.fern)
+        cls.f = Plant.objects.create(accession=cls.fern_accession)
+        Plant.objects.update(label_exported_on=date(2026, 1, 5))
+        Plant.objects.filter(pk=cls.b.pk).update(legacy_number="921", status="dead")
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+
+    def move(self, plant, to, *others):
+        chosen = {"to": to if to == "new" else str(to.pk), "others": [str(other.pk) for other in others]}
+        return self.client.post(reverse("move_plant", args=[plant.pk]), chosen, follow=True)
+
+    def test_the_page_offers_the_accessions_of_the_name_and_a_new_one(self):
+        address = reverse("move_plant", args=[self.c.pk])
+        self.assertContains(self.client.get(self.c.get_absolute_url()), f'href="{address}">Move to another accession')
+        page = self.client.get(address)
+        self.assertEqual(page.context["form"].fields["to"].choices, [
+            ("", "Choose…"),
+            ("new", f"A new accession, copied from {self.lump.number}"),
+            (str(self.other.pk), f"{self.other.number} · acquired Sept. 30, 2018 · 1 plant"),
+        ])
+        self.assertContains(page, f"{self.b.number} · old number 921 · dead")  # offered to go too
+        self.assertNotContains(page, self.fern_accession.number)
+        self.assertContains(page, "which has 4 plants")
+        # In number order, however many there are.
+        for serial in (7, 3):
+            Accession.objects.create(year=2019, serial=serial, taxon=self.konjac)
+        offered = self.client.get(address).context["form"].fields["to"].choices[2:]
+        self.assertEqual([label.split(" ")[0] for _, label in offered], ["2018-1", "2019-3", "2019-7"])
+
+    def test_a_moved_plant_takes_the_number_of_the_accession_it_joins(self):
+        was = self.c.number
+        page = self.move(self.c, self.other)
+        self.assertRedirects(page, self.c.get_absolute_url())
+        self.c.refresh_from_db()
+        self.assertEqual((self.c.accession, self.c.number), (self.other, f"{self.other.number}/B"))
+        self.assertContains(page, f"{was} is now {self.c.number}, in accession {self.other.number}. It needs a new label.")
+        # As for any change of number: the old one finds it, and it needs a new label.
+        self.assertEqual(self.c.former_numbers, was)
+        self.assertIsNone(self.c.label_exported_on)
+        found = self.client.get(reverse("plant_list"), {"q": was}).context["page"].object_list
+        self.assertEqual(list(found), [self.c])
+        line = self.c.events.get()
+        self.assertEqual((line.kind, line.user), ("renumbered", self.boss))
+        self.assertEqual(line.note, f"Was {was}. Moved from accession {self.lump.number} to {self.other.number}.")
+        # The plants it leaves, and the one it joins, are untouched, labels and all.
+        for plant, number in ((self.a, f"{self.lump.number}/A"), (self.d, f"{self.lump.number}/D"), (self.e, f"{self.other.number}/A")):
+            plant.refresh_from_db()
+            self.assertEqual((plant.number, plant.label_exported_on), (number, date(2026, 1, 5)))
+        # Nor is either accession: what each says about its arrival stays.
+        self.other.refresh_from_db()
+        self.assertEqual((self.other.date_acquired, self.other.source, self.other.notes), (date(2018, 9, 30), None, ""))
+
+    def test_several_go_together_to_a_new_accession_that_starts_as_a_copy(self):
+        page = self.move(self.b, "new", self.c)
+        new = Accession.objects.exclude(pk__in=[self.lump.pk, self.other.pk, self.fern_accession.pk]).get()
+        # The next free number of the same year, and everything the old one says.
+        self.assertEqual((new.year, new.serial, new.prefix), (2020, self.fern_accession.serial + 1, self.lump.prefix))
+        for name in ("taxon", "id_qualifier", "source", "date_acquired", "received_as", "parentage", "description", "notes", "extra"):
+            self.assertEqual(getattr(new, name), getattr(self.lump, name), name)
+        self.assertEqual(new.card_printed, "")  # its card has not been printed
+        self.b.refresh_from_db(), self.c.refresh_from_db()
+        self.assertEqual([self.b.number, self.c.number], [f"{new.number}/A", f"{new.number}/B"])
+        self.assertEqual(list(self.lump.plants.all()), [self.a, self.d])
+        self.assertContains(page, f"2 plants are now in the new accession {new.number}: {new.number}/A, {new.number}/B. They need new labels.")
+        self.assertContains(page, f"{new.number} starts as a copy of {self.lump.number}.")
+        self.assertTrue(self.c.events.get().note.endswith(f"to {new.number}, a new accession."))
+        # The new one can be chosen for a plant that was forgotten.
+        self.move(self.d, new)
+        self.d.refresh_from_db()
+        self.assertEqual(self.d.number, f"{new.number}/C")
+
+    def test_a_move_is_undone_by_moving_the_plant_back(self):
+        was = self.c.number
+        self.move(self.c, self.other)
+        self.move(Plant.objects.get(pk=self.c.pk), self.lump)
+        self.c.refresh_from_db()
+        self.assertEqual((self.c.number, self.c.former_numbers), (was, f"{self.other.number}/B"))
+        self.assertEqual(self.c.events.filter(kind="renumbered").count(), 2)
+
+    def test_the_letters_a_plant_took_with_it_are_not_given_to_another(self):
+        self.move(self.d, self.other)  # the last of its accession: /D
+        late = Plant.objects.create(accession=self.lump)
+        self.assertEqual(late.number, f"{self.lump.number}/E")  # the pot of /D may still carry its label
+        self.move(Plant.objects.get(pk=self.d.pk), self.lump)
+        self.d.refresh_from_db()
+        self.assertEqual(self.d.number, f"{self.lump.number}/D")
+        # And the letters it had in the other accession stay its own there too.
+        self.assertEqual(Plant.objects.create(accession=self.other).number, f"{self.other.number}/C")
+
+    def test_a_plant_keeps_the_letters_of_its_subcollection(self):
+        glass = Subcollection.objects.create(name="Glasshouse", prefix="GH")
+        self.c.transfer(glass)
+        self.move(Plant.objects.get(pk=self.c.pk), self.other)
+        self.c.refresh_from_db()
+        self.assertEqual((self.c.number, self.c.subcollection), (f"GH{self.other.bare_number}/B", glass))
+
+    def test_a_new_accession_for_every_plant_is_refused(self):
+        page = self.move(self.a, "new", self.b, self.c, self.d)
+        self.assertContains(page, "would only give them new numbers")
+        self.assertEqual(Accession.objects.count(), 3)
+        self.assertEqual(self.lump.plants.count(), 4)
+        # A plant alone in its accession is not offered one.
+        choices = self.client.get(reverse("move_plant", args=[self.e.pk])).context["form"].fields["to"].choices
+        self.assertEqual([value for value, _ in choices], ["", str(self.lump.pk)])
+        self.move(self.e, "new")
+        self.assertEqual(Accession.objects.count(), 3)
+
+    def test_an_accession_left_with_no_plants_is_kept(self):
+        was = self.e.number
+        page = self.move(self.e, self.lump)
+        self.assertContains(page, f"Accession {self.other.number} has no plants left. It is kept as it is")
+        kept = Accession.objects.get(pk=self.other.pk)
+        self.assertEqual((kept.plants.count(), kept.date_acquired), (0, date(2018, 9, 30)))
+        self.e.refresh_from_db()
+        self.assertEqual((self.e.number, self.e.former_numbers), (f"{self.lump.number}/E", was))
+        # Its number is not given out again, even when it has been removed by hand.
+        kept.delete()
+        self.assertGreater(Accession.objects.create(year=2018, taxon=self.fern).serial, self.other.serial)
+
+    def test_only_accessions_of_the_same_name_are_moved_between(self):
+        from .merging import move_plants
+        self.move(self.c, self.fern_accession)  # not among the choices
+        with self.assertRaises(ValueError):
+            move_plants([self.c], to=self.fern_accession)
+        with self.assertRaises(ValueError):
+            move_plants([self.c, self.e], to=None)  # nor from two accessions at once
+        self.c.refresh_from_db()
+        self.assertEqual((self.c.accession, self.c.events.count()), (self.lump, 0))
+
+    def test_a_plant_with_nowhere_to_go_is_not_offered_a_move(self):
+        address = reverse("move_plant", args=[self.f.pk])
+        self.assertNotContains(self.client.get(self.f.get_absolute_url()), address)
+        page = self.client.get(address, follow=True)
+        self.assertRedirects(page, self.f.get_absolute_url())
+        self.assertContains(page, "no other accession to move it to")
+
+    def test_moving_is_for_those_who_may_merge(self):
+        # A worker changes plants and accessions and never deletes; this corrects the
+        # records as merging does, and takes the same rights.
+        worker = user_with("worker", "view_plant", "change_plant", "add_plant", "change_accession", "add_accession")
+        self.client.force_login(worker)
+        address = reverse("move_plant", args=[self.c.pk])
+        self.assertNotContains(self.client.get(self.c.get_absolute_url()), address)
+        self.assertEqual(self.client.get(address).status_code, 403)
+        self.assertEqual(self.client.post(address, {"to": str(self.other.pk)}).status_code, 403)
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.accession, self.lump)
+
+    def test_moving_is_allowed_while_numbers_are_otherwise_locked(self):
+        with override_settings(NUMBERS_MAY_CHANGE=False):
+            self.move(self.c, self.other)
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.accession, self.other)
+
+
 class SourcePageTests(TestCase):
     """A source's page in Edit records lists what came from it."""
 

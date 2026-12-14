@@ -7,6 +7,7 @@
 
 import hashlib
 import re
+import string
 import uuid
 
 from django.conf import settings
@@ -61,6 +62,16 @@ def plant_letters(position):
         position, index = divmod(position - 1, len(PLANT_LETTERS))
         letters = PLANT_LETTERS[index] + letters
     return letters
+
+
+def plant_position(letters):
+    """The other way round: A -> 1, Z -> 24, AA -> 25. None for anything that is not such letters."""
+    position = 0
+    for letter in letters:
+        if letter not in PLANT_LETTERS:
+            return None
+        position = position * len(PLANT_LETTERS) + PLANT_LETTERS.index(letter) + 1
+    return position or None
 
 
 class Record(models.Model):
@@ -446,6 +457,28 @@ class Accession(Record):
     def card_due(self):
         return bool(self.description.strip()) and self.card_printed != self.card_mark
 
+    def positions_left(self):
+        """The letters, as positions, that plants had in this accession before they were
+        moved to another, each with the plant that had it: {position: plant id}."""
+        left = {}
+        marked = f"{self.bare_number}/"
+        for plant, former in Plant.objects.filter(former_numbers__contains=marked).exclude(
+            accession=self
+        ).values_list("pk", "former_numbers"):
+            for number in former.split():
+                start, _, letters = number.partition("/")
+                position = plant_position(letters)
+                if position and start.lstrip(string.ascii_letters) == self.bare_number:
+                    left[position] = plant
+        return left
+
+    def next_position(self):
+        """The next letter for a plant of this accession, as a position. A letter that a
+        plant took with it to another accession is not given to another plant: its label
+        may still be on the pot, and the plant gets it back if it returns."""
+        highest = self.plants.aggregate(m=models.Max("suffix"))["m"] or 0
+        return max([highest, *self.positions_left()]) + 1
+
     @staticmethod
     def next_serial(year):
         """The next unused number for a year, across every subcollection.
@@ -635,8 +668,7 @@ class Plant(Record):
         if self.extra is None:
             self.extra = {}  # an emptied box in the editing screens means "nothing", not an error
         if self.suffix is None:
-            highest = self.accession.plants.aggregate(m=models.Max("suffix"))["m"]
-            self.suffix = (highest or 0) + 1
+            self.suffix = self.accession.next_position()
         if self.subcollection_id is None:
             # Unless told otherwise, a plant belongs where its accession was entered.
             self.subcollection = Subcollection.with_prefix(self.accession.prefix)
