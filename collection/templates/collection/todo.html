@@ -19,13 +19,13 @@
   {% endif %}
 </div>
 
-{# What is copied: headings and lines, with the names in italics. #}
+{# What is copied: headings and lines, with the names in italics. A link is copied as the address on the plant's label. #}
 <div class="panel" id="list">
 {% for group in groups %}
   <h2{% if forloop.first %} style="margin-top:0"{% endif %}>{{ group.place }}</h2>
   <ul style="margin:0;padding-left:20px">
   {% for plant in group.plants %}
-    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> ({% include "collection/_name.html" with taxon=plant.accession.taxon %}): {{ plant.todo }}</li>
+    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}" data-label="{{ plant.qr_url }}">{{ plant.number }}</a> ({% include "collection/_name.html" with taxon=plant.accession.taxon %}): {{ plant.todo }}</li>
   {% endfor %}
   </ul>
 {% endfor %}
@@ -33,11 +33,15 @@
 <textarea id="plain" hidden readonly>{{ plain }}</textarea>
 
 <script>
-// Copies the list as it looks, without its links, and as plain lines for anything that wants those.
+// Copies the list as it looks, and as plain lines for anything that wants those. Each link is
+// copied as the address on the plant's label, which opens for people without a login too.
 document.getElementById("copy").addEventListener("click", function () {
   var said = document.getElementById("copied"), plain = document.getElementById("plain").value;
   var list = document.getElementById("list").cloneNode(true);
-  list.querySelectorAll("a").forEach(function (link) { link.replaceWith(document.createTextNode(link.textContent)); });
+  list.querySelectorAll("a").forEach(function (link) {
+    link.setAttribute("href", link.dataset.label);
+    link.removeAttribute("data-label");
+  });
   list.querySelectorAll("[style]").forEach(function (part) { part.removeAttribute("style"); });
   function done() { said.textContent = "Copied. Paste it into your document."; }
   function plainly() {

@@ -2430,6 +2430,8 @@ class ToDoTests(TestCase):
             ],
         )
         self.assertContains(page, f'{self.weedy.number}</a> (<i>Rheedia edulis</i>): please remove pot weeds and trim dead branches')
+        # What is copied links to the address on the label, which needs no login.
+        self.assertContains(page, f'data-label="{self.weedy.qr_url}">{self.weedy.number}</a>')
         # The same as plain lines, for pasting where there is no formatting.
         self.assertEqual(page.context["plain"].split("\n")[:3], [
             "Greenhouse > Bench 3",

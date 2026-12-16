@@ -214,7 +214,10 @@ A plant's page has a **To do** box: a line saying what wants doing for that plan
 *remove pot weeds and trim dead branches*. Save it empty to take the job away.
 
 **To do** in the top bar lists every job, place by place. *Copy the list* copies it, ready
-to paste into a document for whoever does the work. Nobody ticks jobs off in Talisia: once
+to paste into a document for whoever does the work. Each plant's number is a link there: it
+opens the plant's working page for someone logged in to Talisia, and its public page for
+anyone else. To have boxes to tick in Google Docs, select the pasted lines and choose
+*Format → Bullets & numbering → Checklist*. Nobody ticks jobs off in Talisia: once
 the list is in the document, a manager chooses *Clear these*, which wipes the jobs that
 were shown. They are not kept anywhere, so copy first.
 

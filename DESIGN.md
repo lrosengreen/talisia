@@ -1257,8 +1257,15 @@ to stay the place where jobs are ticked off. Talisia only gathers the jobs.
   It is not part of the plant's history.
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
   number within each place, as `number (name): job`. *Copy the list* puts it on the
-  clipboard with its headings and italics and without its links, to be pasted into the
-  document.
+  clipboard with its headings and italics, to be pasted into the document.
+- **The copied links (2026-12-15).** The list was first copied without its links. They
+  are now kept, because the document is a checklist for student workers and a link helps
+  them find the plant. Each plant's number links to the address on its label
+  (`/p/<uuid>`), not to the working page the same number opens in Talisia: someone logged
+  in is taken on to the working page, and anyone else gets the public page rather than
+  the login screen. The plain lines, for pasting without formatting, have no links. The
+  tick boxes are made in the document, by turning its bullets into a checklist: no
+  documented way was found to have Google Docs make them from what is pasted.
 - **Clearing.** *Clear these* wipes the jobs the page showed, after asking. A job
   written or reworded since the page was opened stays. Cleared jobs are kept nowhere:
   the document is the record. Clearing needs a permission of its own, which managers
