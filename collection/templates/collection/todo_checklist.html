@@ -1,0 +1,86 @@
+{% extends "collection/public_base.html" %}
+{% block title %}To do · Talisia{% endblock %}
+{% block content %}
+{# Seen by people without a login. It shows only what the view gives it: never a value, source, note or history. #}
+<style>
+  h2 { font-size: 19px; margin: 28px 0 4px; }
+  .jobs { list-style: none; margin: 0; padding: 0; }
+  .jobs li { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); scroll-margin-top: 30vh; }
+  .jobs form { flex: none; }
+  .tick { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--bg); cursor: pointer; }
+  .tick span { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--muted); border-radius: 7px; font-size: 19px; line-height: 1; }
+  .tick[aria-checked="true"] span { background: var(--accent); border-color: var(--accent); }
+  .tick[disabled] { opacity: .5; }
+  .job { flex: 1; min-width: 0; padding-top: 2px; overflow-wrap: anywhere; }
+  .job a { color: var(--accent); }
+  .job label { display: block; cursor: pointer; }
+  .done .job { color: var(--muted); }
+  .done label { text-decoration: line-through; }
+  .notice { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+  #problem { position: sticky; bottom: 10px; background: var(--bg); border-color: var(--danger); color: var(--danger); }
+</style>
+<h1>To do</h1>
+{% if changed %}<p class="notice" role="status" id="changed">That job was changed or cleared after you opened the page. This is the list as it is now.</p>{% endif %}
+{% if groups %}
+<p class="muted" style="margin:0"><span id="count" role="status">{{ done }} of {{ count }} done</span>. Tap a job when it is finished. Tap it again to take that back.</p>
+{% for group in groups %}
+<h2>{{ group.place }}</h2>
+<ul class="jobs">
+  {% for job in group.jobs %}
+  <li id="job-{{ job.id }}"{% if job.done %} class="done"{% endif %}>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="plant" value="{{ job.id }}">
+      <input type="hidden" name="todo" value="{{ job.text }}">
+      <input type="hidden" name="done" value="{% if not job.done %}1{% endif %}">
+      <button class="tick" id="tick-{{ job.id }}" role="checkbox" aria-checked="{{ job.done|yesno:'true,false' }}" aria-labelledby="text-{{ job.id }}"><span aria-hidden="true">{% if job.done %}✓{% endif %}</span></button>
+    </form>
+    <div class="job" id="text-{{ job.id }}">
+      {% if job.link %}<a href="{{ job.link }}">{{ job.number }}</a>{% else %}{{ job.number }}{% endif %} · {% include "collection/_name.html" with taxon=job.taxon %}
+      <label for="tick-{{ job.id }}">{{ job.text }}</label>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endfor %}
+<p class="notice" id="problem" role="alert" hidden></p>
+<script>
+// Ticks a job without opening the page afresh, so that the list stays where it was, and says
+// so when a tick did not get through. Without this each tick is an ordinary form.
+(function () {
+  var main = document.querySelector("main"), before = Promise.resolve();
+  main.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var row = event.target.closest("li"), button = row.querySelector(".tick"), sent = new FormData(event.target);
+    button.disabled = true;
+    // One after another, so that the count that arrives last is the latest.
+    before = before.then(function () {
+      var stop = new AbortController(), wait = setTimeout(function () { stop.abort(); }, 15000);
+      return fetch(location.pathname, {method: "POST", body: sent, signal: stop.signal}).then(function (answer) {
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.text();
+      }).then(function (text) {
+        var page = new DOMParser().parseFromString(text, "text/html"), fresh = page.getElementById(row.id);
+        if (page.getElementById("changed") || !fresh) {
+          // The job is no longer what was shown: show the whole list as it is now.
+          if (!page.querySelector("main h1")) throw new Error("another page");
+          location.replace(location.pathname + "?changed=1");
+          return;
+        }
+        row.replaceWith(fresh);
+        document.getElementById("count").textContent = page.getElementById("count").textContent;
+        document.getElementById("problem").hidden = true;
+        if (document.activeElement === document.body) fresh.querySelector(".tick").focus({preventScroll: true});
+      }).catch(function () {
+        var problem = document.getElementById("problem");
+        button.disabled = false;
+        problem.textContent = "That was not saved. Check your signal and tap it again, or reload the page.";
+        problem.hidden = false;
+      }).finally(function () { clearTimeout(wait); });
+    });
+  });
+})();
+</script>
+{% else %}
+<p>Nothing to do.</p>
+{% endif %}
+{% endblock %}

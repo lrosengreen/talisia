@@ -579,6 +579,10 @@ class Plant(Record):
         "to do", max_length=TODO_LENGTH, blank=True,
         help_text="A job that wants doing for this plant. It goes on the To do list, and is wiped when the list is cleared.",
     )
+    todo_done = models.DateTimeField(
+        "to do done", null=True, blank=True, editable=False,
+        help_text="When the job was ticked off on the checklist. Blank while it is still to be done.",
+    )
     extra = models.JSONField(default=dict, blank=True)
 
     class Meta:
@@ -597,6 +601,12 @@ class Plant(Record):
 
     def get_absolute_url(self):
         return reverse("plant_detail", args=[self.pk])
+
+    @classmethod
+    def write_todo(cls, pk, text):
+        """Write, change or empty a plant's job. A job that now says something else is
+        still to be done, whatever was ticked; the same words again change nothing."""
+        cls.objects.filter(pk=pk).exclude(todo=text).update(todo=text, todo_done=None)
 
     @property
     def in_collection(self):

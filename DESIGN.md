@@ -45,11 +45,11 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Mapping | No coordinates are recorded, for plants or for locations. Capturing a plant's position from a phone was built on 2026-12-07 and taken out on 2026-12-11 (§10, *Positions*). There is no map |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary) |
+| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary), and from 2026-12-15 those given its address can tick jobs off the To do checklist (§10) |
 | Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
 | Phone app | None for the foreseeable future (2026-12-13). The web pages, laid out for phones first, are what a phone uses. A native Swift app was the plan before (§10) |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
-| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` stays at the top level; the bare domain is a public page with a picture, which does not link or redirect to the collection, so a visitor is never led to the login screen |
+| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` and the shared To do checklist `/todo/<secret>/` stay at the top level; the bare domain is a public page with a picture, which does not link or redirect to the collection, so a visitor is never led to the login screen |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
 | Batches | The import groups same-name, same-date, same-source rows into one accession, subject to review |
@@ -1249,12 +1249,12 @@ became of them.
 ### To do (2026-12-09)
 
 Walking the collection turns up jobs: weeds in a pot, dead branches, a plant that wants
-repotting. The people who do them work from a shared document, which works well and is
-to stay the place where jobs are ticked off. Talisia only gathers the jobs.
+repotting. At first the people who do them worked from a shared document, and Talisia only
+gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checklist*, below).
 
 - **One line on a plant.** *To do* on a plant's page holds a job for that plant, as one
-  line of text. It has no date, no owner and no "done"; saving it empty takes it away.
-  It is not part of the plant's history.
+  line of text. It has no date and no owner; saving it empty takes it away. It is not part
+  of the plant's history.
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
   number within each place, as `number (name): job`. *Copy the list* puts it on the
   clipboard with its headings and italics, to be pasted into the document.
@@ -1267,10 +1267,46 @@ to stay the place where jobs are ticked off. Talisia only gathers the jobs.
   tick boxes are made in the document, by turning its bullets into a checklist: no
   documented way was found to have Google Docs make them from what is pasted.
 - **Clearing.** *Clear these* wipes the jobs the page showed, after asking. A job
-  written or reworded since the page was opened stays. Cleared jobs are kept nowhere:
-  the document is the record. Clearing needs a permission of its own, which managers
+  written or reworded since the page was opened stays. Cleared jobs are kept nowhere.
+  Clearing needs a permission of its own, which managers
   have and workers do not, so workers can write jobs but not wipe the list.
 - While the first inventory lasts, the plant just found there has a box for its job.
+
+#### The checklist (2026-12-15)
+
+The list as a page for phones, where a tap crosses a job out. It replaces copying the list
+into a document and clearing it by hand. Every job given to the students is about a
+particular plant, so nothing the document held is lost.
+
+- **Without a login, for now.** For at least two months the people doing the work have no
+  logins. They are given an address with a long random part, `/todo/<secret>/`, as a
+  document is shared with anyone who has the link. The secret is `TALISIA_TODO_LINK` in
+  `talisia.env`: changing it shuts out the old address, and without it there is no such
+  page. The To do list shows the address to managers, to hand out.
+- **With a login** the same page is at `/collection/todo/checklist/`, for those who may
+  change plants. When the students have logins, only the shared address need go.
+- **What a stranger with the address could do** is read the list, and tick or untick jobs.
+  They cannot write, reword or wipe one. Ticks are therefore not limited in number.
+- **Locations are shown, and a value never is.** Public pages do not say where a plant is.
+  This one has to, being arranged by place, and that was judged acceptable because the
+  greenhouse is in a very secure place. The page is handed only the place, number, name,
+  job and whether it is done, not the plant itself, so a value, source, note or history
+  cannot be shown by a slip in the template; a test checks it. The words of a job are
+  shown as written, and the box they are typed in says who can read them.
+- **A plant hidden from the public** is listed, because its job still wants doing, but
+  without a link, since its public page says there is nothing to show.
+- **Done is a moment on the plant** (`todo_done`), the first time the job was ticked. Two
+  people ticking one job leave it ticked. A tick for a job reworded or cleared since the
+  page was opened does nothing, and the page says so. Rewording a job makes it one to do.
+- **Clearing the done ones.** Finished jobs move to *Done* on the To do list, with when
+  each was ticked, and *Clear the … done* wipes those and no others. One unticked since the
+  page was opened stays. Ticking never wipes a job, so a false tick can be seen and undone.
+- **Poor signal.** Each tick is sent by itself, without opening the page afresh, and the
+  page says so when one did not get through. Without scripts a tick is an ordinary form.
+
+Not done, on purpose: names of who did a job, until there are logins; notes or new jobs
+from the checklist; a limit on ticks. *Copy the list* and *Clear these* stay as a way back
+to the document until the checklist has proved itself.
 
 ### Photos from visitors (2026-12-11, temporary)
 

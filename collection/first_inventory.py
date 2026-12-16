@@ -298,8 +298,9 @@ def undo(entry):
         Plant.objects.filter(pk=entry["plant"]).update(
             location_id=before["location_id"], status=before["status"],
             last_checked=before["last_checked"], last_check_result=before["last_check_result"],
-            label_exported_on=before["label_exported_on"], todo=before.get("todo", ""),
+            label_exported_on=before["label_exported_on"],
         )
+        Plant.write_todo(entry["plant"], before.get("todo", ""))
     entry["kind"] = "undone"
 
 
@@ -353,7 +354,7 @@ def page(request):
             for entry in log:
                 if str(entry["id"]) == request.POST["todo"] and entry["kind"] == "found":
                     entry["todo"] = one_line(request.POST.get("text", ""))
-                    Plant.objects.filter(pk=entry["plant"]).update(todo=entry["todo"])
+                    Plant.write_todo(entry["plant"], entry["todo"])
         elif "plant" in request.POST or typed:
             if place is None:
                 add({"kind": "said", "text": "Choose where you are first, so that the plant can be recorded there."})

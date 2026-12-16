@@ -75,9 +75,11 @@
     <input id="todo" name="todo" value="{{ plant.todo }}" maxlength="500" autocomplete="off" style="flex:1 1 220px;min-width:0">
     <button class="act">Save</button>
   </div>
+  {% if plant.todo_done %}<div style="margin-top:6px">Done {{ plant.todo_done|date:"j F Y" }}. Writing another job here replaces it.</div>{% endif %}
+  {% if todo_shared %}<div class="muted" style="margin-top:6px">People without a login can read this on the checklist.</div>{% endif %}
 </form>
 {% elif plant.todo %}
-<div class="panel"><strong>To do</strong> · {{ plant.todo }}</div>
+<div class="panel"><strong>To do</strong> · {{ plant.todo }}{% if plant.todo_done %} <span class="muted">· done {{ plant.todo_done|date:"j F Y" }}</span>{% endif %}</div>
 {% endif %}
 
 <dl class="facts">

@@ -24,7 +24,9 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from . import ai, checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
@@ -312,6 +314,7 @@ def plant_detail(request, pk):
         "locations": Location.objects.select_related("parent"),
         "photos": plant.photos.all(),
         "list": _last_list(request),
+        "todo_shared": bool(settings.TODO_LINK),
     })
 
 
@@ -987,39 +990,48 @@ def plant_todo(request, pk):
     """Write, change or empty the job that wants doing for one plant."""
     plant = get_object_or_404(Plant, pk=pk)
     text = one_line(request.POST.get("todo", ""))
-    Plant.objects.filter(pk=plant.pk).update(todo=text)
+    Plant.write_todo(plant.pk, text)
     messages.success(request, f"{plant.number}: {'on the To do list.' if text else 'nothing to do.'}")
     return _back(request, plant)
 
 
+def _with_jobs():
+    return Plant.objects.exclude(todo="").select_related("accession__taxon", "location__parent")
+
+
+def _by_place(plants):
+    """Plants in groups by place, in the order of the places' names; those nobody has
+    placed come last. Within a place they are in number order."""
+    places = {}
+    for plant in plants.order_by(*BY_NUMBER):
+        places.setdefault(plant.location.path if plant.location else "", []).append(plant)
+    return [
+        {"place": place or "No location recorded", "plants": plants}
+        for place, plants in sorted(places.items(), key=lambda item: (item[0] == "", item[0].lower()))
+    ]
+
+
 @login_required
 def todo_list(request):
-    """The jobs written on plants, place by place, to be copied into a document; and
-    clearing them once they have been.
-
-    Nobody ticks a job off here. The list is copied out, and whoever keeps it clears it.
-    """
-    listed = Plant.objects.exclude(todo="").select_related("accession__taxon", "location__parent")
+    """The jobs written on plants, for whoever looks after the list: those still to do,
+    place by place, and those ticked off on the checklist; and clearing either."""
+    listed = _with_jobs()
     if request.method == "POST":
         if not request.user.has_perm("collection.clear_todos"):
             return HttpResponse(status=403)
-        # Only what the page showed is cleared: a job written or changed since stays.
+        # Only what the page showed is cleared: a job written or changed since stays. So
+        # does one shown as done that somebody has unticked since.
+        if "finished" in request.POST:
+            listed = listed.filter(todo_done__isnull=False)
         shown = {key[5:]: text for key, text in request.POST.items() if key.startswith("todo-")}
         cleared = 0
         for plant in listed:
             if shown.get(str(plant.pk)) == plant.todo:
-                cleared += Plant.objects.filter(pk=plant.pk, todo=plant.todo).update(todo="")
+                cleared += listed.filter(pk=plant.pk, todo=plant.todo).update(todo="", todo_done=None)
         messages.success(request, f"{cleared} to-do item{'' if cleared == 1 else 's'} cleared.")
         return redirect("todo_list")
 
-    places = {}
-    for plant in listed.order_by(*BY_NUMBER):
-        places.setdefault(plant.location.path if plant.location else "", []).append(plant)
-    # By place, in the order of their names; plants nobody has placed come last.
-    groups = [
-        {"place": place or "No location recorded", "plants": plants}
-        for place, plants in sorted(places.items(), key=lambda item: (item[0] == "", item[0].lower()))
-    ]
+    groups = _by_place(listed.filter(todo_done__isnull=True))
     plain = "\n\n".join(
         "\n".join([group["place"]] + [
             f"{plant.number} ({plant.accession.taxon.full_name}): {plant.todo}" for plant in group["plants"]
@@ -1028,7 +1040,73 @@ def todo_list(request):
     )
     return render(request, "collection/todo.html", {
         "groups": groups, "count": sum(len(group["plants"]) for group in groups), "plain": plain,
+        "finished": list(listed.filter(todo_done__isnull=False).order_by("-todo_done")),
+        # The address to share is for managers to hand out.
+        "shared": request.build_absolute_uri(reverse("todo_shared", args=[settings.TODO_LINK]))
+        if settings.TODO_LINK and request.user.has_perm("collection.clear_todos") else "",
     })
+
+
+def _checklist(request):
+    """The jobs as a checklist, to be ticked off from a phone beside the plants.
+
+    People without a login see this, so it is given the few things it shows and not the
+    plants themselves: the place, the number, the name, the job and whether it is done.
+    A plant's value, source, notes and history never reach the page.
+
+    A tick can be taken back, and wipes nothing: that is for whoever clears the list.
+    """
+    if request.method == "POST":
+        try:
+            pk = uuid.UUID(request.POST.get("plant", ""))
+        except ValueError:
+            raise Http404
+        # The job as the page showed it. One reworded or cleared since is not ticked unseen.
+        job = _with_jobs().filter(pk=pk, todo=request.POST.get("todo", ""))
+        if not job.exists():
+            return redirect(f"{request.path}?changed=1")
+        # What is asked for is a state, not a change of it: two people ticking the same job
+        # leave it ticked, at the time of the first.
+        if request.POST.get("done"):
+            job.filter(todo_done__isnull=True).update(todo_done=timezone.now())
+        else:
+            job.update(todo_done=None)
+        return redirect(f"{request.path}#job-{pk}")
+
+    groups = [
+        {"place": group["place"], "jobs": [
+            {
+                "id": plant.pk, "number": plant.number, "taxon": plant.accession.taxon,
+                "text": plant.todo, "done": plant.todo_done is not None,
+                # A plant hidden from the public has no page to lead a visitor to.
+                "link": reverse("plant_by_qr", args=[plant.pk])
+                if request.user.is_authenticated or _on_public_view(plant) else "",
+            }
+            for plant in group["plants"]
+        ]}
+        for group in _by_place(_with_jobs())
+    ]
+    jobs = [job for group in groups for job in group["jobs"]]
+    return render(request, "collection/todo_checklist.html", {
+        "groups": groups, "count": len(jobs), "done": sum(job["done"] for job in jobs),
+        "changed": "changed" in request.GET,
+    })
+
+
+@login_required
+@permission_required("collection.change_plant", raise_exception=True)
+@never_cache
+def todo_checklist(request):
+    """The checklist for someone logged in."""
+    return _checklist(request)
+
+
+@never_cache
+def todo_shared(request, code):
+    """The checklist for anyone who was given its address: see TALISIA_TODO_LINK."""
+    if not settings.TODO_LINK or not constant_time_compare(code, settings.TODO_LINK):
+        raise Http404
+    return _checklist(request)
 
 
 # Editing a plant

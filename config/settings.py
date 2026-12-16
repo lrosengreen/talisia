@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import importlib.util
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -82,6 +83,15 @@ if LABEL_NAME_LENGTH < 10:
 # visitor can add a photo from a plant's public page without logging in. Set to "off" to
 # stop that; without the line it is on.
 VISITOR_PHOTOS = os.environ.get('TALISIA_VISITOR_PHOTOS', '').strip().lower() not in ('0', 'false', 'no', 'off')
+
+# TALISIA_TODO_LINK: the secret part of the address at which people without a login see the
+# To do checklist and tick jobs off: /todo/<this>/. Anyone who has the address can do that,
+# so it is long and made at random (DEPLOY.md has the command). Changing it shuts out
+# whoever had the old one; without the line there is no such page. The message below does
+# not repeat what was set, so that a secret does not end up in the log.
+TODO_LINK = os.environ.get('TALISIA_TODO_LINK', '').strip()
+if TODO_LINK and not re.fullmatch(r'[A-Za-z0-9_-]{16,}', TODO_LINK):
+    raise ImproperlyConfigured('TALISIA_TODO_LINK must be at least 16 letters and digits, with nothing else but - and _.')
 
 # TALISIA_LABEL_FILE_FOLDER: a folder on the server in which the label file asked for last
 # is also saved, as talisia-labels.csv, so that it can be fetched with scp. Without it

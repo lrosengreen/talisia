@@ -2469,6 +2469,147 @@ class ToDoTests(TestCase):
         self.assertContains(self.client.get(reverse("todo_list")), "Nothing to do.")
 
 
+@override_settings(TODO_LINK="a-secret-for-the-tests")
+class ToDoChecklistTests(TestCase):
+    """Jobs ticked off on a checklist, by people without a login who were given its address."""
+
+    address = "/todo/a-secret-for-the-tests/"
+
+    @classmethod
+    def setUpTestData(cls):
+        taxon = Taxon.objects.create(full_name="Rheedia edulis", botanical_name="Rheedia edulis")
+        accession = Accession.objects.create(
+            taxon=taxon, year=2019, prefix="LR", source=Source.objects.create(name="A private nursery"),
+            notes="Bought at auction.",
+        )
+        bench = Location.objects.create(name="Bench 3", parent=Location.objects.create(name="Greenhouse"))
+        cls.weedy = Plant.objects.create(
+            accession=accession, location=bench, todo="remove pot weeds",
+            value=Decimal("1234.56"), value_basis="assessed", notes="Scale on the stem.",
+        )
+        cls.weedy.events.create(date=timezone.localdate(), kind="note", note="Sprayed for scale.")
+        cls.thirsty = Plant.objects.create(accession=accession, location=bench, todo="repot")
+        cls.idle = Plant.objects.create(accession=accession, location=bench)
+        cls.manager = user_with("manager", "change_plant", "clear_todos")
+        cls.worker = user_with("worker", "change_plant")
+        cls.looker = user_with("looker")
+
+    def tick(self, plant, done=True, text=None, address=None):
+        return self.client.post(address or self.address, {
+            "plant": plant.pk, "todo": plant.todo if text is None else text, "done": "1" if done else "",
+        }, follow=True)
+
+    def done(self, plant):
+        return Plant.objects.get(pk=plant.pk).todo_done
+
+    def test_it_opens_without_a_login_for_whoever_has_the_address(self):
+        page = self.client.get(self.address)
+        self.assertContains(page, "Greenhouse &gt; Bench 3")
+        self.assertContains(page, "remove pot weeds")
+        self.assertContains(page, f'href="/p/{self.weedy.pk}"')
+        self.assertContains(page, "0 of 2 done")
+        self.assertNotContains(page, self.idle.number)
+        self.assertContains(page, '<meta name="robots" content="noindex">')
+        self.assertIn("no-store", page["Cache-Control"])
+        self.assertNotContains(page, 'href="/collection/')  # it leads nowhere that needs a login
+        self.assertEqual(self.client.get("/todo/some-other-address/").status_code, 404)
+        self.assertEqual(self.client.post("/todo/some-other-address/", {"plant": self.weedy.pk}).status_code, 404)
+        for nothing_set in ("/todo/a-secret-for-the-tests/", "/todo/%20/"):
+            with override_settings(TODO_LINK=""):
+                self.assertEqual(self.client.get(nothing_set).status_code, 404)
+
+    def test_it_never_shows_a_value_or_anything_else_that_is_private(self):
+        self.tick(self.weedy)
+        pages = [self.client.get(self.address)]
+        self.client.force_login(self.manager)  # nor to someone logged in
+        pages += [self.client.get(self.address), self.client.get(reverse("todo_checklist"))]
+        for page in pages:
+            for private in ("1234", "1,234", "assessed", "private nursery", "auction", "Scale on", "Sprayed"):
+                self.assertNotContains(page, private)
+            # Nor is it there for the template to show by mistake.
+            for group in page.context["groups"]:
+                for job in group["jobs"]:
+                    self.assertEqual(set(job), {"id", "number", "taxon", "text", "done", "link"})
+
+    def test_a_tick_crosses_a_job_out_and_can_be_taken_back(self):
+        page = self.tick(self.weedy)
+        self.assertContains(page, "1 of 2 done")
+        self.assertContains(page, 'role="checkbox" aria-checked="true"', count=1)
+        first = self.done(self.weedy)
+        self.assertIsNotNone(first)
+        self.assertIsNone(self.done(self.thirsty))
+        # Someone else with an older page ticks it too: it stays ticked, at the first time.
+        self.tick(self.weedy)
+        self.assertEqual(self.done(self.weedy), first)
+        self.tick(self.weedy, done=False)
+        self.assertIsNone(self.done(self.weedy))
+        # Nothing is wiped, and nothing goes into the plant's history.
+        self.assertEqual(Plant.objects.get(pk=self.weedy.pk).todo, "remove pot weeds")
+        self.assertEqual(self.weedy.events.count(), 1)
+
+    def test_only_the_job_that_was_shown_is_ticked(self):
+        page = self.tick(self.weedy, text="water it")
+        self.assertContains(page, "changed or cleared after you opened the page")
+        self.assertIsNone(self.done(self.weedy))
+        self.tick(self.idle, text="")
+        self.assertIsNone(self.done(self.idle))
+        self.assertEqual(self.client.post(self.address, {"plant": "nonsense", "done": "1"}).status_code, 404)
+
+    def test_a_hidden_plant_is_listed_without_a_link(self):
+        Plant.objects.filter(pk=self.weedy.pk).update(is_public=False)
+        page = self.client.get(self.address)
+        self.assertContains(page, "remove pot weeds")
+        self.assertNotContains(page, f"/p/{self.weedy.pk}")
+        self.assertContains(page, f"/p/{self.thirsty.pk}")
+
+    def test_rewording_a_job_makes_it_one_to_do_again(self):
+        self.tick(self.weedy)
+        self.client.force_login(self.worker)
+        address = reverse("plant_todo", args=[self.weedy.pk])
+        self.client.post(address, {"todo": " remove  pot weeds "})  # the same words
+        self.assertIsNotNone(self.done(self.weedy))
+        self.assertContains(self.client.get(self.weedy.get_absolute_url()), "Writing another job here replaces it.")
+        self.client.post(address, {"todo": "repot"})
+        self.assertIsNone(self.done(self.weedy))
+
+    def test_someone_logged_in_has_the_checklist_without_the_shared_address(self):
+        mine = reverse("todo_checklist")
+        self.assertEqual(self.client.get(mine).status_code, 302)
+        self.client.force_login(self.looker)
+        self.assertEqual(self.client.get(mine).status_code, 403)
+        self.client.force_login(self.worker)
+        with override_settings(TODO_LINK=""):
+            self.tick(self.weedy, address=mine)
+            self.assertNotContains(self.client.get(self.weedy.get_absolute_url()), "People without a login can read this")
+        self.assertIsNotNone(self.done(self.weedy))
+        self.assertContains(self.client.get(self.weedy.get_absolute_url()), "People without a login can read this")
+
+    def test_only_a_manager_is_shown_the_address_to_share(self):
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("todo_list")), self.address)
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get(reverse("todo_list")), f"http://testserver{self.address}")
+        with override_settings(TODO_LINK=""):
+            self.assertNotContains(self.client.get(reverse("todo_list")), "Anyone with this link")
+
+    def test_clearing_the_finished_jobs_leaves_the_rest(self):
+        self.tick(self.weedy)
+        self.tick(self.thirsty)
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("todo_list"))
+        self.assertContains(page, "Clear the 2 done")
+        # Finished jobs are not copied again.
+        self.assertEqual((page.context["groups"], page.context["plain"]), ([], ""))
+        shown = {"finished": "1", **{f"todo-{plant.pk}": plant.todo for plant in page.context["finished"]}}
+        # One of them was unticked after the page was opened.
+        self.tick(self.thirsty, done=False)
+        page = self.client.post(reverse("todo_list"), shown, follow=True)
+        self.assertContains(page, "1 to-do item cleared.")
+        left = Plant.objects.exclude(todo="")
+        self.assertEqual(list(left), [self.thirsty])
+        self.assertIsNone(self.done(self.weedy))
+
+
 class UnknownStatusTests(TestCase):
     """A plant on the books that nobody has seen is not counted as in the collection."""
 

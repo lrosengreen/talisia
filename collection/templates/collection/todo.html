@@ -4,7 +4,15 @@
 {% block content %}
 <h1>To do</h1>
 <p class="muted">Jobs written on plants, place by place. A job is written in the <em>To do</em> box on a plant's page.
-  Copy the list into a document for whoever does the work, then clear it here. Nothing is ticked off in Talisia.</p>
+  They are ticked off on the checklist, and cleared here once they are done.</p>
+
+{% if perms.collection.change_plant %}
+<div class="panel" style="margin-bottom:14px">
+  <a href="{% url 'todo_checklist' %}"><strong>Open the checklist</strong></a>
+  {% if shared %}<p style="margin:8px 0 0">For people without a login: <a href="{{ shared }}" style="overflow-wrap:anywhere">{{ shared }}</a><br>
+  <span class="muted">Anyone with this link can read the jobs and where the plants are, and tick jobs off. Share it only with those who do the work.</span></p>{% endif %}
+</div>
+{% endif %}
 
 {% if groups %}
 <div class="actions" style="margin-bottom:12px">
@@ -12,7 +20,7 @@
   <span class="muted" id="copied" role="status"></span>
   {% if perms.collection.clear_todos %}
   <form method="post" style="margin-left:auto"
-    onsubmit="return confirm('Clear {{ count }} to-do item{{ count|pluralize }}? They are wiped, not kept anywhere.')">{% csrf_token %}
+    onsubmit="return confirm('Clear {{ count }} job{{ count|pluralize }} NOT ticked off as done? Do this only if you have copied the list. They are wiped, not kept anywhere.')">{% csrf_token %}
     {% for group in groups %}{% for plant in group.plants %}<input type="hidden" name="todo-{{ plant.pk }}" value="{{ plant.todo }}">{% endfor %}{% endfor %}
     <button class="act danger">Clear {{ count|pluralize:"this,these" }} {{ count }}</button>
   </form>
@@ -63,5 +71,24 @@ document.getElementById("copy").addEventListener("click", function () {
 </script>
 {% else %}
 <div class="panel">Nothing to do. A job is written in the <em>To do</em> box on a plant's page.</div>
+{% endif %}
+
+{% if finished %}
+<h2>Done</h2>
+{% if perms.collection.clear_todos %}
+<form method="post" style="margin-bottom:12px"
+  onsubmit="return confirm('Clear {{ finished|length }} finished job{{ finished|length|pluralize }}? They are wiped, not kept anywhere.')">{% csrf_token %}
+  <input type="hidden" name="finished" value="1">
+  {% for plant in finished %}<input type="hidden" name="todo-{{ plant.pk }}" value="{{ plant.todo }}">{% endfor %}
+  <button class="act">Clear the {{ finished|length }} done</button>
+</form>
+{% endif %}
+<div class="panel">
+  <ul style="margin:0;padding-left:20px">
+  {% for plant in finished %}
+    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> ({% include "collection/_name.html" with taxon=plant.accession.taxon %}): <s>{{ plant.todo }}</s> <span class="muted">· {{ plant.todo_done|date:"j F, g:i a" }}{% if plant.location %} · {{ plant.location.path }}{% endif %}</span></li>
+  {% endfor %}
+  </ul>
+</div>
 {% endif %}
 {% endblock %}

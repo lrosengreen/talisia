@@ -12,6 +12,7 @@ urlpatterns = [
     path("plants/<uuid:pk>/relabel/", views.plant_relabel, name="plant_relabel"),
     path("plants/<uuid:pk>/todo/", views.plant_todo, name="plant_todo"),
     path("todo/", views.todo_list, name="todo_list"),
+    path("todo/checklist/", views.todo_checklist, name="todo_checklist"),
     path("plants/<uuid:pk>/transfer/", views.transfer_plant, name="transfer_plant"),
     path("plants/<uuid:pk>/move/", views.move_plant, name="move_plant"),
     path("add/", views.add_plant, name="add_plant"),

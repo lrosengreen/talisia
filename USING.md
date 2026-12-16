@@ -213,13 +213,23 @@ history. A different answer, or a note, is always recorded.
 A plant's page has a **To do** box: a line saying what wants doing for that plant, such as
 *remove pot weeds and trim dead branches*. Save it empty to take the job away.
 
-**To do** in the top bar lists every job, place by place. *Copy the list* copies it, ready
-to paste into a document for whoever does the work. Each plant's number is a link there: it
-opens the plant's working page for someone logged in to Talisia, and its public page for
-anyone else. To have boxes to tick in Google Docs, select the pasted lines and choose
-*Format → Bullets & numbering → Checklist*. Nobody ticks jobs off in Talisia: once
-the list is in the document, a manager chooses *Clear these*, which wipes the jobs that
-were shown. They are not kept anywhere, so copy first.
+**To do** in the top bar lists every job, place by place. *Open the checklist* shows the
+same jobs on a page made for phones: tap a job when it is finished, and tap it again to
+take that back. Finished jobs then appear under *Done* on the To do list, with when each
+was ticked, and a manager wipes them with *Clear the … done*. They are not kept anywhere.
+
+**People without a login** can use the checklist too, from an address that the To do list
+shows to managers (it has to be set up first: see the table at the end of `DEPLOY.md`).
+Anyone who has the address can read the jobs and where the plants are, and tick jobs off,
+so give it only to those who do the work. Values, sources, notes and history are never on
+it. The job itself is shown as you wrote it, so leave anything private out.
+
+**To work from a document instead**, *Copy the list* copies the jobs still to be done, ready
+to paste. Each plant's number is a link there: it opens the plant's working page for
+someone logged in to Talisia, and its public page for anyone else. To have boxes to tick in
+Google Docs, select the pasted lines and choose *Format → Bullets & numbering → Checklist*.
+Once the list is in the document, a manager chooses *Clear these*, which wipes the jobs that
+were shown, so copy first.
 
 ## Editing a plant
 
