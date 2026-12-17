@@ -216,7 +216,7 @@ history. A different answer, or a note, is always recorded.
 
 ## To do
 
-A plant's page has a **To do** box: a line saying what wants doing for that plant, such as
+A plant's page and its Edit page have a **To do** box: a line saying what wants doing for that plant, such as
 *remove pot weeds and trim dead branches*. Save it empty to take the job away.
 
 **To do** in the top bar lists every job, place by place. *Open the checklist* shows the
@@ -239,12 +239,17 @@ were shown, so copy first.
 
 ## Editing a plant
 
-*Edit* on a plant's page changes its name, its acquisition and the plant
-itself on one screen. To give a plant a different name, type it and choose Check name; the
-page then asks whether only this accession is meant or every plant of the old name. To work
-through what plants lack, choose it under *Missing…* on the Plants list: there a plant's
-number opens it for editing, at the box for what is lacking, and saving returns to the same list. The list also says how
-many accessions and families its plants make up. The rarely needed fields are under *Edit records*.
+A plant's number on the **Plants** list opens it for editing: its name, its acquisition and
+the plant itself on one screen. Saving returns to the list. *Check, photos and history* at
+the top leads to the plant's own page, which is also what a scanned label opens, and *Public
+page* shows what a visitor sees. *Edit* on the plant's own page leads back.
+
+To give a plant a different name, type it and choose Check name; the page then asks whether
+only this accession is meant or every plant of the old name. To work through what plants
+lack, choose it under *Missing…* on the Plants list: there a plant's number opens the form
+at the box for what is lacking. (For *No photo* it opens the plant's own page, where photos
+are added.) The list also says how many accessions and families its plants make up. The
+rarely needed fields are under *Edit records*.
 
 ### What came from a source
 

@@ -870,6 +870,8 @@ With the first pass through the collection done, the list lost what that pass ne
   any other list, and on the list of plants with no photo (photos are added on a
   plant's page), the number opens the plant's page as before. Someone who may not edit
   plants always gets the plant's page. This may change again as the collection is used.
+  (It did: since 2026-12-17 the number opens the Edit page on every list but the one of
+  plants with no photo. See *The list opens the Edit page*, below.)
 - **A summary.** Beside the number of plants the list gives the number of accessions
   and of families among them. Both follow the filters; a plant whose name has no
   family adds nothing to the count of families.
@@ -1330,8 +1332,8 @@ Walking the collection turns up jobs: weeds in a pot, dead branches, a plant tha
 repotting. At first the people who do them worked from a shared document, and Talisia only
 gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checklist*, below).
 
-- **One line on a plant.** *To do* on a plant's page holds a job for that plant, as one
-  line of text. It has no date and no owner; saving it empty takes it away. It is not part
+- **One line on a plant.** *To do* on a plant's page, and since 2026-12-17 on its Edit
+  page, holds a job for that plant, as one line of text. It has no date and no owner; saving it empty takes it away. It is not part
   of the plant's history.
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
   number within each place, as `number (name): job`. *Copy the list* puts it on the
@@ -2021,6 +2023,31 @@ and restore them. With his access they could; starting from nothing they could n
   private. It is public, and needs none.
 - **Not built:** the program's code inside each backup. It is on GitHub, on the server and
   on the owner's computer, and the records can be read without it.
+
+### The list opens the Edit page (2026-12-17)
+
+The plant list is the application's main page, and what is mostly wanted of a plant found
+there is to read or change what is recorded about it. Its number opened the plant's own
+page, which begins with the inventory check, a job that is started from *Check* or from
+the QR code on the label.
+
+- **A plant's number on the list opens its Edit page,** whatever the list is filtered by.
+  Saving or cancelling returns to the list as it was. The line above a *Missing…* list
+  that explained this is gone, since it is now so everywhere.
+- **Two exceptions.** On *Missing… → No photo* the number opens the plant's own page,
+  because that is where photos are added. Someone who may not edit plants always gets
+  that page.
+- **Edit leads to the plant's other two pages** by links under its heading: *Check, photos
+  and history*, which is the plant's own page, and *Public page*. The first is named for
+  what is there, because it is now the way to all of it from the list, and the bare
+  number that linked to it before did not say so.
+- **Edit always has a *To do* box,** whether or not there is a job, in *This plant* above
+  the notes. It works as the box on the plant's page does, which stays: the same words
+  again leave a ticked job ticked, other words make it one to do, and an empty box takes
+  it away. The line under it says when the job was done, and who can read it.
+- **What is as before:** a scanned label, *Find* on the Check page, and plant numbers on
+  other pages (To do, a location being checked, the rest of an accession) open the
+  plant's own page.
 
 ### Not built yet
 

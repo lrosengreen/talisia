@@ -3335,7 +3335,7 @@ class EditPlantTests(TestCase):
         # Someone who may change plants but not names or accessions gets the plant's own boxes only.
         self.client.force_login(user_with("mover", "change_plant"))
         form = self.client.get(self.url).context["form"]
-        self.assertEqual(set(form.fields), {"location", "legacy_number", "status", "notes"})
+        self.assertEqual(set(form.fields), {"location", "legacy_number", "status", "todo", "notes"})
         self.client.post(self.url, {"status": "alive", "location": self.shelf.pk, "full_name": "Welwitschia mirabilis"})
         plant = Plant.objects.get(pk=self.plant.pk)
         self.assertEqual((plant.location, plant.accession.taxon), (self.shelf, self.wrong))
@@ -3379,18 +3379,55 @@ class EditPlantTests(TestCase):
         elsewhere = self.client.post(self.url, {**self.values(), "next": "https://example.com/"})
         self.assertRedirects(elsewhere, self.plant.get_absolute_url())
 
-    def test_elsewhere_a_number_opens_the_plant_page(self):
-        edit = reverse("edit_plant", args=[self.sibling.pk])
-        # The plain list, a search, and plants without photos, which are added on the plant's page.
-        for params in ({}, {"q": "monstera"}, {"missing": "photo"}):
-            page = self.client.get(reverse("plant_list"), params)
-            self.assertContains(page, f'<a href="{self.sibling.get_absolute_url()}">{self.sibling.number}</a>', html=True)
-            self.assertNotContains(page, edit)
-        # Someone who may not edit plants gets the plant page from a list of gaps too.
-        self.client.force_login(self.viewer)
-        page = self.client.get(reverse("plant_list"), {"missing": "location"})
-        self.assertContains(page, f'href="{self.sibling.get_absolute_url()}"')
+    def test_on_any_other_list_too_a_number_opens_the_edit_page(self):
+        edit, number = reverse("edit_plant", args=[self.sibling.pk]), self.sibling.number
+        for query, way_back in (("", "%2Fcollection%2F"), ("?q=monstera", "%2Fcollection%2F%3Fq%3Dmonstera")):
+            page = self.client.get(reverse("plant_list") + query)
+            self.assertContains(page, f'<a href="{edit}?next={way_back}" title="Edit {number}">{number}</a>', html=True)
+            self.assertNotContains(page, f'href="{self.sibling.get_absolute_url()}"')
+
+    def test_a_number_opens_the_plant_page_where_photos_are_lacking_or_for_who_may_not_edit(self):
+        edit, own = reverse("edit_plant", args=[self.sibling.pk]), self.sibling.get_absolute_url()
+        # Photos are added on the plant's page.
+        page = self.client.get(reverse("plant_list"), {"missing": "photo"})
+        self.assertContains(page, f'<a href="{own}">{self.sibling.number}</a>', html=True)
         self.assertNotContains(page, edit)
+        self.client.force_login(self.viewer)
+        for params in ({}, {"missing": "location"}):
+            page = self.client.get(reverse("plant_list"), params)
+            self.assertContains(page, f'href="{own}"')
+            self.assertNotContains(page, edit)
+
+    def test_the_edit_page_leads_to_the_plants_own_page_and_its_public_one(self):
+        own = f'<a href="{self.plant.get_absolute_url()}">Check, photos and history</a>'
+        public = f'<a href="/p/{self.plant.pk}?view=public">Public page</a>'
+        for address in (self.url, self.url + "?next=/collection/"):
+            page = self.client.get(address)
+            self.assertContains(page, own, html=True)
+            self.assertContains(page, public, html=True)
+
+    def test_the_edit_page_always_has_a_box_for_a_job(self):
+        def job():
+            return Plant.objects.values_list("todo", "todo_done").get(pk=self.plant.pk)
+
+        self.assertContains(self.client.get(self.url), 'name="todo"')  # with no job yet
+        self.save(todo="  repot,  and\tstake ")
+        self.assertEqual(job(), ("repot, and stake", None))
+        self.assertContains(self.client.get(self.url), 'value="repot, and stake"')
+        # Saving anything else leaves a job that was ticked off as it is.
+        ticked = timezone.now()
+        Plant.objects.filter(pk=self.plant.pk).update(todo_done=ticked)
+        self.assertContains(self.client.get(self.url), "Writing another job here replaces it.")
+        self.save(notes="Repotted.")
+        self.assertEqual(job(), ("repot, and stake", ticked))
+        # Another job is one to do, and an empty box takes it away.
+        self.save(todo="water it")
+        self.assertEqual(job(), ("water it", None))
+        self.save(todo="")
+        self.assertEqual(job(), ("", None))
+        # It is kept while a new name is being looked up.
+        page = self.client.post(self.url, self.values(full_name="Monstera deliciosa", todo="repot"))
+        self.assertEqual(page.context["form"].initial["todo"], "repot")
 
     def test_a_plant_page_leads_back_to_the_list_it_was_reached_from(self):
         plain = reverse("plant_list")
@@ -4135,7 +4172,7 @@ class DescriptionTests(TestCase):
     def test_plant_numbers_are_set_on_the_left(self):
         self.client.force_login(self.worker)
         page = self.client.get(reverse("plant_list"))
-        self.assertContains(page, f'<td class="plantno"><a href="{self.plant.get_absolute_url()}">')
+        self.assertContains(page, f'<td class="plantno"><a href="{reverse("edit_plant", args=[self.plant.pk])}?next=')
         self.assertNotContains(page, '<td class="num"><a')
 
 

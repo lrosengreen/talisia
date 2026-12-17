@@ -14,7 +14,9 @@ from django.utils.formats import date_format
 
 from . import checklist, choices, conservation, merging
 from .family_groups import group_for
-from .models import Accession, Family, Location, Plant, Source, Subcollection, Taxon, split_listing, this_year
+from .models import (
+    TODO_LENGTH, Accession, Family, Location, Plant, Source, Subcollection, Taxon, one_line, split_listing, this_year,
+)
 from .names import clean_range, clean_text, parse_name
 
 class TypedDateField(forms.DateField):
@@ -589,11 +591,14 @@ class EditPlantForm(forms.Form):
     status = forms.ChoiceField(choices=choices.STATUSES)
     value = forms.DecimalField(label="Value ($)", max_digits=10, decimal_places=2, min_value=0, required=False)
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
+    todo = forms.CharField(
+        label="To do", max_length=TODO_LENGTH, required=False, widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     NAME = (*NAME_FIELDS, *CONSERVATION_FIELDS)
     ACQUISITION = ("id_qualifier", "date_acquired", "date_unknown", "source", "received_as", "parentage", "description")
-    PLANT = ("location", "new_location", "legacy_number", "status", "value", "value_basis", "notes")
+    PLANT = ("location", "new_location", "legacy_number", "status", "value", "value_basis", "todo", "notes")
 
     def __init__(self, *args, plant, with_values=False, new_locations=False,
                  may_name=True, may_acquire=True, **kwargs):
@@ -617,6 +622,12 @@ class EditPlantForm(forms.Form):
         for name in unwanted:
             del self.fields[name]
         ask_for_label_name(self, doubt_after(plant.accession.id_qualifier))
+        self.fields["todo"].help_text = " ".join(filter(None, [
+            "A job for this plant, for the To do list.",
+            plant.todo_done and f"Done {date_format(timezone.localtime(plant.todo_done), 'j F Y')}. "
+                                "Writing another job here replaces it.",
+            settings.TODO_LINK and "People without a login can read this on the checklist.",
+        ]))
         if "conservation_authority" in self.fields:
             taxon = plant.accession.taxon
             if taxon.conservation_checked is None:
@@ -647,6 +658,7 @@ class EditPlantForm(forms.Form):
             "description": accession.description,
             "location": plant.location_id, "legacy_number": plant.legacy_number, "status": plant.status,
             "value": plant.value, "value_basis": plant.value_basis, "notes": plant.notes,
+            "todo": plant.todo,
         }
 
     def _some(self, names):
@@ -669,6 +681,9 @@ class EditPlantForm(forms.Form):
 
     def clean_legacy_number(self):
         return self.cleaned_data["legacy_number"].strip()
+
+    def clean_todo(self):
+        return one_line(self.cleaned_data["todo"])
 
     def clean_label_name(self):
         return clean_text(self.cleaned_data["label_name"])
@@ -767,6 +782,7 @@ class EditPlantForm(forms.Form):
             plant.value, plant.value_basis = data["value"], data["value_basis"]
         plant.notes = data["notes"].strip()
         plant.save()
+        Plant.write_todo(plant.pk, data["todo"])
         if plant.location != was_at:
             plant.events.create(date=today, user=user, kind="moved", note=moved_note(was_at, plant.location))
         if plant.status != was_status:

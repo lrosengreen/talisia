@@ -1,8 +1,13 @@
 {% extends "collection/base.html" %}
 {% block title %}Edit {{ plant.number }} · Talisia{% endblock %}
 {% block content %}
-<p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a> · {% endif %}<a href="{{ plant.get_absolute_url }}">{% if not next %}← {% endif %}{{ plant.number }}</a></p>
+<p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a>{% else %}<a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a>{% endif %}</p>
 <h1>Edit {{ plant.number }} <span class="muted" style="font-size:15px;font-weight:400">{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</span></h1>
+{# The plant list opens this page, so the way to the plant's other two pages is from here. #}
+<p class="plant-head"><span class="plant-links">
+  <a href="{{ plant.get_absolute_url }}">Check, photos and history</a>
+  <span class="dot">·</span> <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
+</span></p>
 
 <form method="post" id="edit-form">
   {% csrf_token %}
@@ -78,7 +83,7 @@
     <h2>This plant <span class="muted" style="font-weight:400">{{ plant.number }}</span></h2>
     <div class="entry">
       {% for field in form.plant_fields %}
-        {% if field.name == "notes" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+        {% if field.name == "notes" or field.name == "todo" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
       {% endfor %}
     </div>
   </div>

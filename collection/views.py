@@ -195,13 +195,11 @@ def plant_list(request):
     # Remembered so that a plant's page can lead back to this list, filters and all.
     if request.session.get("plant_list") != request.get_full_path():
         request.session["plant_list"] = request.get_full_path()
-    # Looking for what plants lack is for filling it in, so there a plant's number opens the
-    # Edit page, which returns to this list. Photos are added on the plant's own page.
+    # A plant's number opens its Edit page, which returns to this list; on a list of what
+    # plants lack, at the box for it. Photos are added on the plant's own page, so the
+    # plants without any open there, as they all do for someone who may not edit.
     gap = request.GET.get("missing", "")
-    to_edit = (
-        gap in dict(missing_choices(with_values)) and gap != "photo"
-        and request.user.has_perm("collection.change_plant")
-    )
+    to_edit = gap != "photo" and request.user.has_perm("collection.change_plant")
     counts = plants.order_by().aggregate(
         accessions=Count("accession", distinct=True),
         families=Count("accession__taxon__family", distinct=True),
