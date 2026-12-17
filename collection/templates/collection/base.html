@@ -114,6 +114,7 @@
   .entry :target { outline: 2px solid var(--accent); outline-offset: 1px; }
   .entry .help { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .entry .help.wanted { font-size: 13px; color: var(--warn); }  /* something is being asked for */
+  .entry .help.fits { font-size: 13px; color: var(--accent); }  /* and has been given */
   .entry .error { font-size: 13px; color: var(--bad); margin-top: 2px; }
   /* The row with a long form's Save button stays at the foot of the screen for as long as
      the form is on it, so that saving never means scrolling to the end first. */
@@ -216,15 +217,18 @@
 {% block content %}{% endblock %}
 </main>
 <script>
-// A running count under a box whose text has to fit somewhere, such as a name for labels.
+// Under the box for a name for labels: whether what is in it fits, as it is typed. Once it
+// does, what the page was asking for has been given, so the request goes away.
 document.querySelectorAll("input[data-limit]").forEach(function (box) {
   var limit = Number(box.dataset.limit), count = document.createElement("div");
-  count.className = "help";
+  var asked = box.parentNode.querySelectorAll(".error, .help.wanted");
   box.insertAdjacentElement("afterend", count);
   function show() {
-    var length = box.value.trim().length;
-    count.textContent = length ? length + " of " + limit + " characters" : "";
-    count.classList.toggle("wanted", length > limit);
+    var length = box.value.trim().length, fits = length > 0 && length <= limit;
+    count.textContent = !length ? "" :
+      (fits ? "✓ Fits on a label: " : "Too long for a label: ") + length + " of " + limit + " characters";
+    count.className = "help " + (fits ? "fits" : "wanted");
+    asked.forEach(function (line) { line.hidden = fits; });
   }
   box.addEventListener("input", show);
   show();

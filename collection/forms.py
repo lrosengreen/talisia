@@ -300,13 +300,22 @@ def ask_for_label_name(form, doubt=""):
     given = clean_text(form["label_name"].value() or "")
     printed = (given or name) + doubt
     field.wanted = len(printed) > limit
-    # The page counts the characters as they are typed.
+    # The page counts the characters as they are typed, and takes this request away while
+    # what is in the box fits.
     field.widget.attrs["data-limit"] = limit - len(doubt)
     if field.wanted:
+        # Say which name is too long: this is read beside a box that is usually still empty.
+        with_doubt = f"With{doubt} after it, " if doubt else ""
+        if given:
+            asks = f"{with_doubt}this name for labels is too long: about {limit} characters fit on a label."
+        else:
+            asks = (
+                f"{with_doubt}the scientific name above is {len(printed)} characters, "
+                f"and about {limit} fit on a label."
+            )
         field.help_text = (
-            (f"With{doubt} after it, the" if doubt else "This") + f" name is {len(printed)} characters, "
-            f"and about {limit} fit on a label. Give a shorter one to print instead. The whole name "
-            "stays on the plant's record and its public page."
+            f"{asks[0].upper()}{asks[1:]} Give a shorter one here to print instead. The whole "
+            "scientific name stays on the plant's record and its public page."
         )
     else:
         field.help_text = (

@@ -914,6 +914,14 @@ with many cultivars was too long.)
   fits. Add plant and Edit ask for it when the name is too long, counting the characters
   as it is typed. It belongs to the name, so it is given once for every plant of that
   name. Changing it marks those plants' labels as needing printing again.
+- **What is said beside the box** (2026-12-17). The request used to read *This name is 39
+  characters*, beside a box that was empty, and stayed there in orange after a short
+  enough name had been typed. It now says which name it means: *the scientific name
+  above*, or *this name for labels* when that is the one too long. While what is in the
+  box fits, the request and any refusal from the last save go away, and a green line with
+  a tick says that it fits and how many characters it has. The words and the tick say it
+  as well as the colour. Emptying the box, or typing too much, brings the request back.
+  It is the page's own script that does this; what a save accepts is unchanged.
 - **The label file** has a `label_name` column: the shorter name where one was given,
   otherwise the whole name, with any doubt (`cf.`, `?`) after it. `scientific_name`,
   `botanical_name` and `cultivar` always hold the name in full. The column was added at
