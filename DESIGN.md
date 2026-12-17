@@ -1984,8 +1984,35 @@ The instructions for a first database, followed on a running server, could have 
 - **Tried on a copy of the data** with Talisia running and stand-ins for `sudo` and the
   service: a full restore and undoing it, a nightly copy, an old backup, damaged files, a
   failure and an interruption halfway, an unreadable database and an empty new server.
+  The owner then ran it on the server itself the same day, and it worked.
 - **Not built:** saving backups by a schedule (off-site backups stay by hand, as settled
   on 2026-12-04), encrypting the file, and an automated test of the two scripts.
+
+### If someone else has to take over (2026-12-16)
+
+The more the records and photos are worth, the more it matters that they do not depend on
+one person being there. The owner asked whether somebody else could work out how to save
+and restore them. With his access they could; starting from nothing they could not.
+
+- **`HANDOVER.md` is written for someone who has never heard of Talisia.** It begins with
+  what can be done without a terminal (the spreadsheet) and with the bills, since an
+  unpaid one is what would end the site. The domain name comes first among them: every
+  printed label has it in its QR code.
+- **A backup can be opened on a Mac with no server.** `pull_from_server.sh --from` already
+  did this; nothing but a comment in the script said so. It is now a part of that page.
+- **Every backup carries `READ-ME-FIRST.txt`,** since a backup may be all that is found. It
+  says what the file is and points to the page, and says how to read the records without
+  Talisia should the page be gone. It comes from the server's copy of the code; a server
+  that does not have it yet makes the backup without it.
+- **Accounts are not in the project,** which is public. They go on a sheet the owner keeps,
+  which says where passwords are kept and not what they are. The page says to look for it.
+- **The steps were followed as written** in a clean folder with its own Python, from a
+  backup to the list of plants. This found that a Manager cannot make logins: whoever is
+  to take over needs to be an administrator.
+- `DEPLOY.md` still had the server fetch the code with a key, from when the repository was
+  private. It is public, and needs none.
+- **Not built:** the program's code inside each backup. It is on GitHub, on the server and
+  on the owner's computer, and the records can be read without it.
 
 ### Not built yet
 

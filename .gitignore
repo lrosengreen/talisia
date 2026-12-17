@@ -34,3 +34,6 @@ descriptions/
 
 # A personal helper that fetches the label file from one's own server. It names a login.
 download-label-data.sh
+
+# The owner's private handover sheet: which accounts there are and where passwords are kept.
+private-handover-sheet.*

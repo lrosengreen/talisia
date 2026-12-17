@@ -77,6 +77,7 @@ Then open <http://localhost:8000/collection/> and log in. The bare address,
 |---|---|
 | [USING.md](USING.md) | How to use each part: importing, adding plants, checking names, inventory, labels, photos, logins |
 | [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backups and updates |
+| [HANDOVER.md](HANDOVER.md) | For someone who has to take over Talisia, or has found a backup of it |
 | [PRINCIPLES.md](PRINCIPLES.md) | The three principles behind the design: phone forward, small and nimble, security and privacy |
 | [DESIGN.md](DESIGN.md) | Why it is built the way it is, what has been built and when, and what has not |
 

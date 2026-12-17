@@ -29,6 +29,7 @@ set -eu
 APP=/srv/talisia/app
 DATA=/srv/talisia/data
 ARCHIVE=talisia-pull.tar.gz
+ABOUT=READ-ME-FIRST.txt
 
 server="" sure="" archive="" save=""
 while [ $# -gt 0 ]; do
@@ -79,10 +80,16 @@ copy=\$(mktemp -d)
 chown talisia \"\$copy\"
 sudo -u talisia $APP/.venv/bin/python $APP/manage.py backup_database --to \"\$copy\" >/dev/null
 mv \"\$copy\"/talisia-*.sqlite3 \"\$copy/talisia.sqlite3\"
+# A page for whoever finds the file. A server whose code is older than the page has none.
+files=talisia.sqlite3
+if [ -f $APP/deploy/$ABOUT ]; then
+    cp $APP/deploy/$ABOUT \"\$copy/$ABOUT\"
+    files=\"$ABOUT talisia.sqlite3\"
+fi
 if [ -d $DATA/photos ]; then
-    tar -czf \"\$home/$ARCHIVE\" -C \"\$copy\" talisia.sqlite3 -C $DATA photos
+    tar -czf \"\$home/$ARCHIVE\" -C \"\$copy\" \$files -C $DATA photos
 else
-    tar -czf \"\$home/$ARCHIVE\" -C \"\$copy\" talisia.sqlite3
+    tar -czf \"\$home/$ARCHIVE\" -C \"\$copy\" \$files
 fi
 chown \"\$SUDO_USER\" \"\$home/$ARCHIVE\"
 chmod 600 \"\$home/$ARCHIVE\"

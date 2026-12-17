@@ -61,20 +61,9 @@ If you are ever locked out, your provider's web console still lets you in withou
 
 ## 3. Get the code
 
-The GitHub repository is private, so the server needs a key of its own that is allowed to
-read it. Create one:
+    sudo -u talisia git clone https://github.com/lrosengreen/talisia.git /srv/talisia/app
 
-    sudo -u talisia ssh-keygen -t ed25519 -N "" -f /srv/talisia/.ssh/id_ed25519
-    cat /srv/talisia/.ssh/id_ed25519.pub
-
-Copy the line it prints. On GitHub, open the repository's **Settings → Deploy keys → Add
-deploy key**, paste it, and leave *Allow write access* unticked. Then:
-
-    sudo -u talisia git clone git@github.com:lrosengreen/talisia.git /srv/talisia/app
-
-The first connection asks whether to trust `github.com`. Compare the fingerprint it shows
-with the ones GitHub publishes in its documentation ("GitHub's SSH key fingerprints")
-before answering yes.
+The repository is public, so this needs no account and no key.
 
 ## 4. Install Talisia
 
@@ -217,7 +206,9 @@ on your Mac. In the project folder there:
 It asks once for your password on the server and leaves one file in the folder named, such
 as `talisia-2026-12-16-193000.tar.gz`, with the database as it is at that moment and all
 the photos. Nothing on the server changes, nor does the Mac's own copy of Talisia. The
-file holds everyone's login and the plants' values, so keep it somewhere private.
+file holds everyone's login and the plants' values, so keep it somewhere private. In it is
+also `READ-ME-FIRST.txt`, for someone who finds the file and has never heard of Talisia; it
+points to [HANDOVER.md](HANDOVER.md).
 
 It does not hold `talisia.env`, which has the API key in it. Keep a copy of those settings
 somewhere safe of their own, such as a password manager.

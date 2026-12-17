@@ -488,6 +488,7 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `photos/` | The photo files themselves. Never in git |
 | `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, as a backup to keep or for trying things out on real data. See `DEPLOY.md` |
 | `deploy/restore.sh` | Puts a backup back on the server. See `DEPLOY.md` |
+| `HANDOVER.md` | For whoever has to take over Talisia without knowing it |
 | `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the API key of the AI service. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |

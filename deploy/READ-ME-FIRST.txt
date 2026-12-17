@@ -1,0 +1,45 @@
+WHAT THIS IS
+
+This is a backup of Talisia, the records of a living plant collection: what every plant
+is, its number, where it came from, where it stands, what it is worth and what has
+happened to it, and the photos of the plants. The day it was saved is in the name of the
+file it came in, such as talisia-2026-12-16-193000.tar.gz.
+
+Please keep it private. It holds people's logins, what the plants are worth and where
+they are.
+
+
+WHAT IS IN IT
+
+talisia.sqlite3   All the records, in one file.
+photos            The photos, as ordinary JPEG pictures, in a folder for each plant.
+                  A collection without photos has no such folder.
+
+
+HOW TO USE IT
+
+Keep the .tar.gz file. The steps below want that file, not the folder that opening it
+makes.
+
+This page says, step by step, how to open the collection on a Mac, how to put it back on
+a server, and how to look after it:
+
+    https://github.com/lrosengreen/talisia/blob/main/HANDOVER.md
+
+Talisia itself, the program, is free and is at https://github.com/lrosengreen/talisia
+
+
+IF THOSE PAGES ARE GONE
+
+Nothing is lost. The records can be read without Talisia. talisia.sqlite3 is a SQLite
+database, a very common kind of file, which free programs such as DB Browser for SQLite
+can open and save as spreadsheets. Anyone who works with databases or with Python will
+know what to do with it. The tables to look at first are:
+
+collection_plant       Each plant: its accession, location, value and state
+collection_accession   Plants that arrived together: the number, the date, the source
+collection_taxon       The names
+collection_event       What has happened to each plant
+
+Each folder in photos/plants is named with the id of a plant in collection_plant, where
+the id is written without the dashes.
