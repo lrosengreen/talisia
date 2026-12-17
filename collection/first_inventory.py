@@ -13,12 +13,13 @@ alive, so they are made for the plants that were found and for no others.
 Some tags carry a number from an earlier list that Talisia has never been given, with
 letters in front. Such a list can be put beside the database as a spreadsheet (see
 old_list below). A number typed from one of those tags is then looked up there: the page
-says what the list knows, asks which plant of that name it is, and can open Edit or Add a
-plant with the list's details filled in. A name typed in the box opens Add a plant.
+says what the list knows, asks which plant of that name it is, and adds it as a new plant
+at one press if it is none of them. A name typed in the box opens Add a plant.
 
 A plant written into a later list under a new number usually lost those details on the
 way. So the lists are also looked in by name: a plant found by its own number is offered
-the details of the rows of its species, and so is a name typed to add a plant.
+the details of the rows of its species, in Edit, and a name typed to add a plant can be
+added as one of those rows at one press.
 
 It is all here, so that it can be taken out when the first inventory is done: this file,
 templates/collection/first_inventory.html and _first_inventory_log.html, the address in
@@ -34,7 +35,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count
 from django.http import JsonResponse
@@ -45,7 +46,8 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from . import importer
-from .models import Event, Location, Plant, Subcollection, one_line
+from .forms import AddPlantForm, suggestions, use_label
+from .models import Event, Location, Plant, Subcollection, Taxon, one_line
 
 KEPT = 30  # how many of the latest entries the page shows, and can undo
 SHOWN = 6  # how many rows of a list are offered for one name
@@ -128,6 +130,14 @@ def _species(name):
     return " ".join(re.sub(r"[^a-z\s-]", " ", name.lower()).split()[:2])
 
 
+def _nearest(wanted, species):
+    """A species among others as it is spelled there: the same, or a letter or two off. Two
+    lists typed by hand seldom spell alike. "" if there is none."""
+    if wanted in species:
+        return wanted
+    return next(iter(difflib.get_close_matches(wanted, species, n=1, cutoff=0.9)), "")
+
+
 def _carried():
     """The old numbers that plants carry already, as their old number or in a note of a second one."""
     carried = {_letters_and_digits(old) for old in Plant.objects.exclude(legacy_number="").values_list("legacy_number", flat=True)}
@@ -150,9 +160,7 @@ def of_species(name):
     by_species = {}
     for row in old_list().values():
         by_species.setdefault(_species(row["full_name"]), []).append(row)
-    if wanted not in by_species:
-        wanted = next(iter(difflib.get_close_matches(wanted, by_species, n=1, cutoff=0.9)), "")
-    rows = by_species.get(wanted, [])
+    rows = by_species.get(_nearest(wanted, by_species), [])
     if rows:
         carried = _carried()
         rows = [row for row in rows if _letters_and_digits(row["old"]) not in carried]
@@ -160,9 +168,9 @@ def of_species(name):
     return whole or rows
 
 
-def _offered(row, address):
-    """A row of a list as an entry of the log shows it, with the page that would use it."""
-    return {"old": row["old"], "name": row["full_name"], "details": _details(row), "href": address}
+def _offered(row):
+    """A row of a list as an entry of the log shows it."""
+    return {"old": row["old"], "name": row["full_name"], "details": _details(row)}
 
 
 def _fill_address(plant, row):
@@ -192,7 +200,7 @@ def _offer(entry, plant, row=None, chosen=False):
     if rows:
         entry.update(
             listed=said, more=max(0, len(rows) - SHOWN),
-            fills=[_offered(each, _fill_address(plant, each)) for each in rows[:SHOWN]],
+            fills=[{**_offered(each), "href": _fill_address(plant, each)} for each in rows[:SHOWN]],
         )
 
 
@@ -286,10 +294,79 @@ def found(plant, place, user):
     return entry
 
 
+def _plants_of(plants, name):
+    """The plants of a name's species, however that is spelled among them."""
+    plants = list(plants.select_related("accession__taxon", "location__parent").order_by("last_checked"))
+    by_species = {}
+    for plant in plants:
+        by_species.setdefault(_species(plant.accession.taxon.full_name), []).append(plant)
+    return by_species.get(_nearest(_species(name), by_species), [])
+
+
+def _question(row, typed, mine):
+    """The entry that asks which plant a row of a list is: one of its name in the part being
+    counted, or one of its name in any part that was acquired on the same day."""
+    same_day = _plants_of(Plant.objects.filter(accession__date_acquired=row["date_acquired"]), row["full_name"]) if row["date_acquired"] else []
+    plants = same_day + [plant for plant in _plants_of(mine, row["full_name"]) if plant not in same_day]
+    return {
+        "kind": "listed", "typed": typed, "old": row["old"], "name": row["full_name"], "details": _details(row),
+        "choices": [_described(plant) for plant in plants[:8]], "same_day": len(same_day),
+    }
+
+
+def add_from(row, part, place, user):
+    """Add the plant of a list's row and record it as found at a place. Returns the log entry,
+    or None if Add a plant would not take the row as it stands.
+
+    It is added as Add a plant would add it if it were opened for the row and saved as it
+    opened, with the row's notes as the plant's.
+    """
+    with_values = user.has_perm("collection.view_values")
+    initial, checked = suggestions(row["full_name"])
+    use_label(initial, as_label(row["old"]), with_values)
+    initial.update(location=place.pk, subcollection=part.pk, notes=row["notes"], id_qualifier=row["qualifier"])
+    form = AddPlantForm({name: "" if value is None else str(value) for name, value in initial.items()}, with_values=with_values)
+    if not form.is_valid():
+        return None
+    known = Taxon.objects.filter(full_name__iexact=form.cleaned_data["full_name"]).exists()
+    plant = form.save()[0]
+    entry = found(plant, place, user)
+    entry.update(added=_details(row) or "no details", undo={"added": True, "name": not known})
+    check = checked["check"]
+    if check and check.kind == "synonym":
+        entry["note"] = f"Kew has this name as a synonym of {check.accepted.name}."
+    elif check and check.match is None:
+        entry["note"] = "Kew does not know this name as it is spelled."
+    return entry
+
+
+def _take_back(entry, with_name):
+    """Delete a plant that an entry added, unless more has been done with it since."""
+    plant = Plant.objects.select_related("accession__taxon").filter(pk=entry["plant"]).first()
+    if plant is None:
+        return True
+    accession, taxon = plant.accession, plant.accession.taxon
+    if plant.photos.exists() or plant.label_exported_on or plant.events.count() > 1 or accession.plants.count() > 1:
+        return False
+    plant.delete()
+    accession.delete()
+    if with_name and not taxon.accessions.exists():
+        taxon.delete()
+    return True
+
+
 def undo(entry):
-    """Put a plant back as it was before an entry, and take the entry's line out of its history."""
+    """Put a plant back as it was before an entry, and take the entry's line out of its
+    history. A plant that the entry added is deleted."""
     told = entry.pop("undo", None)
     if not told:
+        return
+    if "added" in told:
+        with transaction.atomic():
+            if _take_back(entry, told["name"]):
+                entry["kind"] = "undone"
+            else:
+                entry["note"] = "It is kept: more has been recorded for it since it was added."
         return
     before = told["before"]
     with transaction.atomic():
@@ -355,7 +432,7 @@ def page(request):
                 if str(entry["id"]) == request.POST["todo"] and entry["kind"] == "found":
                     entry["todo"] = one_line(request.POST.get("text", ""))
                     Plant.write_todo(entry["plant"], entry["todo"])
-        elif "plant" in request.POST or typed:
+        elif "plant" in request.POST or "add" in request.POST or typed:
             if place is None:
                 add({"kind": "said", "text": "Choose where you are first, so that the plant can be recorded there."})
             elif "plant" in request.POST:
@@ -370,6 +447,34 @@ def page(request):
                     entry = found(plant, place, request.user)
                     _offer(entry, plant, listed(asked["old"]) if asked["kind"] == "listed" else None, chosen=True)
                     add(entry)
+            elif "add" in request.POST:
+                # A row of a list that an entry offered, to be added as a new plant.
+                if not request.user.has_perm("collection.add_plant"):
+                    raise PermissionDenied
+                old = request.POST["add"]
+                asked = next((
+                    entry for entry in log if (entry["kind"] == "listed" and entry["old"] == old)
+                    or (entry["kind"] == "named" and old in [each["old"] for each in entry["rows"]])
+                ), None)
+                row = asked and listed(old)
+                if row:
+                    log.remove(asked)
+                    question = _question(row, old, mine)
+                    with transaction.atomic():  # so that a button pressed twice adds one plant
+                        here = matches(Plant.objects.exclude(legacy_number="").select_related("accession__taxon", "location__parent"), old)
+                        if here:
+                            add(found(here[0], place, request.user))
+                        elif asked["kind"] == "named" and question["same_day"]:
+                            # It may be here already under another number, which typing a name did not ask.
+                            add(question)
+                        else:
+                            entry = add_from(row, part, place, request.user)
+                            if entry:
+                                add(entry)
+                            else:
+                                _ready_to_add(session, part, place)
+                                go = f"{reverse('add_plant')}?{urlencode({'name': row['full_name'], 'list': row['old']})}"
+                                add({"kind": "said", "text": f"Add a plant was opened for {row['old']}, which needs a look before it is saved."})
             else:
                 wanted = Plant.objects.exclude(legacy_number="").select_related("accession__taxon", "accession__source", "location__parent")
                 hits = matches(wanted.filter(subcollection=part), typed)
@@ -387,16 +492,7 @@ def page(request):
                 elif row:
                     # A number Talisia has never been given. It is probably a plant recorded
                     # here under some other number, and one of that name.
-                    same = [
-                        plant for plant in mine.select_related("accession__taxon", "location__parent").order_by("last_checked")
-                        if _species(plant.accession.taxon.full_name) == _species(row["full_name"])
-                    ]
-                    _ready_to_add(session, part, place)
-                    add({
-                        "kind": "listed", "typed": typed, "old": row["old"], "name": row["full_name"], "details": _details(row),
-                        "choices": [_described(plant) for plant in same[:8]],
-                        "add": f"{reverse('add_plant')}?{urlencode({'name': row['full_name'], 'list': row['old']})}",
-                    })
+                    add(_question(row, typed, mine))
                 elif not _digits(typed) and len(_letters_and_digits(typed)) >= 3:
                     # Not a number at all: a name, for a plant that is to be added. If a
                     # list has plants of that name, it is first asked whether this is one.
@@ -406,10 +502,7 @@ def page(request):
                     if rows:
                         add({
                             "kind": "named", "typed": typed, "add": plain, "more": max(0, len(rows) - SHOWN),
-                            "rows": [
-                                _offered(each, f"{reverse('add_plant')}?{urlencode({'name': each['full_name'], 'list': each['old']})}")
-                                for each in rows[:SHOWN]
-                            ],
+                            "rows": [_offered(each) for each in rows[:SHOWN]],
                         })
                     else:
                         go = plain

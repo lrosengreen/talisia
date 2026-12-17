@@ -64,6 +64,11 @@ name* is folded to one line, which says whether there is a common name; *Show th
 boxes* opens it. Saving creates whatever is needed: the family, the name, the source
 and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
 
+If plants of that name are here already, the latest are listed under the name, each with
+its date, source and place. A new plant with the same name and the same date acquired or
+old number as one of them is not saved at once: Talisia shows the plant it may be. Open
+that one, or choose *Add it as another plant*.
+
 ### More plants for an accession
 
 When more plants of an accession turn up, or one is divided, open any plant of that
@@ -284,8 +289,26 @@ each group in turn; the plant list, searched for the name, is the quickest way f
 plant to the next.
 
 To undo a move, move the plant back: it gets its old number again. An accession left with
-no plants is kept; if it is not wanted, remove it under *Edit records → Accessions*.
+no plants is kept; if it is not wanted, remove it as below.
 Only accessions of the same name are offered, and like merging this is for a Manager.
+
+### Deleting a plant entered by mistake
+
+Open the plant, choose *Edit*, and at the foot of the page choose **delete**. A page says
+what is deleted with it, and lists the other plants of that name, before anything is done.
+The accession goes too if it has no other plant. This cannot be undone.
+
+A plant that died, or was given away, is not deleted: set its *Status* to Dead, Donated or
+Removed on *Edit*. It leaves the lists, and its history is kept.
+
+### Clearing out records nothing uses
+
+In *Edit records*, the lists of accessions, sources, names (*Taxa*), families and locations
+have a filter, **By use → Not in use**. Tick the records to remove, choose *Delete selected* above
+the list and press *Go*; a page asks before they are deleted. Do the accessions first: a
+source or a name counts as used while an accession has it, even one with no plants.
+
+Deleting is for a Manager.
 
 ## The public page
 

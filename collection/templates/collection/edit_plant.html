@@ -94,6 +94,7 @@
 
 <p class="muted" style="margin-top:24px;font-size:13px">
   A move or a change of status made here is added to the plant's history.
+  {% if perms.collection.delete_plant and perms.collection.delete_accession %}If it was entered twice, or by mistake, <a href="{% url 'delete_plant' plant.pk %}">delete {{ plant.number }}</a>.{% endif %}
   {% if user.is_staff %}The rarely needed details are in <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit records</a>.{% endif %}
 </p>
 

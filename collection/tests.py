@@ -1075,12 +1075,54 @@ class AddPlantTests(TestCase):
         page = self.client.get(reverse("add_plant"), {"name": "talisia princeps"})
         self.assertContains(page, "is already in Talisia, on 1 plant")
         self.client.post(reverse("add_plant"), self.entry(
-            name="talisia princeps", source="rare fruit co.", common_name="pitomba", date_acquired=""))
+            name="talisia princeps", source="rare fruit co.", common_name="pitomba", date_acquired="", legacy_number="2"))
         self.assertEqual((Taxon.objects.count(), Family.objects.count(), Source.objects.count()), (1, 1, 1))
         self.assertEqual(Taxon.objects.get().common_name, "pitomba")
         self.assertEqual(
             sorted(Plant.objects.values_list("number", flat=True)), [f"{self.year}-1/A", f"{self.year}-2/A"])
         self.assertIsNone(Accession.objects.get(serial=2).date_acquired)
+
+    def test_a_plant_that_may_be_here_already_is_asked_about_once(self):
+        add = reverse("add_plant")
+        data = self.entry(name="Talisia princeps", source="Rare Fruit Co.", date_acquired="06/06/2022", location=str(self.bench.pk))
+        self.client.post(add, data)
+        first = Plant.objects.get()
+        # The plants of a name are shown as soon as the name is checked.
+        page = self.client.get(add, {"name": "Talisia princeps"})
+        self.assertContains(page, f'<a href="{first.get_absolute_url()}">{first.number}</a> · acquired June 6, 2022 · Rare Fruit Co. · Bench 1')
+        # The same again, as from a button pressed twice: nothing is saved, and the first is shown.
+        page = self.client.post(add, data)
+        self.assertEqual((Plant.objects.count(), page.context["same"]), (1, [first]))
+        self.assertContains(page, "Not added: this plant may already be in Talisia.")
+        self.assertContains(page, "Add it as another plant")
+        self.assertContains(page, 'value="06/06/2022"')  # what was typed is still there
+        # Saving again is the answer, for the plants that were asked about.
+        asked = {**data, "asked": f"{first.pk} "}
+        self.assertContains(self.client.post(add, asked, follow=True), "Added 2022-2/A")
+        self.assertEqual(self.client.post(add, asked).status_code, 200)  # now there is another to ask about
+        self.assertEqual(Plant.objects.count(), 2)
+
+    def test_what_makes_a_plant_probably_one_that_is_here(self):
+        from .forms import probably_here
+        taxon = Taxon.objects.create(full_name="Inga vera")
+
+        def plant(old="", acquired=None, days_ago=10):
+            made = Plant.objects.create(accession=Accession.objects.create(taxon=taxon, date_acquired=acquired), legacy_number=old)
+            Plant.objects.filter(pk=made.pk).update(created=timezone.now() - timedelta(days=days_ago))
+            return made
+
+        dated, numbered = plant(acquired=date(2022, 6, 6)), plant(old="LR 453")
+        self.assertEqual(probably_here("inga vera", date(2022, 6, 6), [""]), [dated])
+        self.assertEqual(probably_here("Inga vera", None, ["", "lr453"]), [numbered])
+        # Bought again another day, or of another name, it is another plant.
+        self.assertEqual(probably_here("Inga vera", date(2023, 6, 6), ["700"]), [])
+        self.assertEqual(probably_here("Inga edulis", date(2022, 6, 6), ["LR453"]), [])
+        # With nothing to tell two apart, only one added within the day counts.
+        plant()
+        self.assertEqual(probably_here("Inga vera", None, [""]), [])
+        recent = plant(days_ago=0)
+        self.assertEqual(probably_here("Inga vera", None, [""]), [recent])
+        self.assertEqual(probably_here("Inga vera", None, ["700"]), [])
 
     def test_gaps_in_an_imported_name_are_filled_from_kew(self):
         family = Family.objects.create(name="Welwitschiaceae", group="gnetophyte")
@@ -1122,7 +1164,7 @@ class AddPlantTests(TestCase):
         self.assertIsNone(Plant.objects.get().value)
         self.client.force_login(self.manager)
         self.client.post(reverse("add_plant"), self.entry(
-            name="Talisia princeps", value="45.00", value_basis="purchase", count=2))
+            name="Talisia princeps", value="45.00", value_basis="purchase", count=2, legacy_number="2, 3"))
         self.assertEqual(Plant.objects.filter(value=Decimal("45.00"), value_basis="purchase").count(), 2)
 
     def test_divisions_join_the_parents_accession(self):
@@ -1848,7 +1890,7 @@ class NewLocationTests(TestCase):
     def test_adding_a_plant_straight_into_a_new_place(self):
         self.assertContains(self.client.get(reverse("add_plant"), {"name": "Carica papaya"}), "Or a new location")
         self.client.post(reverse("add_plant"), {
-            "full_name": "Carica papaya", "count": 2, "new_location": "Greenhouse > Bench 9",
+            "full_name": "Carica papaya", "count": 2, "new_location": "Greenhouse > Bench 9", "legacy_number": "2, 3",
         })
         places = {plant.location.path for plant in Plant.objects.exclude(pk=self.plant.pk)}
         self.assertEqual(places, {"Greenhouse > Bench 9"})
@@ -2021,9 +2063,9 @@ class AddPlantConvenienceTests(TestCase):
     def test_saving_without_a_location_says_so(self):
         response = self.add()
         self.assertContains(response, "No location was given.")
-        self.assertNotContains(self.add(location=self.bench.pk), "No location was given.")
+        self.assertNotContains(self.add(location=self.bench.pk, legacy_number="2"), "No location was given.")
         # Leaving it out once does not forget where the plants before it went.
-        self.add()
+        self.add(legacy_number="3")
         self.assertEqual(self.form().initial["location"], self.bench.pk)
 
     def test_photos_chosen_on_the_form_are_saved_with_the_plant(self):
@@ -2874,13 +2916,84 @@ class FirstInventoryTests(TestCase):
         self.assertEqual((initial["source"], initial["value"]), ("Somewhere else", Decimal("5")))
         self.assertEqual((str(initial["date_acquired"]), initial["legacy_number"], initial["notes"]), ("2019-03-26", "LR453", ""))
 
-    def test_a_number_from_a_list_with_no_plant_of_its_name_can_be_added(self):
+    def test_a_number_from_a_list_with_no_plant_of_its_name_is_added_at_one_press(self):
         self.with_list()
         page = self.send(old="LR500")
         entry = self.log(page)[0]
         self.assertEqual((entry["kind"], entry["choices"]), ("listed", []))
         self.assertContains(page, "none of that name is in Big house")
-        add = self.client.get(entry["add"])
+        self.assertContains(page, 'name="add" value="LR500">Add it as a new plant</button>')
+        before = Plant.objects.count()
+
+        answer = self.client.post(self.url, {"add": "LR500"}, headers={"X-Requested-With": "fetch"}).json()
+        self.assertEqual(answer["go"], "")  # the page is not left
+        self.assertIn("Added from the list: acquired May 1, 2020, from A Friend, $10.00.", answer["log"])
+        plant = Plant.objects.get(legacy_number="LR500")
+        accession = plant.accession
+        self.assertEqual(
+            (accession.taxon.full_name, accession.taxon.family.name, accession.source.name, str(accession.date_acquired), accession.year),
+            ("Talisia princeps", "Sapindaceae", "A Friend", "2020-05-01", 2020),
+        )
+        self.assertEqual((plant.value, plant.value_basis, plant.subcollection), (Decimal("10.00"), "purchase", self.big))
+        # It is recorded as found here, like any other, and needs a label.
+        self.assertEqual(self.state(plant), (self.bench, "present", "alive"))
+        self.assertIsNone(plant.label_exported_on)
+        self.assertEqual(plant.events.count(), 1)
+        # Pressed twice, or typed again, it is the plant already added.
+        self.send(add="LR500")
+        self.assertEqual(self.log(self.send(old="LR500"))[0]["kind"], "found")
+        self.assertEqual(Plant.objects.count(), before + 1)
+
+    def test_undo_takes_back_a_plant_added_from_a_list(self):
+        self.with_list()
+        self.send(old="LR500")
+        entry = self.log(self.send(add="LR500"))[0]
+        page = self.send(undo=str(entry["id"]))
+        self.assertEqual(self.log(page)[0]["kind"], "undone")
+        self.assertFalse(Plant.objects.filter(legacy_number="LR500").exists())
+        self.assertFalse(Taxon.objects.filter(full_name="Talisia princeps").exists())
+        self.assertFalse(Accession.objects.filter(plants=None).exists())
+        # One that has had more done with it since is kept.
+        self.send(old="LR500")
+        entry = self.log(self.send(add="LR500"))[0]
+        Plant.objects.filter(legacy_number="LR500").update(label_exported_on=timezone.now())
+        page = self.send(undo=str(entry["id"]))
+        self.assertContains(page, "It is kept: more has been recorded for it since it was added.")
+        self.assertTrue(Plant.objects.filter(legacy_number="LR500").exists())
+
+    def test_a_plant_of_the_name_is_asked_about_and_can_be_passed_over(self):
+        self.with_list()
+        # One of another part that was acquired the same day is offered too, and first.
+        Accession.objects.filter(pk=self.other.accession_id).update(date_acquired=date(2019, 3, 26))
+        page = self.send(old="LR453")
+        entry = self.log(page)[0]
+        self.assertEqual(entry["choices"][0]["plant"], str(self.other.pk))
+        self.assertContains(page, "None of these: add it as a new plant")
+        self.send(add="LR453")
+        plant = Plant.objects.get(legacy_number="LR453")
+        self.assertEqual((plant.notes, plant.accession.taxon.full_name), ("from seed", "Carica papaya"))
+
+    def test_a_row_is_added_only_when_offered_and_by_those_who_may(self):
+        self.with_list()
+        self.send(add="LR500")  # nothing has asked about it
+        self.assertFalse(Plant.objects.filter(legacy_number="LR500").exists())
+        self.client.force_login(self.counter)  # may count plants, and not add them
+        self.send(place=str(self.bench.pk))
+        self.assertNotContains(self.send(old="LR500"), 'name="add"')
+        self.assertEqual(self.client.post(self.url, {"add": "LR500"}).status_code, 403)
+
+    def test_a_species_spelled_a_letter_off_is_still_offered(self):
+        self.with_list()
+        taxon = Taxon.objects.create(full_name="Talisia princep")
+        plant = Plant.objects.create(accession=Accession.objects.create(taxon=taxon, prefix="BH"))
+        self.assertEqual([each["plant"] for each in self.log(self.send(old="LR500"))[0]["choices"]], [str(plant.pk)])
+
+    def test_a_row_add_a_plant_would_refuse_opens_it_instead(self):
+        self.with_list()
+        self.send(old="LR500")
+        with mock.patch("collection.first_inventory.add_from", return_value=None):
+            answer = self.client.post(self.url, {"add": "LR500"}, headers={"X-Requested-With": "fetch"}).json()
+        add = self.client.get(answer["go"])
         self.assertContains(add, "Filled in from the list of old numbers, as LR500")
         # What a list says is to be checked, so the name's boxes are never folded away here.
         self.assertContains(add, '<details class="panel foldable" open>')
@@ -2942,14 +3055,14 @@ class FirstInventoryTests(TestCase):
         self.assertIn("Add it as LR500 · Talisia princeps · acquired May 1, 2020, from A Friend, $10.00", answer.json()["log"])
         entry = self.client.get(self.url).context["log"][0]
         self.assertEqual((entry["kind"], entry["add"]), ("named", reverse("add_plant") + "?name=Talisia+pinceps"))
-        initial = self.client.get(entry["rows"][0]["href"]).context["form"].initial
-        self.assertEqual(
-            (initial["full_name"], initial["source"], initial["legacy_number"], initial["location"], initial["subcollection"]),
-            ("Talisia princeps", "A Friend", "LR500", self.bench.pk, self.big.pk),
-        )
-        # A row whose number a plant carries is that plant, and is not offered again.
+        # A plant of the name acquired the same day may be this one, under another number.
         taxon = Taxon.objects.create(full_name="Talisia princeps")
-        Plant.objects.create(accession=Accession.objects.create(taxon=taxon, prefix="LR"), legacy_number="LR500")
+        twin = Plant.objects.create(accession=Accession.objects.create(taxon=taxon, prefix="LR", date_acquired=date(2020, 5, 1)))
+        entry = self.log(self.send(add="LR500"))[0]
+        self.assertEqual((entry["kind"], [each["plant"] for each in entry["choices"]]), ("listed", [str(twin.pk)]))
+        self.assertEqual(self.log(self.send(add="LR500"))[0]["kind"], "found")
+        self.assertTrue(Plant.objects.filter(legacy_number="LR500", location=self.bench, subcollection=self.big).exists())
+        # A row whose number a plant carries is that plant, and is not offered again.
         page = self.client.post(self.url, {"old": "Talisia princeps"})
         self.assertRedirects(page, reverse("add_plant") + "?name=Talisia+princeps", fetch_redirect_response=False)
         # A genus alone is not looked for.
@@ -3986,7 +4099,7 @@ class DescriptionTests(TestCase):
         self.client.force_login(self.worker)
         page = self.client.get(reverse("add_plant"), {"name": "Welwitschia mirabilis"})
         data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
-        self.client.post(reverse("add_plant"), {**data, "description": "A gift from the desert."})
+        self.client.post(reverse("add_plant"), {**data, "description": "A gift from the desert.", "legacy_number": "2"})
         self.assertEqual(Accession.objects.order_by("-created").first().description, "A gift from the desert.")
 
     def test_the_list_shows_the_date_acquired_and_not_the_old_number_or_status(self):
@@ -4400,6 +4513,29 @@ class EditRecordsSafetyTests(TestCase):
     def setUp(self):
         self.client.force_login(self.boss)
 
+    def test_records_nothing_uses_can_be_found_and_deleted_together(self):
+        used = {Accession: self.plant.accession, Source: self.plant.accession.source, Taxon: self.plant.accession.taxon,
+                Family: self.plant.accession.taxon.family, Location: self.plant.location}
+        empty = Accession.objects.create(year=2025, taxon=Taxon.objects.create(full_name="Gone"), source=Source.objects.create(name="Closed"))
+        place = Location.objects.create(name="Glasshouse")
+        shelf = Location.objects.create(name="Shelf", parent=place)  # so the glasshouse is in use, and the shelf is not
+
+        def unused(model):
+            page = self.client.get(reverse(f"admin:collection_{model._meta.model_name}_changelist"), {"use": "none"})
+            return list(page.context["cl"].result_list)
+
+        self.assertEqual((unused(Accession), unused(Location), unused(Family)), ([empty], [shelf], []))
+        # A source and a name are in use until the empty accession is gone.
+        self.assertEqual((unused(Source), unused(Taxon)), ([], []))
+        address = reverse("admin:collection_accession_changelist") + "?use=none"
+        ticked = {"action": "delete_selected", "_selected_action": [str(empty.pk)]}
+        self.assertContains(self.client.post(address, ticked), "Are you sure")
+        self.client.post(address, {**ticked, "post": "yes"})
+        self.assertEqual([each.name for each in unused(Source)], ["Closed"])
+        self.assertEqual([each.full_name for each in unused(Taxon)], ["Gone"])
+        for model, record in used.items():
+            self.assertIn(record, model.objects.all())
+
     def test_no_box_in_edit_records_has_a_delete_cross_beside_it(self):
         pages = [
             reverse("admin:collection_plant_change", args=[self.plant.pk]),
@@ -4687,7 +4823,7 @@ class SubcollectionTests(TestCase):
         form = page.context["form"]
         self.assertEqual(form.initial["subcollection"], self.mine.pk)  # this computer's own, to begin with
         data = {k: ("" if v is None else v) for k, v in form.initial.items()}
-        data["subcollection"] = str(self.glass.pk)
+        data.update(subcollection=str(self.glass.pk), legacy_number="2")
         self.client.post(reverse("add_plant"), data)
         plant = Plant.objects.order_by("created").last()
         self.assertEqual((plant.number, plant.accession.number, plant.subcollection),
@@ -5342,6 +5478,58 @@ class MergeTests(TestCase):
         page = self.ask("accession", [self.second, self.other], keep=str(self.second.pk))
         self.assertContains(page, "These accessions have different names (Dracula vampira; Platycerium ridleyi)")
         self.assertEqual(Accession.objects.count(), 3)
+
+
+class DeletePlantTests(TestCase):
+    """A plant that should never have been entered is deleted from its Edit page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.manager = user_with("manager", "delete_plant", "delete_accession", "change_plant")
+        cls.worker = user_with("worker", "add_plant", "change_plant")
+        cls.taxon = Taxon.objects.create(full_name="Inga vera", botanical_name="Inga vera")
+        source = Source.objects.create(name="Trade Winds Fruit")
+        cls.kept, cls.twin = (
+            Plant.objects.create(accession=Accession.objects.create(year=2022, taxon=cls.taxon, source=source, date_acquired=date(2022, 6, 6)))
+            for _ in range(2)
+        )
+
+    def setUp(self):
+        self.client.force_login(self.manager)
+        self.url = reverse("delete_plant", args=[self.twin.pk])
+
+    def test_it_asks_first_and_says_what_goes_and_what_stays(self):
+        self.twin.events.create(date=timezone.localdate(), kind="note", note="Seen.")
+        Plant.objects.filter(pk=self.twin.pk).update(notes="By the door.", label_exported_on=moment(2026, 1, 5))
+        self.assertContains(self.client.get(reverse("edit_plant", args=[self.twin.pk])), self.url)
+        page = self.client.get(self.url)
+        for said in (f"Delete {self.twin.number}?", "This cannot be undone.", "1 line of its history", "its notes: By the door.",
+                     f"accession {self.twin.accession.number}, which has no other plant", "Throw that label away",
+                     f'<a href="{self.kept.get_absolute_url()}">{self.kept.number}</a>'):
+            self.assertContains(page, said)
+        self.assertNotContains(page, "0 photos")
+        self.assertEqual(Plant.objects.count(), 2)  # asking deletes nothing
+
+    def test_deleting_takes_the_accession_only_when_it_is_left_empty(self):
+        accession = self.twin.accession
+        second = Plant.objects.create(accession=accession)
+        page = self.client.post(reverse("delete_plant", args=[second.pk]), follow=True)
+        self.assertContains(page, f"Deleted {second.number}, Inga vera.")
+        self.assertTrue(Accession.objects.filter(pk=accession.pk).exists())
+        self.client.post(self.url)
+        self.assertEqual(list(Plant.objects.all()), [self.kept])
+        self.assertEqual(list(Accession.objects.all()), [self.kept.accession])
+        # It is on record who deleted what.
+        from django.contrib.admin.models import LogEntry
+        self.assertEqual({(line.object_repr, line.user) for line in LogEntry.objects.all()},
+                         {(second.number, self.manager), (self.twin.number, self.manager)})
+
+    def test_only_a_manager_may(self):
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("edit_plant", args=[self.twin.pk])), self.url)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertEqual(Plant.objects.count(), 2)
 
 
 class MoveToAnotherAccessionTests(TestCase):

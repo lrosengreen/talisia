@@ -8,11 +8,11 @@ import subprocess
 import tempfile
 import uuid
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -30,10 +30,9 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from . import ai, checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
-from .family_groups import group_for
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
-    suggestions, tidy_name,
+    probably_here, suggestions, tidy_name, use_label,
 )
 from .models import Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
 from .names import parse_name
@@ -1202,12 +1201,21 @@ def add_plant(request):
     new_locations = request.user.has_perm("collection.add_location")
     name = tidy_name(request.GET.get("name", ""))
     form = found = None
+    same = []
     name_folded = False
     with_photos = request.user.has_perm("collection.add_photo")
     if request.method == "POST":
         form = AddPlantForm(request.POST, with_values=with_values, new_locations=new_locations)
+        plants = None
         if form.is_valid():
-            plants = form.save()
+            with transaction.atomic():  # so that a button pressed twice cannot slip two past the check
+                same = probably_here(
+                    form.cleaned_data["full_name"], form.cleaned_data["date_acquired"], form.old_numbers,
+                )
+                # Asked once. Saving again with the same plants in view is the answer.
+                if {str(plant.pk) for plant in same} <= set(request.POST.get("asked", "").split()):
+                    plants = form.save()
+        if plants:
             numbers = plants[0].number if len(plants) == 1 else f"{plants[0].number} to {plants[-1].number}"
             messages.success(request, f"Added {numbers}: {plants[0].accession.taxon.full_name}.")
             request.session.pop("label_reading", None)
@@ -1229,10 +1237,15 @@ def add_plant(request):
         name = request.POST.get("full_name", "")
     elif name:
         initial, found = suggestions(name)
+        if found["taxon"]:
+            found["same_name"] = (
+                Plant.objects.filter(accession__taxon=found["taxon"])
+                .select_related("accession__source", "location__parent").order_by("-created")[:5]
+            )
         label = request.session.get("label_reading") if request.GET.get("label") else None
         label = label or first_inventory.as_label(request.GET.get("list"))  # TEMPORARY: see first_inventory.py
         if label:
-            _use_label(initial, label, with_values)
+            use_label(initial, label, with_values)
             found["label"] = label
             found["same_number"] = _plants_numbered(label["number"])
         same_place = _last_location(request)
@@ -1254,6 +1267,8 @@ def add_plant(request):
         "ai": ai.service(),
         "form": form,
         "found": found,
+        "same": same,
+        "photos_lost": bool(same and request.FILES.getlist("photos")),
         "name_folded": name_folded,
         "with_photos": with_photos,
         "checklist": checklist.version(),
@@ -1316,29 +1331,6 @@ def _save_photos(request, plant):
     if len(uploads) > photos.MOST_AT_ONCE:
         messages.error(request, f"Only the first {photos.MOST_AT_ONCE} were added. Add the rest in another go.")
     return len(uploads)
-
-
-def _use_label(initial, label, with_values):
-    """Put what was read from a label photo into the form.
-
-    The name check has already filled in what it knows. The label only adds to that: its
-    family and native range are used where the check found none.
-    """
-    for name in ("common_name", "native_range"):
-        if label[name] and not initial.get(name):
-            initial[name] = label[name]
-    if label["family"] and not initial.get("family"):
-        initial["family"] = label["family"].capitalize()
-        known = Family.objects.filter(name__iexact=label["family"]).first()
-        initial["group"] = known.group if known and known.group else group_for(label["family"])
-    if label["source"]:
-        initial["source"] = label["source"]
-    if label["acquired"]:
-        initial["date_acquired"] = date.fromisoformat(label["acquired"])
-    if label["value"] and with_values:
-        initial.update(value=Decimal(label["value"]), value_basis="purchase")
-    if label["number"]:
-        initial["legacy_number"] = label["number"]
 
 
 def _plants_numbered(number):
@@ -1500,12 +1492,40 @@ def move_plant(request, pk):
         if not left.plants.exists():
             messages.info(request, (
                 f"Accession {left.number} has no plants left. It is kept as it is; if it is not "
-                "wanted, remove it under Edit records → Accessions."
+                "wanted, remove it under Edit records → Accessions, with Not in use."
             ))
         return redirect(done[0][0])
     return render(request, "collection/move_plant.html", {
         "plant": plant, "accession": left, "taxon": left.taxon, "form": form,
         "existing": left.plants.count(),
+    })
+
+
+@login_required
+@permission_required(["collection.delete_plant", "collection.delete_accession"], raise_exception=True)
+def delete_plant(request, pk):
+    """Delete a plant that should never have been entered, such as one entered twice, once
+    a page has said what goes with it. Its accession goes too if it has no other plant."""
+    plant = get_object_or_404(
+        Plant.objects.select_related("accession__taxon", "accession__source", "location__parent"), pk=pk
+    )
+    accession, taxon = plant.accession, plant.accession.taxon
+    alone = not accession.plants.exclude(pk=plant.pk).exists()
+    if request.method == "POST":
+        with transaction.atomic():
+            # Listed under Recent actions in Edit records, like anything deleted there.
+            LogEntry.objects.log_actions(request.user.pk, [plant], DELETION, single_object=True)
+            plant.delete()
+            if alone:
+                accession.delete()
+        messages.success(request, f"Deleted {plant.number}, {taxon.full_name}.")
+        return redirect(_last_list(request)[0])
+    others = Plant.objects.filter(accession__taxon=taxon).exclude(pk=plant.pk)
+    return render(request, "collection/delete_plant.html", {
+        "plant": plant, "accession": accession, "taxon": taxon, "alone": alone,
+        "photos": plant.photos.count(), "events": plant.events.count(), "cuttings": plant.propagations.count(),
+        "others": others.select_related("accession__source", "location__parent").order_by("-created")[:5],
+        "other_count": others.count(),
     })
 
 

@@ -2,6 +2,10 @@
 {% if found.taxon %}
 <div class="panel found">
   <strong>{% include "collection/_name.html" with taxon=found.taxon %}</strong> is already in Talisia{% if found.plants %}, on {{ found.plants }} plant{{ found.plants|pluralize }}{% endif %}.
+  {% if found.same_name %}
+  <ul>{% for plant in found.same_name %}{% include "collection/_same_plant.html" %}{% endfor %}</ul>
+  {% if found.plants > found.same_name|length %}<div class="muted">These are the latest. <a href="{% url 'plant_list' %}?status=all&amp;q={{ found.taxon.full_name|urlencode }}">See all {{ found.plants }}</a></div>{% endif %}
+  {% endif %}
   Its details are filled in below, with any gaps filled from Kew. Changing them here changes them for every plant of this name.
 </div>
 {% endif %}

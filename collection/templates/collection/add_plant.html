@@ -50,6 +50,18 @@
 <form method="post" action="{% url 'add_plant' %}" enctype="multipart/form-data" id="plant-form">
   {% csrf_token %}
   {{ form.powo_id }}{{ form.name_status }}
+  {% if same %}
+  <div class="panel found unsure">
+    <strong>Not added: this plant may already be in Talisia.</strong>
+    Of the same name, with the same date or old number, or added just now:
+    <ul>{% for plant in same|slice:":6" %}{% include "collection/_same_plant.html" %}{% endfor %}</ul>
+    {% if same|length > 6 %}<div class="muted">and {{ same|length|add:"-6" }} more.</div>{% endif %}
+    If it is one of these, open that one instead. If it is another plant, choose <em>Add it as another plant</em> below.
+    {% if photos_lost %}<div class="note">The photos have to be chosen again.</div>{% endif %}
+  </div>
+  {# What was asked about, so that it is asked only once. #}
+  <input type="hidden" name="asked" value="{% for plant in same %}{{ plant.pk }} {% endfor %}">
+  {% endif %}
   {% for error in form.non_field_errors %}<div class="panel found unsure">{{ error }}</div>{% endfor %}
 
   {# Folded to one line when the name check has filled it in and nothing is in doubt: see _name_settled. #}
@@ -85,7 +97,7 @@
 
   <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>
-  <div class="actions savebar"><button class="act yes">Add to the collection</button></div>
+  <div class="actions savebar"><button class="act yes">{% if same %}Add it as another plant{% else %}Add to the collection{% endif %}</button></div>
 </form>
 {% endif %}
 
@@ -135,14 +147,31 @@
       document.getElementById("label-button").classList.remove("busy");
     });
   }
+  // The form is sent once, however often its button is pressed. A second press while photos
+  // are on their way used to add the plant twice, the first time without them. The button
+  // works again after a while, in case the sending was stopped, and on coming Back.
+  var plantForm = document.getElementById("plant-form"), shrinking = null;
+  if (plantForm) {
+    var addButton = plantForm.querySelector(".savebar button"), addText = addButton.textContent, sending = false;
+    var unsent = function () { sending = false; addButton.textContent = addText; };
+    plantForm.addEventListener("submit", function (event) {
+      if (sending) return event.preventDefault();
+      sending = true;
+      addButton.textContent = "Adding…";
+      setTimeout(unsent, 60000);
+      if (!shrinking) return;
+      // Pictures are still being made smaller: it is sent when they are done.
+      event.preventDefault();
+      shrinking.then(function () { plantForm.submit(); });
+    });
+    window.addEventListener("pageshow", unsent);
+  }
   // Photos of the plant itself wait in the form until it is saved. Each is made smaller in
   // the browser as soon as it is chosen, so that saving is quick on a weak signal.
   var plantPhotos = document.getElementById("plant-photos");
   if (plantPhotos) {
-    var plantForm = document.getElementById("plant-form");
     var plantText = document.getElementById("plant-photo-text");
     var plantCount = document.getElementById("plant-photo-count");
-    var shrinking = null;
     var two = function (n) { return (n < 10 ? "0" : "") + n; };
     var smaller = function (file) {
       return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
@@ -174,12 +203,6 @@
       }, Promise.resolve()).then(function () { plantPhotos.files = ready.files; }).catch(function () {}).then(function () {
         shrinking = null;
       });
-    });
-    // Saving while pictures are still being made smaller waits for them to finish.
-    plantForm.addEventListener("submit", function (event) {
-      if (!shrinking) return;
-      event.preventDefault();
-      shrinking.then(function () { plantForm.submit(); });
     });
   }
   if (!box || !window.fetch) return;

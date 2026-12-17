@@ -155,17 +155,41 @@ class InCollectionFilter(admin.SimpleListFilter):
         return queryset.filter(status=self.value())
 
 
+class NotInUseFilter(admin.SimpleListFilter):
+    """Finds the records that nothing uses any more, to be ticked and deleted together.
+
+    An accession is in use while it has a plant, a source or a name while it has an
+    accession, a family while it has a name, and a location while a plant or another
+    location is in it.
+    """
+
+    title = "use"
+    parameter_name = "use"
+    USED_BY = {
+        Accession: ("plants",), Source: ("accessions",), Taxon: ("accessions",),
+        Family: ("taxa",), Location: ("plants", "children"),
+    }
+
+    def lookups(self, request, model_admin):
+        return [("none", "Not in use")]
+
+    def queryset(self, request, queryset):
+        if self.value() != "none":
+            return queryset
+        return queryset.filter(**{f"{used}__isnull": True for used in self.USED_BY[queryset.model]})
+
+
 @admin.register(Family)
 class FamilyAdmin(RecordAdmin):
     list_display = ("name", "group")
-    list_filter = ("group",)
+    list_filter = (NotInUseFilter, "group")
     search_fields = ("name",)
 
 
 @admin.register(Taxon)
 class TaxonAdmin(RecordAdmin):
     list_display = ("full_name", "common_name", "family", "name_status", "is_public")
-    list_filter = ("name_status", "is_hybrid", "california_native", "california_endemic", "is_public", "family__group")
+    list_filter = (NotInUseFilter, "name_status", "is_hybrid", "california_native", "california_endemic", "is_public", "family__group")
     search_fields = ("full_name", "common_name", "family__name")
     autocomplete_fields = ("family", "accepted_taxon")
     fieldsets = [
@@ -185,7 +209,7 @@ class TaxonAdmin(RecordAdmin):
 @admin.register(Source)
 class SourceAdmin(Merging, RecordAdmin):
     list_display = ("name", "kind", "accession_count")
-    list_filter = ("kind",)
+    list_filter = (NotInUseFilter, "kind")
     search_fields = ("name",)
 
     readonly_fields = ("accession_list",)
@@ -254,7 +278,7 @@ class SourceAdmin(Merging, RecordAdmin):
 @admin.register(Location)
 class LocationAdmin(RecordAdmin):
     list_display = ("path", "kind")
-    list_filter = ("kind",)
+    list_filter = (NotInUseFilter, "kind")
     search_fields = ("name",)
     autocomplete_fields = ("parent",)
 
@@ -303,7 +327,7 @@ class PlantInline(RecordRows):
 @admin.register(Accession)
 class AccessionAdmin(Merging, RecordAdmin):
     list_display = ("number", "taxon", "date_acquired", "source", "plant_count")
-    list_filter = ("year", "received_as")
+    list_filter = (NotInUseFilter, "year", "received_as")
     search_fields = ("number", "taxon__full_name", "taxon__common_name", "source__name")
     autocomplete_fields = ("taxon", "source")
     readonly_fields = ("number",)

@@ -1,0 +1,43 @@
+{% extends "collection/base.html" %}
+{% block title %}Delete {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<h1>Delete {{ plant.number }}?</h1>
+<p>
+  {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if accession.date_acquired %}, acquired {{ accession.date_acquired }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}{% if plant.location %}, in {{ plant.location.path }}{% endif %}{% if plant.legacy_number %}, old number {{ plant.legacy_number }}{% endif %}.
+</p>
+
+<div class="panel found unsure">
+  <strong>This cannot be undone.</strong>
+  {% if photos or events or plant.notes or plant.todo or alone %}Deleted with it:
+  <ul>
+    {% if photos %}<li>{{ photos }} photo{{ photos|pluralize }}</li>{% endif %}
+    {% if events %}<li>{{ events }} line{{ events|pluralize }} of its history</li>{% endif %}
+    {% if plant.notes %}<li>its notes: {{ plant.notes|truncatechars:120 }}</li>{% endif %}
+    {% if plant.todo %}<li>its job on the To do list: {{ plant.todo }}</li>{% endif %}
+    {% if alone %}<li>accession {{ accession.number }}, which has no other plant</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if cuttings %}<div>{{ cuttings }} plant{{ cuttings|pluralize }} propagated from it will no longer say so.</div>{% endif %}
+  {% if plant.label_exported_on %}<div>Its label has been made. Throw that label away: the number can be given to another plant.</div>{% endif %}
+</div>
+
+{% if others %}
+<div class="panel">
+  <strong>Kept:</strong> the other plant{{ other_count|pluralize }} of this name.
+  <ul>{% for plant in others %}{% include "collection/_same_plant.html" %}{% endfor %}</ul>
+  {% if other_count > others|length %}<div class="muted">These are the latest of {{ other_count }}.</div>{% endif %}
+</div>
+{% endif %}
+
+<form method="post" class="actions">
+  {% csrf_token %}
+  <button class="act danger">Delete {{ plant.number }}</button>
+  <a href="{{ plant.get_absolute_url }}" style="padding:10px 8px">Cancel</a>
+</form>
+<p class="muted">
+  Delete a plant only if it should never have been entered, such as one entered twice. One that died, or was given
+  away, is better kept: <a href="{% url 'edit_plant' plant.pk %}">Edit</a> can set its status to Dead, Donated or
+  Removed, which takes it off the lists and keeps its history.
+</p>
+{% endblock %}

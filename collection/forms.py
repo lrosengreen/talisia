@@ -2,6 +2,8 @@
 needs, and Edit, which changes them from one screen."""
 
 import re
+from datetime import date, timedelta
+from decimal import Decimal
 
 from django import forms
 from django.conf import settings
@@ -148,6 +150,52 @@ def suggestions(name):
     if relative and not found["genus_only"]:
         initial["common_name"] = relative.common_name
     return initial, found
+
+
+def use_label(initial, label, with_values):
+    """Put what was read from a label photo into the form.
+
+    The name check has already filled in what it knows. The label only adds to that: its
+    family and native range are used where the check found none.
+    """
+    for name in ("common_name", "native_range"):
+        if label[name] and not initial.get(name):
+            initial[name] = label[name]
+    if label["family"] and not initial.get("family"):
+        initial["family"] = label["family"].capitalize()
+        known = Family.objects.filter(name__iexact=label["family"]).first()
+        initial["group"] = known.group if known and known.group else group_for(label["family"])
+    if label["source"]:
+        initial["source"] = label["source"]
+    if label["acquired"]:
+        initial["date_acquired"] = date.fromisoformat(label["acquired"])
+    if label["value"] and with_values:
+        initial.update(value=Decimal(label["value"]), value_basis="purchase")
+    if label["number"]:
+        initial["legacy_number"] = label["number"]
+
+
+def probably_here(name, acquired, numbers):
+    """The plants already recorded that a new one of this name may be, added a second time.
+
+    Plants of the same name that were acquired on the same day, or carry one of the same
+    old numbers. When neither has a date or an old number to tell them apart, a plant added
+    within the last day. The name alone is not enough: the same plant is often bought again,
+    and is then another one.
+    """
+    def plain(number):
+        return re.sub(r"[^0-9a-z]", "", number.lower())
+
+    numbers = {plain(number) for number in numbers} - {""}
+    lately = timezone.now() - timedelta(days=1)
+    plants = Plant.objects.filter(accession__taxon__full_name__iexact=name)
+    found = []
+    for plant in plants.select_related("accession__taxon", "accession__source", "location__parent"):
+        number, day = plain(plant.legacy_number), plant.accession.date_acquired
+        nothing_known = not (acquired or day or numbers or number)
+        if number in numbers or (acquired and acquired == day) or (nothing_known and plant.created > lately):
+            found.append(plant)
+    return found
 
 
 class NewLocationField(forms.CharField):

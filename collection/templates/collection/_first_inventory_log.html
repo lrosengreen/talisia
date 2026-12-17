@@ -6,7 +6,8 @@
   {% if entry.kind == "found" %}
   <li{% if forloop.first %} style="font-size:17px"{% endif %}>
     <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong>, {{ entry.number }}<br>
-    <span class="muted">Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
+    <span class="muted">{% if entry.added %}Added from the list: {{ entry.added }}. {% endif %}Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
+    {% if entry.added %}<a href="{% url 'edit_plant' entry.plant %}?next={% url 'first_inventory' %}" style="margin-left:8px">Edit</a>{% endif %}
     {% if entry.fills and entry.undo %}
     {# What a list of old numbers has for it. Each link opens Edit with that row's details in the blanks. #}
     <br><span class="muted">{{ entry.listed }}.</span>
@@ -46,16 +47,20 @@
     {% for choice in entry.choices %}
       <button class="act" name="plant" value="{{ choice.plant }}" style="text-align:left">{{ choice.old|default:"no old number" }} · {{ choice.name }} · {{ choice.number }}{% if choice.place %} · {{ choice.place }}{% endif %}</button>
     {% endfor %}
-      <a href="{{ entry.add }}" style="padding:8px 4px">{% if entry.choices %}None of these: add{% else %}Add{% endif %} it as a new plant</a>
+    {% if perms.collection.add_plant %}
+      <button class="act yes" name="add" value="{{ entry.old }}">{% if entry.choices %}None of these: add{% else %}Add{% endif %} it as a new plant</button>
+    {% endif %}
     </form>
   </li>
   {% elif entry.kind == "named" %}
   <li class="warning">
     The list of old numbers has {% if entry.rows|length == 1 %}a plant{% else %}plants{% endif %} of the name <strong>{{ entry.typed }}</strong>. Is this {% if entry.rows|length == 1 %}it{% else %}one of them{% endif %}?
-    <div style="margin-top:4px">
+    <form method="post" class="actions" style="margin-top:8px">{% csrf_token %}
     {% for row in entry.rows %}
-      <a href="{{ row.href }}" style="display:block;padding:8px 4px">Add it as {{ row.old }} · {{ row.name }}{% if row.details %} · {{ row.details }}{% endif %}</a>
+      <button class="act" name="add" value="{{ row.old }}" style="text-align:left">Add it as {{ row.old }} · {{ row.name }}{% if row.details %} · {{ row.details }}{% endif %}</button>
     {% endfor %}
+    </form>
+    <div>
       {% if entry.more %}<span class="muted" style="display:block;padding:4px">and {{ entry.more }} more.</span>{% endif %}
       <a href="{{ entry.add }}" style="display:block;padding:8px 4px">No: add it without the list</a>
     </div>

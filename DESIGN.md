@@ -1205,8 +1205,8 @@ has letters before its number. Three things were decided:
   a link that opens *Edit* with the list's date, source and price in the plant's blanks,
   to be checked and saved there; what is already recorded is left alone. The list's
   number becomes the plant's old number if it has none, and otherwise goes in its notes.
-  If no plant of that name is here, *Add a plant* opens filled in from the row. Writing
-  the details straight from the inventory page was turned down for now: a changed
+  If no plant of that name is here, it is added from the row (since 2026-12-16 at one
+  press; see below). Writing the details of a plant already here straight from the inventory page was turned down for now: a changed
   acquisition year can change a plant's number, which is better seen on *Edit*, and Undo
   would have had to take all of it back. Undo does not take back what *Edit* saved.
 - **A name typed in the box opens *Add a plant*** for that name, in the place and the
@@ -1227,7 +1227,7 @@ almost always the plant of that row, and its tag usually carries only the later 
   the list began, and the walker is the one who can tell. About a third of the plants of
   the larger part get such an offer.
 - **A name typed to add a plant is asked about first** when the list has rows of its
-  species: add it as one of those rows, filled in from the list, or add it without. A
+  species: add it as one of those rows, at one press, or add it without. A
   name the list does not have opens *Add a plant* at once, as before.
 - **Same species means the same first two words**, and when no row has them, the species
   spelled nearest, if it is only a letter or two off: the two lists were typed by hand
@@ -1239,12 +1239,82 @@ almost always the plant of that row, and its tag usually carries only the later 
   note *Also carried the old number …* that filling in from a row leaves. That is the
   only record of a row having been used, and it needed nothing new to keep.
 
+**Added from the list at one press (2026-12-16).** Opening *Add a plant* for every tag on
+the list broke the walk, so a row is now added without leaving the page.
+
+- **One press adds the plant** with everything the row says, its notes included, in the
+  place and the part being walked, and records it as found there. It goes through the same
+  form as *Add a plant*, so the name is checked against Kew and nothing is recorded
+  differently. A row that form would refuse opens it instead.
+- **The name is taken as the list has it.** When Kew calls it a synonym or does not know
+  it (about one row in seven), the entry says so and the plant is added all the same. It
+  can be put right with *Edit* on the entry, or later from the plant list's *Name is a
+  synonym* and *Name not found at Kew*.
+- **Undo deletes the plant**, with its accession, and its name if that was new. Once it has
+  a photo, a label, another check or a second plant in its accession, it is kept, and the
+  entry says so.
+- **The question of which plant it is still comes first**, since adding is now so easy.
+  It offers plants of the name in the part being walked, spelled a letter or two off or not,
+  and ahead of them any of the name acquired on the same day in any part. A row chosen by
+  name asks it only when there is one of the same day.
+- A plant already here still takes a row's details through *Edit*, as before.
+
 It is meant to be taken out when the first inventory is done. The parts are
 `collection/first_inventory.py`, its two templates, the address `check/first/`, the link
 on the Check page, the lines marked TEMPORARY in `views.py` (`edit_plant`, `add_plant`),
 `add_plant.html` and `_name_found.html`, and `FirstInventoryTests`. The *Unknown* status
 is not part of it and stays: plants never found keep it until someone decides what
 became of them.
+
+### Plants added twice (2026-12-16)
+
+The same plant was now and then entered twice: the same name, date, source and place, one
+number after the other. The times showed why. The two were made seconds apart, the first
+without its photo: *Add to the collection* had been pressed again while a photo was on its
+way. The second press cut the first sending short, and the server saved a plant from the
+part that had arrived, which is everything but the photo.
+
+- **The form is sent once,** however often its button is pressed. The button says *Adding…*
+  meanwhile. It works again after a minute, in case the sending was stopped.
+- **Shown early.** When the name checked on *Add a plant* is already here, its five latest
+  plants are listed with their date, source and place, and not only counted.
+- **Asked about on saving.** Nothing is saved at first when a plant of the same name, in any
+  part of the collection, has the same date acquired or the same old number; or when neither
+  has a date or an old number and the other was added within the last day. The page shows the
+  plant it may be, and the button becomes *Add it as another plant*. It asks once.
+- **Not on the name alone.** The same plant is often bought again. Tried on the 110 plants
+  entered by hand so far, the name alone would mostly have stopped real second purchases,
+  while the same name and date found the three that look to have been entered twice.
+- **A plant saved from a sending cut short** some other way, as when the signal drops, is
+  found by the same question when the form is sent again. The check and the saving are one
+  step, so two sent together cannot both pass it.
+- **It asks and never refuses**, and nothing is merged or removed by it. Photos chosen on
+  the form have to be chosen again after the question, as a browser does not give them back;
+  the page says so.
+- **Left out:** a search for pairs already in the collection, and the same question on *Add
+  plants to this accession*, where more plants of the same name and date are the point.
+
+### Deleting a plant, and records nothing uses (2026-12-16)
+
+- **Delete is at the foot of *Edit*,** and opens a page that asks first. Until now it was only
+  in Edit records, and left the plant's accession behind with nothing in it. It is not among
+  the links at the top of a plant's page, which are many already on a phone and are for
+  everyday use.
+- **The page says what goes and what stays:** the photos, history, notes and job that are
+  deleted with the plant, and the other plants of its name, so that of two the right one is
+  deleted. If a label was made it says to throw it away, since a deleted number can be given
+  again.
+- **The accession goes with its last plant.** One left empty by a *move* is still kept, since
+  a move can be undone by moving back and a deletion cannot.
+- **It is for mistakes only.** A plant that died or was given away is kept, with its status
+  changed; the page says so. That is how a plant leaves the collection.
+- **Managers only,** by the rights to delete a plant and an accession. Who deleted what is
+  listed in Edit records, as for anything deleted there.
+- **Records nothing uses** are found with a filter, *By use: Not in use*, on the lists of
+  accessions, sources, names, families and locations in Edit records, and deleted there with
+  *Delete selected*, which asks first. There were five such records when this was made, so a
+  page of its own, or removing them automatically, was not worth having. An empty place or a
+  source with notes may also be wanted, which only a person can tell.
 
 ### To do (2026-12-09)
 
