@@ -1,0 +1,1 @@
+{# The name as a plant's label has it: see Plant.label_name. Which part of a shortened name is Latin is not recorded, so it has no italics. #}{% if taxon.label_name %}{{ taxon.label_name }}{% if qualifier %} <span class="muted">({{ qualifier }})</span>{% endif %}{% else %}{% include "collection/_name.html" %}{% endif %}

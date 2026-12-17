@@ -1034,7 +1034,7 @@ def todo_list(request):
     groups = _by_place(listed.filter(todo_done__isnull=True))
     plain = "\n\n".join(
         "\n".join([group["place"]] + [
-            f"{plant.number} ({plant.accession.taxon.full_name}): {plant.todo}" for plant in group["plants"]
+            f"{plant.number} ({plant.label_name}): {plant.todo}" for plant in group["plants"]
         ])
         for group in groups
     )
@@ -1077,7 +1077,7 @@ def _checklist(request):
         {"place": group["place"], "jobs": [
             {
                 "id": plant.pk, "number": plant.number, "taxon": plant.accession.taxon,
-                "text": plant.todo, "done": plant.todo_done is not None,
+                "qualifier": plant.accession.id_qualifier, "text": plant.todo, "done": plant.todo_done is not None,
                 # A plant hidden from the public has no page to lead a visitor to.
                 "link": reverse("plant_by_qr", args=[plant.pk])
                 if request.user.is_authenticated or _on_public_view(plant) else "",

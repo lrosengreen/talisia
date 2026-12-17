@@ -2443,6 +2443,26 @@ class ToDoTests(TestCase):
         self.assertContains(page, f'href="{reverse("todo_list")}" aria-current="page">To do</a>')
         self.assertNotContains(page, 'type="checkbox"')
 
+    def test_names_are_those_printed_on_the_labels(self):
+        taxon = Taxon.objects.create(
+            full_name="Myrtillocactus geometrizans 'Fukurokuryuzinboku'", botanical_name="Myrtillocactus geometrizans",
+            cultivar="'Fukurokuryuzinboku'", label_name="M. g. 'Fukurokuryuzinboku'",
+        )
+        short = Plant.objects.create(accession=Accession.objects.create(taxon=taxon, year=2023), todo="repot")
+        Accession.objects.filter(pk=self.weedy.accession_id).update(id_qualifier="cf.")
+        Plant.objects.filter(pk=self.weedy.pk).update(todo="weed it")
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("todo_list"))
+        self.assertIn(f"{short.number} (M. g. 'Fukurokuryuzinboku'): repot", page.context["plain"])
+        self.assertIn(f"{self.weedy.number} (Rheedia edulis (cf.)): weed it", page.context["plain"])
+        for page in (page, self.client.get(reverse("todo_checklist"))):
+            self.assertContains(page, "M. g. &#x27;Fukurokuryuzinboku&#x27;")
+            self.assertNotContains(page, "Myrtillocactus")
+            self.assertContains(page, '<i>Rheedia edulis</i> <span class="muted">(cf.)</span>')
+        # Finished ones too.
+        Plant.objects.filter(pk=short.pk).update(todo_done=timezone.now())
+        self.assertNotContains(self.client.get(reverse("todo_list")), "Myrtillocactus")
+
     def test_only_a_manager_clears_the_list_and_only_what_the_page_showed(self):
         self.fill()
         page = self.client.get(reverse("todo_list"))
@@ -2529,7 +2549,7 @@ class ToDoChecklistTests(TestCase):
             # Nor is it there for the template to show by mistake.
             for group in page.context["groups"]:
                 for job in group["jobs"]:
-                    self.assertEqual(set(job), {"id", "number", "taxon", "text", "done", "link"})
+                    self.assertEqual(set(job), {"id", "number", "taxon", "qualifier", "text", "done", "link"})
 
     def test_a_tick_crosses_a_job_out_and_can_be_taken_back(self):
         page = self.tick(self.weedy)

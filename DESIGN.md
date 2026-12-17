@@ -1258,6 +1258,10 @@ gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checkli
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
   number within each place, as `number (name): job`. *Copy the list* puts it on the
   clipboard with its headings and italics, to be pasted into the document.
+- **Names as on the labels (2026-12-16).** Here, in what is copied and on the checklist, a
+  plant has the name its label has: the shorter name for labels where there is one, and
+  any doubt about the identification. Whoever does the job is looking for that label. A
+  shortened name is not in italics, because which part of it is Latin is not recorded.
 - **The copied links (2026-12-15).** The list was first copied without its links. They
   are now kept, because the document is a checklist for student workers and a link helps
   them find the plant. Each plant's number links to the address on its label

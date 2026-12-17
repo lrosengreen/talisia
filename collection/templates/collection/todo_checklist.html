@@ -35,7 +35,7 @@
       <button class="tick" id="tick-{{ job.id }}" role="checkbox" aria-checked="{{ job.done|yesno:'true,false' }}" aria-labelledby="text-{{ job.id }}"><span aria-hidden="true">{% if job.done %}✓{% endif %}</span></button>
     </form>
     <div class="job" id="text-{{ job.id }}">
-      {% if job.link %}<a href="{{ job.link }}">{{ job.number }}</a>{% else %}{{ job.number }}{% endif %} · {% include "collection/_name.html" with taxon=job.taxon %}
+      {% if job.link %}<a href="{{ job.link }}">{{ job.number }}</a>{% else %}{{ job.number }}{% endif %} · {% include "collection/_label_name.html" with taxon=job.taxon qualifier=job.qualifier %}
       <label for="tick-{{ job.id }}">{{ job.text }}</label>
     </div>
   </li>
