@@ -186,7 +186,8 @@ the plant's page; tap one to see it large and to give it a caption or correct it
 Where a picture was taken is not kept. Photos are only shown to people who are logged in.
 
 The files are stored in a folder named `photos` beside the database. `backup_database`
-copies the database only, so back that folder up as well.
+copies the database only, so back that folder up as well. For Talisia on a server,
+`deploy/pull_from_server.sh --save` saves both in one file; see *Backups* in `DEPLOY.md`.
 
 ## Finding plants with something missing
 
@@ -485,7 +486,8 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/photos.py` | Saving photos of plants |
 | `collection/visitor_photos.py` | Temporary: a photo added from a plant's public page, with no login |
 | `photos/` | The photo files themselves. Never in git |
-| `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, for trying things out on real data. See `DEPLOY.md` |
+| `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, as a backup to keep or for trying things out on real data. See `DEPLOY.md` |
+| `deploy/restore.sh` | Puts a backup back on the server. See `DEPLOY.md` |
 | `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the API key of the AI service. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |

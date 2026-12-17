@@ -109,7 +109,11 @@ it into place:
 **Or** start empty, and create your login after the next command with
 `sudo -u talisia .venv/bin/python manage.py createsuperuser`.
 
-Either way, finish with these three, from `/srv/talisia/app`:
+**Or** put back a backup that has the photos too, as when a server was lost: see
+*Restoring a backup* below. A backup does not hold `talisia.env`, so fill that in first
+(step 4).
+
+Whichever it was, finish with these three, from `/srv/talisia/app`:
 
     sudo -u talisia .venv/bin/python manage.py migrate
     sudo -u talisia .venv/bin/python manage.py collectstatic --noinput
@@ -205,16 +209,49 @@ copies so that a week of many updates cannot push the nightly ones out. All thes
 are on the same disk as the database, so they protect against mistakes, not against
 losing the server. Photos of plants are files in
 `/srv/talisia/data/photos` and are not part of these copies; a backup of the whole server
-covers them. Also turn on your provider's server backups, and
-now and then pull the newest copy to your Mac. On the server, hand the newest copy to your
-administrator account. This form works from that account as well as in a root shell; the
-part in quotes is run as root, because only root and Talisia may look into the folder:
+covers them. Also turn on your provider's server backups, and now and then save a backup
+on your Mac. In the project folder there:
 
-    sudo sh -c 'install -o ADMIN -m 600 "$(ls -d /srv/talisia/data/backups/*.sqlite3 | tail -1)" /home/ADMIN/talisia-latest.sqlite3'
+    sh deploy/pull_from_server.sh ADMIN@SERVER_IP --save ~/Documents
 
-and then on the Mac:
+It asks once for your password on the server and leaves one file in the folder named, such
+as `talisia-2026-12-16-193000.tar.gz`, with the database as it is at that moment and all
+the photos. Nothing on the server changes, nor does the Mac's own copy of Talisia. The
+file holds everyone's login and the plants' values, so keep it somewhere private.
 
-    scp ADMIN@SERVER_IP:talisia-latest.sqlite3 ~/Documents/
+It does not hold `talisia.env`, which has the API key in it. Keep a copy of those settings
+somewhere safe of their own, such as a password manager.
+
+## Restoring a backup
+
+Copy the backup to the server, from the Mac:
+
+    scp ~/Documents/talisia-2026-12-16-193000.tar.gz ADMIN@SERVER_IP:
+
+and on the server, from your administrator account's home folder:
+
+    sudo sh /srv/talisia/app/deploy/restore.sh talisia-2026-12-16-193000.tar.gz
+
+It checks the backup, says how many plants and photos it holds beside how many Talisia has
+now, and asks before changing anything. Then Talisia is away for a few seconds while the
+database is replaced. Afterwards delete the copy in your home folder.
+
+- **Everything in the database goes back to the day of the backup,** logins and passwords
+  included. What was entered since is no longer in Talisia.
+- **It can be undone.** The database from before is kept in `/srv/talisia/data/backups`
+  under a name that starts with `before-restore-`, and the script ends by printing the
+  command that goes back to it. These copies are not cleared away by themselves.
+- **Photos are added and none is deleted.**
+
+The same script takes one of the server's own nightly copies, to undo a mistake. They hold
+the database alone, so a photo deleted since then does not come back; the script says how
+many are missing. To see which copies there are:
+
+    sudo ls /srv/talisia/data/backups /srv/talisia/data/backups/before-updates
+
+and then, with the name of one of them:
+
+    sudo sh /srv/talisia/app/deploy/restore.sh /srv/talisia/data/backups/NAME.sqlite3
 
 ## Updating the server later
 
@@ -233,7 +270,8 @@ something extra on their own login instead.
 ## A copy of the server's data on your Mac
 
 To try things out on the real collection without touching the server, bring its database
-and photos to the Mac. In the project folder there:
+and photos to the Mac. This is the command that saves a backup, without `--save`. In the
+project folder there:
 
     sh deploy/pull_from_server.sh ADMIN@SERVER_IP
 
@@ -255,7 +293,8 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Run a Talisia command | `sudo -u talisia /srv/talisia/app/.venv/bin/python /srv/talisia/app/manage.py COMMAND` |
 | Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
 | Add a second spreadsheet beside the plants already there | Add its subcollection under *Edit records → Subcollections*, back up, then run `import_csv FILE --add --subcollection LETTERS --dry-run` as above, and again without `--dry-run` when the report looks right |
-| Back up right now | Run the command `backup_database` as above |
+| Back up right now | Run the command `backup_database` as above, or save a backup with the photos on your Mac: see *Backups* |
+| Go back to a backup | `sudo sh /srv/talisia/app/deploy/restore.sh BACKUP`: see *Restoring a backup* |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
 | Check every name in the collection against Kew | Run the command `check_names` as above. It only reports. Back up, then run `check_names --save` to record each name's status and fill in blank authors and the like; nothing recorded is replaced and no name is changed |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |

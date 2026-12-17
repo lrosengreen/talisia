@@ -1,16 +1,26 @@
 #!/bin/sh
-# Bring the server's database and photos to this computer, to try things out on real data
-# without touching the server.
+# Bring the server's database and photos to this computer: to keep as a backup, or to try
+# things out on real data without touching the server.
 #
-# Run on your own computer, in the project folder, with your login on the server:
+# Run on your own computer, in the project folder, with your login on the server. To keep
+# a backup, say in which folder:
+#
+#     sh deploy/pull_from_server.sh you@example.org --save ~/Documents
+#
+# That leaves one dated file there with the database and the photos in it, and nothing
+# else on this computer changes. deploy/restore.sh puts such a file back on a server.
+#
+# To try things out:
 #
 #     sh deploy/pull_from_server.sh you@example.org
 #
-# It asks once for your password on the server (for sudo), because the data there belongs
-# to the talisia account. It REPLACES the local database with the server's; the local one
-# is saved in backups/ first. Photos are added to the local photos folder. Nothing on the
-# server is changed.
+# That REPLACES the local database with the server's; the local one is saved in backups/
+# first. Photos are added to the local photos folder.
 #
+# Either way it asks once for your password on the server (for sudo), because the data
+# there belongs to the talisia account, and nothing on the server is changed.
+#
+#     --save FOLDER  keep a backup in this folder, as above
 #     --yes          do not ask before replacing the local database
 #     --from FILE    use an archive fetched earlier instead of going to the server
 set -eu
@@ -20,10 +30,11 @@ APP=/srv/talisia/app
 DATA=/srv/talisia/data
 ARCHIVE=talisia-pull.tar.gz
 
-server="" sure="" archive=""
+server="" sure="" archive="" save=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --yes) sure=yes ;;
+        --save) shift; save=${1:?--save needs a folder} ;;
         --from) shift; archive=${1:?--from needs a file} ;;
         -*) echo "Unknown option: $1" >&2; exit 2 ;;
         *) server=$1 ;;
@@ -35,13 +46,19 @@ if [ -z "$server" ] && [ -z "$archive" ]; then
     exit 2
 fi
 
+if [ -n "$save" ]; then
+    if [ -n "$archive" ]; then echo "--save keeps what is fetched from the server; it does not go with --from." >&2; exit 2; fi
+    if [ ! -d "$save" ]; then echo "There is no folder $save." >&2; exit 2; fi
+    save=$(cd "$save" && pwd)
+fi
+
 cd "$(dirname "$0")/.."
 python=.venv/bin/python
 [ -x "$python" ] || { echo "Run this in the Talisia project folder, where .venv is." >&2; exit 1; }
 # Where this computer keeps its database and photos.
 data=$(DJANGO_SETTINGS_MODULE=config.settings "$python" -c "from django.conf import settings; print(settings.DATA_DIR)")
 
-if [ -z "$sure" ]; then
+if [ -z "$sure" ] && [ -z "$save" ]; then
     echo "This replaces the local database in $data with the server's."
     echo "The local one is saved in $data/backups first. Stop Talisia here if it is running."
     printf "Go on? [y/N] "
@@ -77,6 +94,18 @@ rm -rf \"\$copy\"
     scp -q "$server:$ARCHIVE" "$work/$ARCHIVE"
     ssh "$server" "rm -f $ARCHIVE"
     archive="$work/$ARCHIVE"
+fi
+
+if [ -n "$save" ]; then
+    # Read it through to the end before calling it a backup.
+    tar -tzf "$archive" > "$work/contents"
+    grep -qx talisia.sqlite3 "$work/contents" || { echo "What came holds no database. Nothing was saved." >&2; exit 1; }
+    kept="$save/talisia-$(date +%Y-%m-%d-%H%M%S).tar.gz"
+    mv "$archive" "$kept"
+    chmod 600 "$kept"
+    echo "Saved $kept, with the database and $(grep -c '^photos/.*-small\.jpg$' "$work/contents" || true) photos."
+    echo "It holds the logins and the plants' values: keep it somewhere private."
+    exit 0
 fi
 
 mkdir "$work/pulled"

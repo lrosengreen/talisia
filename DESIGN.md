@@ -1949,6 +1949,44 @@ labels a second time. The owner asked for new labels to be a new file, never add
   recorded, and the time and the number of plants were thought enough), and a time in
   the file's name.
 
+### Saving a backup and restoring it (2026-12-16)
+
+An auditor asked for an easy way to keep a local backup of the database and the photos,
+and to restore one on the server. Bringing both to the Mac existed, in
+`deploy/pull_from_server.sh`, but it was made for trying things out: it replaced the Mac's
+database and threw the file it had fetched away. Nothing put a backup back on the server.
+The instructions for a first database, followed on a running server, could have damaged it.
+
+- **Saving is an option of the script that was there,** `--save FOLDER`. It keeps the file
+  already being fetched, under a dated name, and leaves the Mac's own data alone. The file
+  is read through to the end before it is called saved.
+- **Restoring is a script on the server,** `deploy/restore.sh`, not a page. It needs to
+  stop Talisia, which the site cannot do to itself; and a page that replaces every record
+  and login is not something to have on the web.
+- **It also takes the nightly copies.** Undoing a mistake with last night's database is
+  likelier than losing the server, and is the same work.
+- **Everything that can fail comes before the question.** The backup is unpacked in the
+  data folder, its database is checked, and the migrations and `setup_roles` are run on
+  it there. Only then does the script say what the backup holds and ask, so a damaged or
+  wrong file changes nothing.
+- **Talisia is stopped while the database is replaced.** SQLite keeps the latest changes
+  in a file beside the database, ending in `-wal`. Replacing the database while that file
+  is there, or is in use, can damage the new one. If the script fails or is interrupted
+  after the stop, it starts Talisia again.
+- **The old database is kept, by renaming it.** It is not copied with `backup_database`,
+  because a database too damaged to read is one of the reasons to restore. It is named
+  `before-restore-…`, which the clearing away of nightly copies does not match.
+- **Photos are added and never deleted.** So a restore can be undone without losing a
+  photo taken since. The files left over take up room and are not shown anywhere.
+- **`talisia.env` is not in a backup.** It holds the API key, and a backup is a file that
+  gets carried about. `DEPLOY.md` says to keep those settings apart. The secret key is
+  left out too: a new server makes its own, and everyone logs in again.
+- **Tried on a copy of the data** with Talisia running and stand-ins for `sudo` and the
+  service: a full restore and undoing it, a nightly copy, an old backup, damaged files, a
+  failure and an interruption halfway, an unreadable database and an empty new server.
+- **Not built:** saving backups by a schedule (off-site backups stay by hand, as settled
+  on 2026-12-04), encrypting the file, and an automated test of the two scripts.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
