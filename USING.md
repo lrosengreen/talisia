@@ -185,6 +185,11 @@ or files, several at once. They are reduced to a sensible size, turned upright a
 the plant's page; tap one to see it large and to give it a caption or correct its date.
 Where a picture was taken is not kept. Photos are only shown to people who are logged in.
 
+*Edit records → Photos* lists every photo, small, with its plant beside it, and fits a
+phone. To change several at once, tick the box at the left of each, choose **Make selected
+photos public**, **Make selected photos private** or **Delete selected photos** in the
+*Action* box above the list, and press *Go*. Deleting asks first, and is for managers.
+
 The files are stored in a folder named `photos` beside the database. `backup_database`
 copies the database only, so back that folder up as well. For Talisia on a server,
 `deploy/pull_from_server.sh --save` saves both in one file; see *Backups* in `DEPLOY.md`.
@@ -330,9 +335,10 @@ plant of a name, untick *is public* on it under *Edit records*.
 without a login. The public page has *Add a photo of this plant*, which takes a picture
 from the phone's camera or library. Such a photo is saved like any other, shows on the
 plant's own page at once, and is private until someone who is logged in has looked at it.
-The plant list says how many are waiting and links to them: tick *is public* on the good
-ones and press Save, or tick the box at the left of the others and choose *Delete
-selected*. Later they can all be found under *Edit records → Photos*, added by *visitor*.
+The plant list says how many are waiting and links to them: tick the box at the left of
+the good ones, choose *Make selected photos public* and press *Go*; then tick the others
+and choose *Delete selected photos*. Later they can all be found under *Edit records →
+Photos*, added by *visitor*.
 At most ten are taken for one plant in a day and three hundred in all. To stop it, see
 `DEPLOY.md`.
 

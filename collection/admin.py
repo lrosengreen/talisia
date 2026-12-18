@@ -499,24 +499,69 @@ class EventAdmin(RecordAdmin):
 
 @admin.register(Photo)
 class PhotoAdmin(RecordAdmin):
-    # TEMPORARY: see visitor_photos.py. The small picture, the tick box in the list and the
-    # "added by" choice are for going through visitors' photos. Before, these were
-    #   list_display = ("plant", "date", "caption", "is_public", "added_by")
+    """The list is narrow enough for a phone, where photos are gone through: a tick box,
+    the photo small, and everything else about it in one cell beside it. Photos are
+    ticked and then made public, made private or deleted with Action, several at a time."""
+
+    list_display = ("picture", "about")
+    list_display_links = None  # the number in `about` opens the record
+    list_select_related = ("plant__accession__taxon", "added_by")
+    # TEMPORARY: see visitor_photos.py. The "added by" choice is how visitors' photos are
+    # found. Before, this was
     #   list_filter = ("is_public",)
-    list_display = ("plant", "picture", "date", "caption", "is_public", "added_by")
     list_filter = ("is_public", "added_by")
-    list_editable = ("is_public",)
+    actions = ["make_public", "make_private"]
     search_fields = ("plant__number", "plant__legacy_number", "caption", "plant__accession__taxon__full_name")
     autocomplete_fields = ("plant",)
     readonly_fields = ("image", "small", "added_by")
     date_hierarchy = "date"
 
     @admin.display(description="picture")
-    def picture(self, photo):  # TEMPORARY, with the lines above
+    def picture(self, photo):
         return format_html(
-            '<a href="{}"><img src="{}" alt="Open the photo" loading="lazy" style="height:96px;border-radius:4px"></a>',
+            # Whole, never cut to a shape: it is being judged. A wide one is no wider than this.
+            '<a href="{}"><img src="{}" alt="Open the photo" loading="lazy"'
+            ' style="display:block;max-width:128px;max-height:96px;border-radius:4px"></a>',
             photo.get_absolute_url(), reverse("photo_file", args=[photo.pk, "small"]),
         )
+
+    @admin.display(description="plant", ordering="plant__number")
+    def about(self, photo):
+        """Whose photo it is and what is recorded of it, one under the other, in the words
+        of the photo's own page."""
+        facts = [
+            date_format(photo.date, "j M Y"),
+            "on the public page" if photo.is_public else "private",
+        ]
+        if photo.added_by:
+            facts.append(f"added by {photo.added_by}")
+        return format_html(
+            '<a href="{}"><b>{}</b></a><br>{}<br><span style="color:var(--muted)">{}</span>{}',
+            reverse("admin:collection_photo_change", args=[photo.pk]), photo.plant.number,
+            photo.plant.accession.taxon.full_name, " · ".join(facts),
+            format_html("<br>{}", photo.caption) if photo.caption else "",
+        )
+
+    def _show(self, request, queryset, public):
+        changed = 0
+        for photo in queryset.filter(is_public=not public):
+            photo.is_public = public
+            photo.save(update_fields=["is_public", "updated"])
+            self.log_change(request, photo, "Made public." if public else "Made private.")
+            changed += 1
+        now = "public" if public else "private"
+        self.message_user(request, (
+            f"{changed} photo{'' if changed == 1 else 's'} made {now}." if changed
+            else f"Nothing changed: what was ticked was {now} already."
+        ), messages.SUCCESS if changed else messages.WARNING)
+
+    @admin.action(description="Make selected %(verbose_name_plural)s public", permissions=["change"])
+    def make_public(self, request, queryset):
+        self._show(request, queryset, True)
+
+    @admin.action(description="Make selected %(verbose_name_plural)s private", permissions=["change"])
+    def make_private(self, request, queryset):
+        self._show(request, queryset, False)
 
     def has_add_permission(self, request):
         return False  # photos are added from the plant's page, which shrinks them first

@@ -1628,6 +1628,65 @@ class PhotoTests(TestCase):
         self.plant.delete()
         self.assertEqual((Photo.objects.count(), self.files()), (0, []))
 
+    # The list in Edit records, where photos are gone through on a phone.
+
+    def tick(self, action, *chosen, **more):
+        sent = {"action": action, "_selected_action": [str(photo.pk) for photo in chosen], **more}
+        return self.client.post(reverse("admin:collection_photo_changelist"), sent, follow=True)
+
+    def test_the_list_in_edit_records_is_narrow_enough_for_a_phone(self):
+        self.send(camera_photo())
+        photo = Photo.objects.get()
+        Photo.objects.filter(pk=photo.pk).update(caption="New leaves <pink>")
+        page = self.client.get(reverse("admin:collection_photo_changelist"))
+        # A tick box, the photo small, and one cell of words: nothing to slide sideways for.
+        self.assertEqual(list(page.context["cl"].list_display), ["action_checkbox", "picture", "about"])
+        self.assertContains(page, reverse("photo_file", args=[photo.pk, "small"]))
+        record = reverse("admin:collection_photo_change", args=[photo.pk])
+        self.assertContains(page, f'<a href="{record}"><b>{self.plant.number}</b></a><br>Talisia princeps<br>')
+        self.assertContains(page, "15 Jun 2021 · on the public page · added by worker")
+        self.assertContains(page, "New leaves &lt;pink&gt;")
+        # Nothing is changed in the list itself, so it has no Save of its own.
+        self.assertNotContains(page, 'name="_save"')
+        Photo.objects.update(is_public=False, added_by=None)
+        self.assertContains(self.client.get(reverse("admin:collection_photo_changelist")), ">15 Jun 2021 · private</span>")
+
+    def test_ticked_photos_are_made_public_or_private_or_deleted_together(self):
+        from django.contrib.admin.models import LogEntry
+        self.send(camera_photo(), camera_photo(), camera_photo())
+        one, two, three = Photo.objects.all()
+        Photo.objects.filter(pk__in=[one.pk, two.pk]).update(is_public=False)
+        # Only what was not public already is changed, and counted.
+        self.assertContains(self.tick("make_public", one, two, three), "2 photos made public.")
+        self.assertEqual(Photo.objects.filter(is_public=True).count(), 3)
+        self.assertContains(self.tick("make_private", three), "1 photo made private.")
+        self.assertEqual(list(Photo.objects.filter(is_public=False)), [three])
+        self.assertContains(self.tick("make_private", three), "was private already")
+        # Each change is in the photo's history in Edit records.
+        self.assertEqual(
+            sorted(LogEntry.objects.filter(user=self.worker).values_list("object_id", "change_message")),
+            sorted([(str(one.pk), "Made public."), (str(two.pk), "Made public."), (str(three.pk), "Made private.")]),
+        )
+        # A worker is offered both, and not deleting.
+        offered = self.client.get(reverse("admin:collection_photo_changelist"))
+        self.assertContains(offered, "Make selected photos public")
+        self.assertContains(offered, "Make selected photos private")
+        self.assertNotContains(offered, "Delete selected photos")
+        self.tick("delete_selected", one, post="yes")
+        self.assertEqual(Photo.objects.count(), 3)
+        # Someone who may only look is offered nothing, and changes nothing.
+        self.client.force_login(user_with("looker", "view_photo"))
+        self.assertNotContains(self.client.get(reverse("admin:collection_photo_changelist")), "Make selected")
+        self.tick("make_public", three)
+        self.assertFalse(Photo.objects.get(pk=three.pk).is_public)
+        # A manager deletes the ticked ones, asked first, and their files go with them.
+        self.client.force_login(self.manager)
+        self.assertContains(self.tick("delete_selected", one, two), "Are you sure")
+        self.assertEqual(Photo.objects.count(), 3)
+        self.tick("delete_selected", one, two, post="yes")
+        self.assertEqual(list(Photo.objects.all()), [three])
+        self.assertEqual(self.files(), [f"{three.pk}-small.jpg", f"{three.pk}.jpg"])
+
     def test_workers_can_add_photos_but_not_delete_them(self):
         call_command("setup_roles", stdout=io.StringIO())
         from django.contrib.auth.models import Group

@@ -11,8 +11,8 @@ is treated as coming from a stranger.
   private like any other private photo.
 - It is recorded as added by a login named "visitor", which nobody can log in with. That
   is how such photos are told from the rest: Edit records > Photos, added by visitor.
-  There the waiting ones are shown as small pictures, to be ticked as public or deleted
-  several at a time. The plant list says how many are waiting.
+  There the waiting ones are shown as small pictures, to be ticked and then made public
+  or deleted several at a time. The plant list says how many are waiting.
 - Only JPEG, PNG and WebP pictures of an ordinary size are taken, and each is saved
   afresh by photos.add like any other photo, so nothing a visitor sends is ever stored or
   handed out as it arrived, and where a picture was taken is not kept.

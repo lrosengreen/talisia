@@ -1416,9 +1416,10 @@ smallest one that holds up under that:
   new field on Photo would have needed a migration to add and another to take out.
 - **Found and dealt with in one place.** The plant list says how many are waiting, to
   anyone who may edit photos, and links to *Edit records → Photos* narrowed to them.
-  That list now shows each photo small and has the *is public* box in the list itself,
-  so several can be made public with one Save, or ticked and deleted (managers only, as
-  before). Afterwards, all of them, accepted or not, are *Photos → added by visitor*.
+  That list shows each photo small, and several can be ticked and made public, or
+  ticked and deleted (managers only, as before). Until 2026-12-18 the *is public* box
+  was in the list itself, with one Save for all; see "Going through photos on a phone".
+  Afterwards, all of them, accepted or not, are *Photos → added by visitor*.
   A visitor's photo that is kept but left private goes on being counted as waiting.
 - **Only pictures, of a usual kind and size.** JPEG, PNG and WebP, at most 15 megabytes
   and 60 megapixels each, checked before the file is opened in full. Whatever arrives is
@@ -1451,8 +1452,9 @@ The parts are `collection/visitor_photos.py`, `_visitor_photo.html`, the address
 its lines in `deploy/talisia.env.example` and `DEPLOY.md`, the lines marked TEMPORARY in
 `views.py` (`plant_by_qr`, `plant_list`), `public_plant.html`, `plant_list.html`,
 `admin.py` (`PhotoAdmin`) and `tests.py` (`PublicPageTests`), `VisitorPhotoTests`, the
-paragraph in `USING.md`, and this section. The small pictures in *Edit records → Photos*
-are worth keeping. The photos stay; the "visitor" login can be deleted afterwards, which
+paragraph in `USING.md`, and this section. In `PhotoAdmin` only the *added by* choice is
+temporary: the list's layout and its actions for ticked photos are for all photos, and
+stay. The photos stay; the "visitor" login can be deleted afterwards, which
 leaves its photos with nobody recorded.
 
 ### A date nobody has a record of (2026-12-11)
@@ -2048,6 +2050,39 @@ the QR code on the label.
 - **What is as before:** a scanned label, *Find* on the Check page, and plant numbers on
   other pages (To do, a location being checked, the rest of an accession) open the
   plant's own page.
+
+### Going through photos on a phone (2026-12-18)
+
+Visitors' photos are looked at on a phone, in *Edit records → Photos*. That list was a
+table of six columns (plant, picture, date, caption, is public, added by), about 620
+points wide where a phone has 345, and the *is public* box, the one thing to press, was
+off the right-hand edge.
+
+- **Three columns, on every screen:** the tick box at the left, the photo small, and one
+  cell of words: the plant's number, its name, then the date, *private* or *on the public
+  page*, and who added it, with the caption under them if there is one. The words are
+  those of the photo's own page. The name is new to the list; with the picture beside
+  it, it is what says whether the photo is of the right plant. One layout for phone and
+  desk was chosen over hiding columns on a narrow screen, as one thing to keep right.
+- **Ticked, then acted on.** The *Action* box above the list has *Make selected photos
+  public* and *Make selected photos private*, beside *Delete selected photos*, which was
+  there already and asks before it deletes. Only the photos that change are counted in
+  what the page then says, and each change is noted in the photo's history in Edit
+  records. Making public or private takes the right to change photos, so workers can;
+  deleting is for managers, as before. On the list of waiting photos, the ones made
+  public leave it.
+- **The *is public* box in the list is gone, and its Save with it.** Two ways to do one
+  thing were one too many, and the Save was at the foot of the list, a long way down on
+  a phone. One photo is still made private or public on its own page.
+- **The picture is shown whole,** at most 128 points wide and 96 high, never cut to a
+  square: it is there to be judged. Pressing it opens the photo's own page, as before.
+- **The number opens the photo's record** in Edit records, as the plant column did.
+  Saving there returns to the whole list of photos, not to the narrowed one it was
+  opened from; the link is made by Talisia now and does not carry the narrowing.
+
+Left out: sorting by date, caption or who added a photo from the column headings. The
+list is newest first, the dates above it and the choices beside it narrow it, and the
+*Plant* heading sorts it by number.
 
 ### Not built yet
 
