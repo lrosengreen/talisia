@@ -1269,6 +1269,26 @@ the list broke the walk, so a row is now added without leaving the page.
   name asks it only when there is one of the same day.
 - A plant already here still takes a row's details through *Edit*, as before.
 
+**A photo of the plant just added (2026-12-18).** A plant added at one press has no
+photo, and the way to give it one led off the page: *Edit*, then the plant's own page,
+then back.
+
+- **Its entry has *Take a photo*,** under the box for its job, for as long as it is the
+  latest entry. Only for a plant this page added, and only for someone who may add
+  photos. A plant that was found keeps the entry it had: it may well have photos
+  already, and every found plant would otherwise carry one more button.
+- **The button opens the camera,** not the choice of camera, library or files that the
+  plant's own page gives: the person is standing at the plant. It takes one photo; a
+  second press takes another.
+- **The photo is sent as soon as it is taken,** made smaller in the browser first, and
+  the page is not left. It is saved by the same code as a photo added on the plant's
+  page, in the name of whoever took it. The entry then says how many photos have been
+  added, or why one could not be used.
+- **Undo then keeps the plant,** as it has since one press could add one: a plant with a
+  photo is not deleted by Undo, and the entry says so.
+- A plant added by typing its name goes through *Add a plant*, whose form already has
+  *Add photos of the plant*, so nothing was changed there.
+
 It is meant to be taken out when the first inventory is done. The parts are
 `collection/first_inventory.py`, its two templates, the address `check/first/`, the link
 on the Check page, the lines marked TEMPORARY in `views.py` (`edit_plant`, `add_plant`),

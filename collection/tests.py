@@ -3020,6 +3020,50 @@ class FirstInventoryTests(TestCase):
         self.assertContains(page, "It is kept: more has been recorded for it since it was added.")
         self.assertTrue(Plant.objects.filter(legacy_number="LR500").exists())
 
+    def test_a_plant_added_from_a_list_can_be_photographed_where_it_stands(self):
+        self.with_list()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        media = override_settings(MEDIA_ROOT=Path(folder.name))
+        media.enable()
+        self.addCleanup(media.disable)
+        self.send(old="LR500")
+        page = self.send(add="LR500")
+        entry = self.log(page)[0]
+        plant = Plant.objects.get(legacy_number="LR500")
+        # Only for someone who may add photos. (The button is the one thing named "photos".)
+        self.assertNotContains(page, 'name="photos"')
+        self.assertEqual(self.client.post(self.url, {"photo": entry["id"], "photos": camera_photo()}).status_code, 403)
+        User.objects.get(username="filler").user_permissions.add(Permission.objects.get(codename="add_photo"))
+        page = self.client.get(self.url)
+        self.assertContains(page, f'<input type="hidden" name="photo" value="{entry["id"]}">')
+        self.assertContains(page, 'capture="environment"')  # the button opens the camera
+        # The photo is sent without leaving the page, and saved as on the plant's own page.
+        answer = self.client.post(
+            self.url, {"photo": entry["id"], "photos": camera_photo(taken=None), "taken": "2019-03-02"},
+            headers={"X-Requested-With": "fetch"},
+        ).json()
+        self.assertIn("1 photo added.", answer["log"])
+        photo = plant.photos.get()
+        self.assertEqual((photo.added_by.username, str(photo.date), photo.is_public), ("filler", "2019-03-02", True))
+        self.assertEqual((photo.width, photo.height), (2000, 1500))
+        self.assertContains(self.send(photo=entry["id"], photos=camera_photo()), "2 photos added.")
+        # A file that is no picture is not added, and the entry says why.
+        notes = SimpleUploadedFile("notes.jpg", b"not a picture", content_type="image/jpeg")
+        self.assertContains(self.send(photo=entry["id"], photos=notes), "Not added. That file could not be opened as a picture.")
+        self.assertEqual(plant.photos.count(), 2)
+        # Undo keeps a plant that has a photo, and it can still be photographed.
+        page = self.send(undo=str(entry["id"]))
+        self.assertContains(page, "It is kept: more has been recorded for it since it was added.")
+        self.assertContains(page, 'name="photos"')
+        # A plant that was found, not added, has no such button, and nor has an earlier entry.
+        page = self.send(old="663")
+        self.assertEqual([each["kind"] for each in self.log(page)[:2]], ["found", "found"])
+        self.assertNotContains(page, 'name="photos"')
+        self.assertContains(page, "2 photos added.")
+        self.send(photo=self.log(page)[0]["id"])  # sent with no picture: nothing happens
+        self.assertEqual(Photo.objects.count(), 2)
+
     def test_a_plant_of_the_name_is_asked_about_and_can_be_passed_over(self):
         self.with_list()
         # One of another part that was acquired the same day is offered too, and first.

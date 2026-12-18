@@ -56,6 +56,42 @@ For a tag with letters in its number, or to add a plant by typing its name, choo
   document.addEventListener("mousedown", function (event) {
     if (event.target.closest && event.target.closest("#found button, #log button")) event.preventDefault();
   });
+  // A photo of the plant just added is sent as soon as it is taken. It is made smaller first,
+  // as on the plant's page, so that it goes quickly on a weak signal; one that cannot be made
+  // smaller is sent as it is.
+  function smaller(file) {
+    return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
+      var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+    }).then(function (blob) {
+      return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
+    }).catch(function () { return file; });
+  }
+  function waiting(busy) {  // what the photo button says while its photo is on the way
+    var button = log.querySelector(".photo-button");
+    if (!button) return;
+    button.classList.toggle("busy", busy);
+    button.firstElementChild.textContent = busy ? "Adding the photo…" : "Take a photo";
+  }
+  log.addEventListener("change", function (event) {
+    var input = event.target, file = input.type === "file" && input.files && input.files[0];
+    if (!file) return;
+    var form = input.form, day = new Date(file.lastModified || Date.now());
+    function two(n) { return (n < 10 ? "0" : "") + n; }
+    form.elements.taken.value = day.getFullYear() + "-" + two(day.getMonth() + 1) + "-" + two(day.getDate());
+    waiting(true);
+    function send() { form.requestSubmit ? form.requestSubmit() : form.submit(); }
+    if (!window.createImageBitmap || !window.DataTransfer) return send();
+    smaller(file).then(function (made) {
+      var ready = new DataTransfer();
+      ready.items.add(made);
+      input.files = ready.files;
+    }).catch(function () {}).then(send);
+  });
   document.addEventListener("submit", function (event) {
     var form = event.target, typing = form.id === "found";
     if (!typing && !log.contains(form)) return;
@@ -72,6 +108,7 @@ For a tag with letters in its number, or to add a plant by typing its name, choo
         if (told.go) location.href = told.go;  // a name was typed: Add a plant opens for it
       })
       .catch(function () {
+        waiting(false);
         // Nothing was recorded: say so, and give the number back to be sent again.
         var line = document.createElement("ul");
         line.className = "msgs";

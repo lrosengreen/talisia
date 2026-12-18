@@ -6,7 +6,7 @@
   {% if entry.kind == "found" %}
   <li{% if forloop.first %} style="font-size:17px"{% endif %}>
     <strong>{{ entry.old }}</strong> is <strong>{{ entry.name }}</strong>, {{ entry.number }}<br>
-    <span class="muted">{% if entry.added %}Added from the list: {{ entry.added }}. {% endif %}Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}</span>
+    <span class="muted">{% if entry.added %}Added from the list: {{ entry.added }}. {% endif %}Alive, in {{ entry.place }}; needs a label.{% if entry.note %} {{ entry.note }}{% endif %}{% if entry.photos %} {{ entry.photos }} photo{{ entry.photos|pluralize }} added.{% endif %}</span>
     {% if entry.added %}<a href="{% url 'edit_plant' entry.plant %}?next={% url 'first_inventory' %}" style="margin-left:8px">Edit</a>{% endif %}
     {% if entry.fills and entry.undo %}
     {# What a list of old numbers has for it. Each link opens Edit with that row's details in the blanks. #}
@@ -26,6 +26,15 @@
         aria-label="To do for this plant" style="flex:1 1 140px;min-width:0">
       <button class="act">Save</button>
     </form>
+    {% if entry.added and perms.collection.add_photo %}
+    {# A photo of the plant just added, which has none. The button opens the camera, and the page's script sends the photo as soon as it is taken. #}
+    <form method="post" enctype="multipart/form-data" class="actions" style="margin-top:8px">{% csrf_token %}
+      <input type="hidden" name="photo" value="{{ entry.id }}"><input type="hidden" name="taken">
+      <span class="photo-button quiet"><span>Take a photo</span><input type="file" name="photos" accept="image/*" capture="environment" aria-label="Take a photo of this plant"></span>
+      <noscript><button class="act">Add</button></noscript>
+      {% if entry.photo_problem %}<span style="color:var(--bad)">Not added. {{ entry.photo_problem }}</span>{% endif %}
+    </form>
+    {% endif %}
     {% elif entry.todo %}
     <br><span class="muted">To do: {{ entry.todo }}</span>
     {% endif %}

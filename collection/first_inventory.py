@@ -21,6 +21,9 @@ way. So the lists are also looked in by name: a plant found by its own number is
 the details of the rows of its species, in Edit, and a name typed to add a plant can be
 added as one of those rows at one press.
 
+A plant added at one press has never been photographed, so its entry has a button that
+opens the phone's camera. The photo is saved as on the plant's own page.
+
 It is all here, so that it can be taken out when the first inventory is done: this file,
 templates/collection/first_inventory.html and _first_inventory_log.html, the address in
 urls.py, the link on the Check page, the lines marked TEMPORARY in views.py (edit_plant
@@ -30,6 +33,7 @@ status is not part of it and stays (choices.py, Plant.record_check).
 
 import difflib
 import re
+from datetime import date
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -45,7 +49,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from . import importer
+from . import importer, photos
 from .forms import AddPlantForm, suggestions, use_label
 from .models import Event, Location, Plant, Subcollection, Taxon, one_line
 
@@ -381,6 +385,28 @@ def undo(entry):
     entry["kind"] = "undone"
 
 
+def photograph(entry, upload, taken, user):
+    """Save a picture sent from a plant's entry as a photo of the plant. The entry says how
+    it went: how many it has had, or why this one could not be used.
+
+    `taken` is the day the browser believes the picture is from, as on the plant's page.
+    """
+    plant = Plant.objects.filter(pk=entry["plant"]).first()
+    entry.pop("photo_problem", None)
+    if plant is None or upload is None:
+        return
+    try:
+        day = date.fromisoformat(taken or "")
+    except ValueError:
+        day = None
+    try:
+        photos.add(plant, upload, user, day)
+    except photos.PhotoError as problem:
+        entry["photo_problem"] = str(problem)
+    else:
+        entry["photos"] = entry.get("photos", 0) + 1
+
+
 def _chosen(model, value):
     try:
         return model.objects.filter(pk=value or None).first()
@@ -432,6 +458,13 @@ def page(request):
                 if str(entry["id"]) == request.POST["todo"] and entry["kind"] == "found":
                     entry["todo"] = one_line(request.POST.get("text", ""))
                     Plant.write_todo(entry["plant"], entry["todo"])
+        elif "photo" in request.POST:
+            # A photo of a plant just added, taken while standing at it.
+            if not request.user.has_perm("collection.add_photo"):
+                raise PermissionDenied
+            for entry in log:
+                if str(entry["id"]) == request.POST["photo"] and entry["kind"] == "found":
+                    photograph(entry, request.FILES.get("photos"), request.POST.get("taken"), request.user)
         elif "plant" in request.POST or "add" in request.POST or typed:
             if place is None:
                 add({"kind": "said", "text": "Choose where you are first, so that the plant can be recorded there."})
