@@ -2153,6 +2153,26 @@ left on 2026-12-12 (*One look for every page*) for two reasons, and both are now
   and in Edit records. Not checked in the iOS simulator, which was not set up on the
   day.
 
+### A list of changes for each version (2026-12-19)
+
+`CHANGES.md` says what changed in each tagged version, the newest first, as a list of
+short points for someone who uses Talisia. It leaves out what only a developer would
+want: this document has the reasons, and the commits have the detail.
+
+- **Written, not generated.** The points for 0.1, 0.2 and 0.3 were written from the
+  commits between the tags. A list made from commit subjects by a script would be a
+  developer's list, and one a user can read has to be worded for them.
+- **How it is kept.** A change that someone using Talisia would notice adds a point under
+  the first heading, *Since X.Y*, in the same commit as the change. When a version is
+  tagged, that heading becomes the version and its date, and the next change starts a
+  new *Since* heading. A change nobody using it would notice (tests, a tidier file, the
+  server's scripts) adds nothing.
+- **What a point says:** what a person can now do or will see, in the words on the pages,
+  with what was removed said plainly as *Removed*. No file names, settings or commands,
+  except where the person running Talisia has to act on one.
+- **Not built:** a page of changes inside Talisia, or a link to the file from the front
+  page, whose version already leads to the code where the file is.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

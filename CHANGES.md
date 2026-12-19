@@ -1,0 +1,107 @@
+# Changes
+
+What changed in each version of Talisia, for someone who uses it. The newest is first.
+How to use each thing is in [USING.md](USING.md), and the reasons behind it are in
+[DESIGN.md](DESIGN.md).
+
+## Since 0.3
+
+Not yet a version of its own.
+
+- **One top bar on every page.** Edit records now has the same bar as the other pages,
+  in place of its own line of *Welcome*, *View site*, *Change password* and *Log out*.
+- **Utilities**, last in the top bar, is the way to *Edit records*, *Download all plants
+  as CSV* and *Change password*.
+- **The CSV download is always every plant,** including those that have died or left the
+  collection. The Plants list no longer has a download of its own.
+- **Removed: *Label file for these*** on the Plants list. Label files are made on the
+  Labels page. To print a plant's label again, choose *Needs a new label* on its page.
+
+## 0.3 · 19 December 2026
+
+- **Save is always in reach.** On Add plant and Edit the button stays at the foot of the
+  screen.
+- **Add plant is quicker at the plant.** It asks first for how many plants and where, and
+  folds the name to one line once Kew's checklist has confirmed it.
+- **A plant's number on the Plants list opens Edit,** and saving returns to the list.
+  From a *Missing…* list it opens at the box to fill in.
+- **Easier on a phone.** The Plants list's filters fold away under *Filters*, the links on
+  a plant's page have room for a finger, and *Add photos* stays above the pictures.
+- **To do jobs are ticked off on a checklist** made for phones. Helpers without a login
+  can use it through a link with a secret part.
+- **Plants added twice are caught.** Add plant shows the plants of that name already
+  here, and asks before adding a likely duplicate. A plant entered by mistake can be
+  deleted from its Edit page.
+- **Move a plant to another accession** from its page, for plants entered together that
+  did not arrive together.
+- **Each batch of labels is a file of its own,** so labels made earlier in the day are not
+  printed twice. Any of the day's files can be downloaded again or undone.
+- **Names too long for a label.** The page says which name is too long, and shows when
+  the shorter one fits.
+- **First inventory.** A number or name on a list of old numbers is added as a new plant
+  at one press, and a photo of it can be taken straight away.
+- **Photos in Edit records** fit a phone, and ticked photos can be made public or private
+  together.
+- **Backups include the photos,** and a backup can be put back on the server.
+  [HANDOVER.md](HANDOVER.md) explains how someone else could take Talisia over.
+- **A choice of AI service.** OpenAI's GPT can read labels and look up conservation
+  status in place of Claude.
+- **Cards** say to print from Chrome or Firefox, because Safari cuts them off.
+
+## 0.2 · 12 December 2026
+
+- **Description cards.** A new Cards page prints an accession's description on a card of
+  6 by 4 inches, to stand beside its plants. A botanical name in a description can be set
+  in italics.
+- **To do.** A plant's page has a box for a job that wants doing, and the To do page
+  lists the jobs place by place.
+- **First inventory,** for the first pass through the greenhouses. Type the old number
+  from a plant's tag and the plant is recorded as found, where you are, and needing a
+  label. Plants not found yet have a new status, *Unknown*. Tags from an earlier list
+  can be looked up as well, and a plant added by name.
+- **Every name checked against Kew.** Names that came in from a spreadsheet can be
+  checked, and *Missing…* finds the plants whose name is a synonym or was not found.
+- **Merging.** Two sources, or two accessions, that turned out to be one are merged from
+  their lists in Edit records. A source's page lists what came from it, and eBay and
+  Etsy are new kinds of source.
+- **No record of the date.** A plant whose date acquired nobody knows can be marked so,
+  and leaves the list of plants with no date.
+- **Labels wait for a date.** A plant with no date acquired is left out of a label file
+  until it has one, unless you choose to include it. 35 characters of a name now fit on
+  a label, up from 32.
+- **Photos from visitors.** A helper without a login can add a photo from a plant's
+  public page. It stays private until someone logged in accepts it.
+- **One look throughout.** The login page and Edit records look like the rest of Talisia.
+- **Log in from the front page.** The name *Talisia* at the top of any page leads back to
+  the Plants list.
+- **Removed: positions.** Talisia no longer asks a phone where a plant stands, and the
+  coordinates recorded so far were deleted.
+
+## 0.1 · 8 December 2026
+
+The first version. What it could do:
+
+- **Keep the collection's records:** plants, accessions, names, families, sources and
+  locations, brought in from a spreadsheet, with a list to search and filter that
+  downloads as CSV.
+- **Add a plant,** with its name checked against Kew's checklist or read from a photo of
+  its label, and add more plants to an accession later.
+- **Number plants** in the form `LR2026-42/A`.
+- **Take inventory from a phone,** by scanning a plant's QR code or going through a
+  place.
+- **Make label files** for a Brother P-touch printer, with a shorter name for labels
+  where the whole name is too long.
+- **Keep photos** of each plant, taken from the phone.
+- **Edit a plant on one screen,** and find the plants that lack something with
+  *Missing…*.
+- **Show a public page** to a visitor who scans a label, and a front page at the bare
+  address.
+- **Record a description and a conservation status,** which can be looked up for many
+  names at a time.
+- **Keep a collection in parts,** each with letters of its own in its plants' numbers,
+  and pass plants between them.
+- **Report what the collection is worth,** to those allowed to see values.
+- **Give several people logins,** as Workers or Managers, and make password guessers
+  wait.
+- **Record where a plant stands,** from the phone of whoever is at it. This was taken out
+  in 0.2.
