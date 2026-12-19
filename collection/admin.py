@@ -16,8 +16,6 @@ from .models import Accession, Event, Family, Location, LoginFailure, Photo, Pla
 
 admin.site.site_header = "Talisia"
 admin.site.site_title = "Talisia"
-# "View site" in the editing screens goes straight to the plant list.
-admin.site.site_url = "/collection/"
 admin.site.index_title = "Collection records"
 # The login screen counts wrong passwords and makes guessers wait. See logins.py.
 admin.site.login_form = LoginForm

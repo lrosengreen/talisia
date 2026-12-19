@@ -176,16 +176,9 @@ def plant_list(request):
     with_values = request.user.has_perm("collection.view_values")
     plants = filtered_plants(request.GET, with_values)
     if request.GET.get("format") == "csv":
+        # Asked for from the Utilities page, for every plant. The page of plants has no
+        # link to it, though a search or filter in the address is still followed.
         return plants_csv(plants, with_values)
-    if request.GET.get("format") == "labels":
-        # The last check before a file is made: nothing too long for a label goes into it
-        # unless the person says so. The list is shown again, saying what was found.
-        if request.GET.get("long") or not plants.filter(name_too_long()).exists():
-            return labels_csv(plants, request.session.get("label_encoding"))
-        asked = request.GET.copy()
-        del asked["format"]
-        asked["held"] = "1"
-        return redirect(f"{reverse('plant_list')}?{asked.urlencode()}")
     if request.GET.get("go"):
         # Typing a number into "find a plant" goes straight to it when there is one match.
         matches = list(plants[:2])
@@ -206,9 +199,6 @@ def plant_list(request):
     )
     return render(request, "collection/plant_list.html", {
         "page": page,
-        # Set when a label file was asked for and held back: how many names are too long.
-        "held": plants.filter(name_too_long()).count() if request.GET.get("held") else 0,
-        "name_length": settings.LABEL_NAME_LENGTH,
         "to_edit": to_edit,
         # A filter in use: on a phone the menus, which fold away, are then out already.
         "filtered": any(request.GET.get(name) for name in FILTERS),
@@ -430,6 +420,13 @@ def not_found(request, exception=None):
     user = getattr(request, "user", None)
     staff = user is not None and user.is_authenticated
     return render(request, "404.html" if staff else "collection/public_404.html", status=404)
+
+
+@login_required
+def utilities(request):
+    """What is needed now and then, kept out of the top bar: the way into Edit records,
+    the whole collection as a spreadsheet, and changing one's password."""
+    return render(request, "collection/utilities.html")
 
 
 def _breakdown(plants, field):

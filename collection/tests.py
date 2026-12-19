@@ -407,9 +407,73 @@ class PageTests(TestCase):
             self.assertContains(self.client.get(address), brand % "/collection/", msg_prefix=address)
         self.client.force_login(User.objects.create_superuser("boss", password="x"))
         for address in (reverse("admin:index"), reverse("admin:collection_source_changelist")):
-            self.assertContains(self.client.get(address), name % "/collection/", msg_prefix=address)
+            self.assertContains(self.client.get(address), brand % "/collection/", msg_prefix=address)
         # The first page of Edit records is still one step away, under Home.
         self.assertContains(self.client.get(reverse("admin:collection_source_changelist")), f'<a href="{reverse("admin:index")}">Home</a>')
+
+    def test_edit_records_has_the_same_top_bar_as_the_plant_pages(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        row = '<header class="site">'
+        current = '<a class="desk" href="/collection/utilities/" aria-current="page">Utilities</a>'
+        places = (
+            reverse("admin:index"), reverse("admin:collection_source_changelist"),
+            reverse("admin:collection_plant_change", args=[Plant.objects.first().pk]),
+            reverse("admin:password_change"),
+        )
+        for address in places:
+            page = self.client.get(address)
+            self.assertContains(page, row, count=1, msg_prefix=address)
+            for link in ("plant_list", "add_plant", "check", "labels", "cards", "value_report", "conservation", "todo_list"):
+                self.assertContains(page, f'href="{reverse(link)}"', msg_prefix=address)
+            # Edit records is reached from Utilities, so that is the page marked.
+            self.assertContains(page, current, msg_prefix=address)
+            self.assertContains(page, "<button>Log out</button>", msg_prefix=address)
+            # Django's own line of links is gone.
+            for words in ("Welcome,", "View site", 'id="user-tools"', 'id="header"'):
+                self.assertNotContains(page, words, msg_prefix=address)
+        # On a plant page nothing but its own page is marked, and the bar is the same one.
+        listing = self.client.get(reverse("plant_list"))
+        self.assertContains(listing, row, count=1)
+        self.assertContains(listing, '<a class="desk" href="/collection/utilities/">Utilities</a>')
+        self.assertNotContains(listing, f'href="{reverse("admin:index")}"')
+        # The login page, where nobody is logged in yet, keeps the name alone.
+        self.client.logout()
+        login = self.client.get(reverse("admin:login"))
+        self.assertContains(login, 'id="header"')
+        self.assertNotContains(login, row)
+
+    def test_the_utilities_page(self):
+        address = reverse("utilities")
+        self.assertEqual(address, "/collection/utilities/")
+        self.assertRedirects(self.client.get(address), f"{reverse('admin:login')}?next={address}", fetch_redirect_response=False)
+        self.client.force_login(self.worker)
+        page = self.client.get(address)
+        self.assertContains(page, '<a class="desk" href="/collection/utilities/" aria-current="page">Utilities</a>')
+        self.assertContains(page, f'href="{reverse("admin:index")}"')
+        self.assertContains(page, f'href="{reverse("admin:password_change")}"')
+        self.assertContains(page, "You are logged in as worker.")
+        # The download is of every plant: the donated iris is in it, as it is not on the list.
+        self.assertContains(page, 'href="/collection/?status=all&amp;format=csv"')
+        everything = self.client.get("/collection/?status=all&format=csv")
+        self.assertEqual(everything["Content-Type"], "text/csv; charset=utf-8")
+        text = everything.content.decode("utf-8-sig")
+        self.assertIn("Sambuca", text)
+        self.assertEqual(len(text.strip().splitlines()), Plant.objects.count() + 1)
+        # A login with no password of its own has none to change.
+        guest = User.objects.create_user("guest", is_staff=True)
+        self.client.force_login(guest)
+        self.assertNotContains(self.client.get(address), "Change password")
+
+    def test_the_plant_list_offers_no_downloads(self):
+        self.client.force_login(user_with("editor", "change_plant"))
+        page = self.client.get(reverse("plant_list"), {"q": "welwitschia"})
+        self.assertContains(page, "Clear filters")
+        for words in ("Download as CSV", "Label file for these", "format=csv", "format=labels"):
+            self.assertNotContains(page, words)
+        # The address that used to make a label file from the list is the list again.
+        asked = self.client.get(reverse("plant_list"), {"format": "labels"})
+        self.assertEqual(asked["Content-Type"], "text/html; charset=utf-8")
+        self.assertContains(asked, "4 plants")
 
     def test_login_and_editing_screens_wear_talisia_colours(self):
         page = self.client.get(reverse("admin:login"))
@@ -761,8 +825,6 @@ class LabelTests(TestCase):
             file = self.download(int(when.timestamp()))
             self.assertEqual(len(self.rows(file)), 2)
             self.assertEqual(file["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
-        listed = self.client.get(reverse("plant_list"), {"format": "labels"})
-        self.assertEqual(listed["Content-Disposition"], 'attachment; filename="talisia-labels.csv"')
 
     def test_the_file_is_also_saved_on_the_server_where_a_folder_is_named(self):
         # Without a folder nothing is saved, and the page says nothing of it.
@@ -784,10 +846,10 @@ class LabelTests(TestCase):
                 self.assertEqual(len(saved.decode("utf-8-sig").strip().splitlines()), 3)
                 self.assertEqual(sorted(path.name for path in folder.iterdir()), ["talisia-labels.csv"])
                 self.assertContains(self.client.get(reverse("labels")), "The label file asked for last was saved")
-                # A file made from the plant list replaces it: the one kept is the one asked for last.
-                listed = self.client.get(reverse("plant_list"), {"format": "labels"})
-                self.assertEqual((folder / "talisia-labels.csv").read_bytes(), listed.content)
-                self.assertGreater(len(listed.content), len(saved))  # more plants than the file before
+                # Downloading the earlier file replaces it: the one kept is the one asked for last.
+                earlier = self.download(self.files()[1])
+                self.assertEqual((folder / "talisia-labels.csv").read_bytes(), earlier.content)
+                self.assertNotEqual(earlier.content, saved)  # other plants than the file before
             # A folder that is not there stops nothing, and the page says what is wrong.
             Plant.objects.update(label_exported_on=None)
             with override_settings(LABEL_FILE_FOLDER=folder / "missing"):
@@ -805,15 +867,13 @@ class LabelTests(TestCase):
 
     def test_doubtful_names_and_other_encodings(self):
         Plant.objects.update(status="alive")
-        response = self.client.get(reverse("plant_list"), {"format": "labels"})
-        text = response.content.decode("utf-8-sig")
+        self.client.post(reverse("labels"), {"action": "export", "undated": "on"})
+        text = self.download().content.decode("utf-8-sig")
         self.assertIn("Coryanthes bruchmuelleri (?),Coryanthes bruchmuelleri,", text)
         self.assertIn("Iris × germanica 'Sambuca',Iris × germanica,'Sambuca',bearded iris", text)
-        # An ad hoc file does not change which plants need a label.
-        self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
 
         self.client.get(reverse("labels"), {"encoding": "cp1252"})
-        windows = self.client.get(reverse("plant_list"), {"format": "labels"})
+        windows = self.download()
         self.assertIn("Iris × germanica", windows.content.decode("cp1252"))
         self.assertNotIn("Iris × germanica".encode("utf-8"), windows.content)
 
@@ -2036,7 +2096,8 @@ class NamesWithoutSpeciesTests(TestCase):
             ("Monstera 'Thai Constellation'", "Monstera", "'Thai Constellation'", "genus", "Araceae"),
         )
         # On a label the genus is the part in italics.
-        rows = self.client.get(reverse("plant_list"), {"format": "labels"}).content.decode("utf-8-sig").splitlines()
+        from .views import label_file
+        rows = label_file(Plant.objects.all()).decode("utf-8-sig").splitlines()
         self.assertIn("Monstera 'Thai Constellation',Monstera,'Thai Constellation'", rows[1])
 
     def test_a_genus_alone_or_a_full_species_is_as_before(self):
@@ -4024,8 +4085,8 @@ class NameForLabelsTests(TestCase):
 
     def label_rows(self):
         import csv
-        asked = {"format": "labels", "long": "1"}  # whether or not every name fits
-        text = self.client.get(reverse("plant_list"), asked).content.decode("utf-8-sig")
+        from .views import label_file
+        text = label_file(Plant.objects.all()).decode("utf-8-sig")
         return {row["plant_number"]: row for row in csv.DictReader(io.StringIO(text))}
 
     def test_the_edit_page_asks_for_one_when_the_name_is_too_long(self):
@@ -4161,24 +4222,6 @@ class NameForLabelsTests(TestCase):
         self.assertContains(self.client.get(reverse("labels")), "Include the 3 whose names are too long for a label")
         self.client.post(reverse("labels"), {"action": "export", "long": "on"})
         self.assertEqual(Plant.objects.filter(label_exported_on__isnull=False).count(), 4)
-
-    def test_a_label_file_from_the_plant_list_is_checked_too(self):
-        listing = reverse("plant_list")
-        asked = self.client.get(listing, {"q": "geometrizans", "format": "labels"})
-        self.assertRedirects(asked, f"{listing}?q=geometrizans&held=1")
-        page = self.client.get(asked["Location"])
-        self.assertContains(page, "No label file was made.")
-        self.assertContains(page, "3 of these plants have names longer than 27 characters")
-        self.assertContains(page, "?q=geometrizans&amp;missing=label_name")
-        self.assertContains(page, "?q=geometrizans&amp;format=labels&amp;long=1")
-        # Said to go ahead, it makes the file.
-        anyway = self.client.get(listing, {"q": "geometrizans", "format": "labels", "long": "1"})
-        self.assertEqual(anyway["Content-Type"], "text/csv")
-        # Plants whose names fit get their file with no questions, and so do these once they do.
-        self.assertEqual(self.client.get(listing, {"q": "Monstera", "format": "labels"})["Content-Type"], "text/csv")
-        Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
-        self.assertEqual(self.client.get(listing, {"q": "geometrizans", "format": "labels"})["Content-Type"], "text/csv")
-        self.assertNotContains(self.client.get(listing), "No label file was made.")
 
     # A doubt about the name is printed after it, so it counts
 

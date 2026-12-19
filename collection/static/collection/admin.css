@@ -87,7 +87,9 @@ td, th, li, dt, dd, .form-row, input, textarea, select, .form-row p, form .butto
 td, th { line-height: 1.35; }
 .help, p.help, form p.help, div.help, form div.help, div.help li { font-size: 12px; }
 
-/* The top of the page: the leaf and the name on a white strip, as on the plant pages. */
+/* The top of the login page: the leaf and the name on a white strip, as on the plant
+   pages. Once someone is logged in, the editing screens have the plant pages' own top
+   row (collection/_header.html), whose styles are in collection/_header.css. */
 body #header {
   flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
   padding: 12px 16px; background: var(--panel); color: var(--muted);
@@ -95,14 +97,8 @@ body #header {
 }
 body #site-name { font-size: 18px; font-weight: 650; margin: 0; }
 #site-name img { width: 26px; height: 26px; vertical-align: -6px; margin-right: 4px; }
-body #header a:link, body #header a:visited, body #logout-form button { color: var(--accent); }
+body #header a:link, body #header a:visited { color: var(--accent); }
 body #site-name a:link, body #site-name a:visited { color: var(--text); }
-body #user-tools, body #logout-form button {
-  font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none;
-}
-body #user-tools { float: none; margin: 0 0 0 auto; }
-body #user-tools a, body #logout-form button { border-bottom: 0; margin-bottom: 0; }
-body #logout-form button:hover { text-decoration: underline; }
 
 /* Where one is, under the top strip: quiet words in place of a dark band. */
 body div.breadcrumbs { background: none; color: var(--muted); padding: 12px 16px; }

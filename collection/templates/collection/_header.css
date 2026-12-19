@@ -1,0 +1,38 @@
+  /* The top bar (collection/_header.html). These rules are put into the head of the plant
+     pages and of Edit records alike, so the bar is the same on both. Its size, line height
+     and link colours are written out because Edit records has Django's own for the rest of
+     the page. The colours are the nine named in base.html and in admin.css. */
+  header.site {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
+    padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+    font-size: 15px; line-height: 1.45; color: var(--text);
+  }
+  header.site, header.site * { box-sizing: border-box; }
+  header.site a:link, header.site a:visited, header.site a:hover, header.site a:focus { color: var(--accent); }
+  header.site a:hover { text-decoration: underline; }
+  header.site a.brand:link, header.site a.brand:visited {
+    font-size: 18px; font-weight: 650; color: var(--text); margin-right: auto;
+  }
+  header.site .brand img { width: 26px; height: 26px; vertical-align: -6px; margin-right: 4px; }
+  header.site nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+  header.site nav a[aria-current]:link, header.site nav a[aria-current]:visited { color: var(--text); font-weight: 600; }
+  header.site form { display: inline; }
+  header.site button { all: unset; color: var(--accent); cursor: pointer; }
+  header.site nav .more { display: none; }
+  @media (max-width: 700px) {
+    /* On a phone the name and Log out share the top line, and the pages get a line of their own.
+       The pages used on foot stay on that line; the ones used at a desk open from More. */
+    header.site { padding: 8px 16px 0; }
+    header.site nav { order: 3; flex: 0 0 100%; gap: 0 20px; margin-top: 6px; border-top: 1px solid var(--line); }
+    header.site nav a, header.site nav .more { padding: 10px 0; }
+    header.site nav a[aria-current], header.site nav.folds:has(.desk[aria-current]) .more {
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    header.site nav.folds .more { display: block; margin-left: auto; }
+    header.site nav.folds .more::after { content: " \25BE"; }
+    header.site nav.folds.open .more::after { content: " \25B4"; }
+    header.site nav.folds .desk { display: none; }
+    header.site nav.folds.open .desk {
+      display: block; flex: 0 0 100%; border-top: 1px solid var(--line); box-shadow: none;
+    }
+  }

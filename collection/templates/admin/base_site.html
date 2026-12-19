@@ -15,22 +15,22 @@
 {% endblock %}
 
 {# Talisia's stylesheet goes last, after every one of Django's, so that its rules win. #}
+{# After it come the styles of the top bar, the same ones the plant pages use. #}
 {% block responsive %}{{ block.super }}
 <link rel="stylesheet" href="{% static 'collection/admin.css' %}">
+<style>
+{% include "collection/_header.css" %}</style>
 {% endblock %}
 
-{# The name leads back to the plant list, as it does on the plant pages. "Home" in the #}
-{# line below it is the way to the first page of Edit records. On the login page, where #}
-{# nobody is logged in yet, it leads to the front page. #}
+{# Someone logged in gets the plant pages' own top bar, in place of Django's line of #}
+{# "Welcome", "View site", "Change password" and "Log out". Change password is on the #}
+{# Utilities page. "Home" in the line below the bar is the first page of Edit records. #}
+{# The login page, where nobody is logged in yet, keeps Django's header: the name alone. #}
+{% block header %}{% if user.is_staff %}{% include "collection/_header.html" %}{% else %}{{ block.super }}{% endif %}{% endblock %}
+
+{# On the login page the name leads to the front page. #}
 {% block branding %}
 <div id="site-name"><a href="{% if user.is_authenticated %}{% url 'plant_list' %}{% else %}{% url 'front' %}{% endif %}"><img src="{% static 'collection/leaf.svg' %}" alt="">{{ site_header|default:_('Django administration') }}</a></div>
-{% endblock %}
-
-{# Django's own links, without the light-or-dark button. #}
-{% block userlinks %}
-{% if site_url %}<a href="{{ site_url }}">{% translate 'View site' %}</a> /{% endif %}
-{% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">{% translate 'Change password' %}</a> /{% endif %}
-<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">{% translate 'Log out' %}</button></form>
 {% endblock %}
 
 {% block nav-global %}{% endblock %}

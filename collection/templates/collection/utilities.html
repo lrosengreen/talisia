@@ -1,0 +1,28 @@
+{% extends "collection/base.html" %}
+{% block title %}Utilities · Talisia{% endblock %}
+{% block content %}
+<h1>Utilities</h1>
+<p class="muted">What is needed now and then, kept out of the top bar.</p>
+
+{# Each is a row of its own, and the whole row is the link, so a finger finds it on a phone. #}
+<style>
+  .utilities { padding: 4px 14px; }
+  .utilities a { display: block; padding: 10px 0; color: inherit; }
+  .utilities a + a { border-top: 1px solid var(--line); }
+  .utilities a strong { color: var(--accent); }
+  .utilities a:hover { text-decoration: none; }
+  .utilities a:hover strong { text-decoration: underline; }
+</style>
+<div class="panel utilities">
+  {% if user.is_staff %}
+  <a href="{% url 'admin:index' %}"><strong>Edit records</strong><br>
+    <span class="muted">Every kind of record as a list: sources, locations, families, names, photos and logins. The rarely needed details of a plant are here too.</span></a>
+  {% endif %}
+  <a href="{% url 'plant_list' %}?status=all&amp;format=csv"><strong>Download all plants as CSV</strong><br>
+    <span class="muted">A spreadsheet of every plant, with those that have died or left the collection, for Excel or Numbers. Its Status column says which is which.</span></a>
+  {% if user.is_staff and user.has_usable_password %}
+  <a href="{% url 'admin:password_change' %}"><strong>Change password</strong><br>
+    <span class="muted">You are logged in as {{ user.get_username }}.</span></a>
+  {% endif %}
+</div>
+{% endblock %}

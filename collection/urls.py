@@ -32,4 +32,5 @@ urlpatterns = [
     path("cards/print/", views.cards_print, name="cards_print"),
     path("cards/print/<uuid:pk>/", views.cards_print, name="card_print"),
     path("conservation/", views.conservation_page, name="conservation"),
+    path("utilities/", views.utilities, name="utilities"),
 ]

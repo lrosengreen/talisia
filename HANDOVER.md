@@ -21,8 +21,8 @@ papers or ask the people closest to them.
 Do whichever of these you can, and keep the result in two places.
 
 - **With a login to the website:** open <https://talisia.org/collection/> and log in.
-  Above the list of plants, choose *All, including dead* where it says *In collection*,
-  press *Search*, then *Download as CSV*. That is a spreadsheet of every plant, which opens
+  Choose *Utilities* at the top of the page (on a phone it is under *More*), then
+  *Download all plants as CSV*. That is a spreadsheet of every plant, which opens
   in Excel or Numbers. It has no photos, and it has values only if your login may see them.
 - **With the owner's Mac:** open the Terminal app and type these two lines, with the
   folder Talisia is in and the owner's login name on the server. It asks for that login's
@@ -52,8 +52,8 @@ to the company: they deal with accounts whose owner has died or cannot be reache
 
 ## 3. Get in
 
-- **To the website.** An administrator there can make you a login, under *Edit records →
-  Users*. Tick *Superuser status* on it, so that you are an administrator too; a Manager
+- **To the website.** An administrator there can make you a login, under *Utilities →
+  Edit records → Users*. Tick *Superuser status* on it, so that you are an administrator too; a Manager
   can do nearly everything else, but cannot make logins. If there is no administrator
   left, someone who can get into the server makes a new one with
 

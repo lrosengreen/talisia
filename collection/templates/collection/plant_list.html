@@ -73,23 +73,9 @@
 
 <div class="bar">
   <span>{{ total|intcomma }} plant{{ total|pluralize }}{% if total %}<span class="muted"> · {{ accessions|intcomma }} accession{{ accessions|pluralize }} · {{ family_count|intcomma }} famil{{ family_count|pluralize:"y,ies" }}</span>{% endif %}</span>
-  <span>
-    <a href="{% url 'plant_list' %}">Clear filters</a> ·
-    <a href="{% querystring format='csv' page=None %}">Download as CSV</a>
-    {% if perms.collection.change_plant %}· <a href="{% querystring format='labels' page=None %}">Label file for these</a>{% endif %}
-  </span>
+  <a href="{% url 'plant_list' %}">Clear filters</a>
 </div>
 
-{% if held %}
-<div class="panel found unsure" style="margin-top:0">
-  <strong>No label file was made.</strong>
-  {{ held|intcomma }} of these plants {{ held|pluralize:"has a name,have names" }} longer than {{ name_length }} characters, which is about what fits on a label.
-  <div class="actions" style="margin-top:8px">
-    <a class="act" href="{% querystring missing='label_name' held=None page=None %}">Show {{ held|pluralize:"it,them" }}, to give {{ held|pluralize:"it a shorter name,them shorter names" }}</a>
-    <a href="{% querystring format='labels' long=1 held=None page=None %}" style="padding:10px 8px">Make the file anyway</a>
-  </div>
-</div>
-{% endif %}
 <div class="scroll">
 <table>
   <thead>

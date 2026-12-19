@@ -449,7 +449,9 @@ the Mac itself, `localhost` works without one.
 
 ## 8. CSV import and export
 
-*Built: the plant list downloads as CSV, whatever search and filters are applied, and
+*Built: every plant downloads as CSV from the Utilities page (until 2026-12-19 the plant
+list had the link, and the file followed its search and filters; see *One top bar, and a
+Utilities page* in §10), and
 `manage.py import_csv` imports a spreadsheet into an empty collection, with a dry run. The
 points below are the fuller design; §10 lists what is still missing.*
 
@@ -933,9 +935,10 @@ with many cultivars was too long.)
   So a name that fits can still be too long on the one plant whose label adds `(cf.)`.
 - **The last check is when a file is made.** On the Labels page, plants whose name would
   not fit are left out of the file and stay on the list of plants needing a label; the
-  page says how many, and a tick lets them through on purpose. *Label file for these* on
-  the plant list makes no file if any name is too long: it shows the list again, saying
-  how many, with a link to them and another to make the file anyway.
+  page says how many, and a tick lets them through on purpose. (Until 2026-12-19 the plant
+  list had *Label file for these*, which made no file if any name was too long: it showed
+  the list again, saying how many, with a link to them and another to make the file
+  anyway. That link is gone; see *One top bar, and a Utilities page*.)
 - **Finding the ones still to do.** *Missing… → Name too long for a label* on the plant
   list, where a plant's number opens Edit and saving returns to the list. The plant's own
   page says so too.
@@ -1530,7 +1533,8 @@ type. Beside the plant pages they looked like another site.
 - **Left as it was: the links at the top of the editing screens** (*View site*, *Change
   password*, *Log out*, after the name of whoever is logged in). The plant pages' own
   menu is not repeated there. It would be one more thing to keep in step, and *Change
-  password* has no other home.
+  password* has no other home. (Changed on 2026-12-19, when both objections were met:
+  see *One top bar, and a Utilities page*.)
 
 ### Labels wait for a date acquired (2026-12-12)
 
@@ -1549,7 +1553,7 @@ are many such plants for a while.
 - **Not checked: *Label file for these* on the plant list.** That file is for exactly the
   plants shown and changes nothing about who needs a label; a file cannot leave plants
   out and say so, and stopping to ask, as is done for long names, seemed more than the
-  need.
+  need. (The link was removed on 2026-12-19.)
 - **Not built: marking a label as needing printing again when a date is filled in.** A
   date in another year can change the plant's number, which does that already; a date in
   the same year does not. Holding the label back until there is a date makes it
@@ -2104,6 +2108,51 @@ Left out: sorting by date, caption or who added a photo from the column headings
 list is newest first, the dates above it and the choices beside it narrow it, and the
 *Plant* heading sorts it by number.
 
+### One top bar, and a Utilities page (2026-12-19)
+
+Edit records had a top line of its own, Django's: *Welcome, name. View site / Change
+password / Log out*, where every other page has the menu of pages. It read as another
+site, and the way back to a page such as Labels was through the plant list. It had been
+left on 2026-12-12 (*One look for every page*) for two reasons, and both are now met.
+
+- **One top bar on every page.** `collection/_header.html` is the bar. The plant pages
+  (`collection/base.html`) and the editing screens (`admin/base_site.html`, in place of
+  Django's `header` block) both include it, so there is one copy and nothing to keep in
+  step. Its styles are one copy too: `collection/_header.css`, a template that both put
+  into a `<style>` in their head. It states its own type size, line height and link
+  colours, because the rest of an editing screen has Django's. Measured in the browser,
+  the bar is the same height and colours on both. The login page and the page shown
+  after logging out keep Django's header, which is the name alone.
+- **Utilities** is the last page in the bar, where *Edit records* was, and on a phone it
+  is under *More*. It holds three things, each with a line saying what it is: *Edit
+  records*, *Download all plants as CSV* and *Change password*, which is the home that
+  link lacked. It is a page and not a menu that drops down: a page needs no script, is
+  the same on a phone, and has room for the line of explanation. It is called Utilities
+  and not Admin, because Admin reads as not for Workers, and they change passwords too.
+  While someone is in Edit records, *Utilities* is the page marked in the bar.
+- **The cost accepted:** Edit records is one press further away. The links that lead
+  straight into it from other pages (Edit, the locations on Check, the photos from
+  visitors) are as they were, and so is every *Edit records → …* in the documents.
+- **Log out stays in the bar,** on every page: a greenhouse computer may be shared.
+- **Gone: *Welcome, name* and *View site*.** Who is logged in is said on the Utilities
+  page, beside *Change password*. `admin.site.site_url`, which only *View site* used, is
+  no longer set. *Change password* is not offered to a login that has no password.
+- **The line above the plant list** now has the counts and *Clear filters*, nothing else.
+- **Download as CSV moved to Utilities, and is always every plant,** those that died or
+  left included; the *Status* column says which. A download of a searched or filtered
+  list is no longer offered. The author did not think he had ever used it, and a
+  spreadsheet filters as well. The address still follows a search or filter if
+  `format=csv` is added to it by hand, which is how it is built and how the tests read a
+  file, not something the pages rely on.
+- **Label file for these is removed,** as too rarely used to keep on the page opened
+  most. With it went `format=labels` on the plant list and the panel that stopped a file
+  with names too long for a label. Label files are made on the Labels page only. A label
+  is printed again by *Needs a new label* on the plant's page, or *Undo* beside a label
+  file. Not built: a way to say that many plants at once need a new label.
+- **Checked** at desk width and at a phone's width in the browser, on the plant pages
+  and in Edit records. Not checked in the iOS simulator, which was not set up on the
+  day.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -2114,7 +2163,7 @@ Gathered from the notes above, roughly in the order they are likely to matter:
   on the Edit page is in the plant's history; other edits are not recorded, and an edit
   made in the editing screens leaves only Django's own log.
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
-  plants instead of refusing (§8). CSV export exists for the plant list only.
+  plants instead of refusing (§8). CSV export exists for plants only.
 - **Password reset by email.** The server sends no mail; a manager resets passwords.
 - **The map** (phase 4; no positions are recorded) and the **public catalogue** (phase 5;
   the plant page from a QR code is built). The Swift app and its API (phase 6) are set

@@ -199,9 +199,8 @@ copies the database only, so back that folder up as well. For Talisia on a serve
 The **Plants** list has a *Missing…* filter: no location, no value, no date acquired, no
 source, no family, no common name, no native range, or no photo. It also finds the plants
 whose name is a synonym or was not found at Kew, once `check_names` has been run (see
-*Checking names against Kew*). It combines with the search box and the other filters, and
-the CSV and label downloads follow it. The value report links straight to the plants that
-have no value. On a phone this and the other filters are folded away under *Filters*,
+*Checking names against Kew*). It combines with the search box and the other filters.
+The value report links straight to the plants that have no value. On a phone this and the other filters are folded away under *Filters*,
 beside Search, until one of them is in use.
 
 Some plants have no date to find: there is no record of when they came and nobody to ask.
@@ -254,7 +253,7 @@ only this accession is meant or every plant of the old name. To work through wha
 lack, choose it under *Missing…* on the Plants list: there a plant's number opens the form
 at the box for what is lacking. (For *No photo* it opens the plant's own page, where photos
 are added.) The list also says how many accessions and families its plants make up. The
-rarely needed fields are under *Edit records*.
+rarely needed fields are under *Edit records*, on the **Utilities** page.
 
 ### What came from a source
 
@@ -404,8 +403,7 @@ after it and counts towards the 35.
 
 Making a label file is the last check. A plant whose name would not fit is left out of the
 file and stays on the list of plants needing a label, unless you tick the box to include
-those too; *Label file for these* on the Plants list stops and says so instead of making
-the file. *Missing… → Name too long for a label* on the Plants list finds the plants in
+those too. *Missing… → Name too long for a label* on the Plants list finds the plants in
 question. To change the 35, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
 `manage.py fit_label_names` finds the names that now fit and no longer need a shorter one.
 
@@ -413,13 +411,10 @@ A plant with no date acquired is held back in the same way on the **Labels** pag
 label would have to be printed again once the date is filled in, so it is left out of the
 file and stays on the list until it has a date, unless you tick the box to include those
 too. *Missing… → No date acquired* on the Plants list finds them. A plant marked *There is
-no record of the date* is not held back, since its date is not going to change. *Label
-file for these* on the Plants list does not make this check: it makes a file for exactly
-the plants shown.
+no record of the date* is not held back, since its date is not going to change.
 
-There are two ways to choose the plants. **Labels** takes the plants that have never had a
-label, everywhere, in one location, or with no location yet, and remembers that they were
-exported. In a collection with subcollections the page is about one of them at a time,
+**Labels** takes the plants that have never had a label, everywhere, in one location, or
+with no location yet, and remembers that they were exported. In a collection with subcollections the page is about one of them at a time,
 chosen at the top, so that each one's labels come out as a file of their own.
 
 Each press of *Make a label file* makes a new file, holding only the plants of that
@@ -431,8 +426,9 @@ downloaded again, and *Undo* puts that file's plants, and only those, back among
 plants needing a label. Every file downloads as `talisia-labels.csv`,
 so a layout linked to a file of that name picks up the new one without being changed.
 On a server set up for it (see `DEPLOY.md`), the label file asked for last is also saved
-there, and the Labels page gives the `scp` command that fetches it. For any other
-group, search or filter the **Plants** list and choose *Label file for these*.
+there, and the Labels page gives the `scp` command that fetches it. To print a plant's
+label again, choose *Needs a new label* on the plant's page; it then joins the plants
+needing a label.
 
 ## Cards
 
@@ -463,6 +459,20 @@ on the Cards page shows every card.
 
 Descriptions written outside Talisia, many at once, are put in with the command
 `import_descriptions`; see `DEPLOY.md`.
+
+## Utilities
+
+**Utilities**, last in the top bar, holds what is needed now and then. On a phone it is
+under *More*.
+
+- **Edit records** lists every kind of record: sources, locations, families, names,
+  photos and logins, and the rarely needed details of a plant. Wherever this guide says
+  *Edit records → Sources*, this is the way in. The top bar is the same there as
+  everywhere else, with *Utilities* marked.
+- **Download all plants as CSV** is a spreadsheet of every plant, including those that
+  have died or left the collection; its *Status* column says which is which. It has
+  values only if your login may see them.
+- **Change password** changes the password of the login you are using.
 
 ## Logins for other people
 
@@ -505,6 +515,7 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |
+| `collection/templates/collection/_header.html`, `_header.css` | The top bar of every page, Edit records included, and its styles |
 | `collection/tests.py` | Automated checks |
 
 ## After changing the data model
