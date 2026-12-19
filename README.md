@@ -11,7 +11,7 @@ and from a computer at a desk, runs on one small server or a laptop, and keeps e
 in a single file.
 
 It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
-version 0.2: young, still changing, and shaped so far by what that one collection needs.
+version 0.3: young, still changing, and shaped so far by what that one collection needs.
 
 ## What it does
 
