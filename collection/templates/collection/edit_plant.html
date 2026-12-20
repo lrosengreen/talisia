@@ -66,7 +66,27 @@
     {% endif %}
     <div class="entry">
       {% for field in form.acquisition_fields %}
-        {% if field.name == "description" %}{% include "collection/_field.html" with wide=True %}
+        {% if field.name == "description" %}
+        {# The description, with a button that has it written, or proofread if there is one. The button saves nothing. #}
+        {# The page comes back at the box, which is marked as a box arrived at from the plant list is. #}
+        <div class="full">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<div class="error">{{ error }}</div>{% endfor %}
+          {% if describer %}
+          <div class="actions" style="margin-top:8px">
+            <button class="act" id="describe-button" name="describe" value="1" formnovalidate formaction="{{ request.get_full_path }}#{{ field.id_for_label }}" data-write="Write a description" data-proofread="Proofread">{% if field.value %}Proofread{% else %}Write a description{% endif %}</button>
+            <span class="muted" id="describe-wait" hidden>Asking {{ ai.name }}. This takes a few seconds.</span>
+          </div>
+          {% endif %}
+          {% if described %}
+          <div class="found{% if not described.ok %} unsure{% endif %}" id="described" style="margin-top:8px;padding:2px 0 2px 12px">
+            {{ described.said }}
+            {% if described.changes %}<ul style="margin:4px 0 0;padding-left:18px">{% for change in described.changes %}<li>{{ change }}</li>{% endfor %}</ul>{% endif %}
+          </div>
+          {% endif %}
+          <div class="help">{{ field.help_text }}{% if describer %} <em>Write a description</em> asks {{ ai.name }} for a paragraph of at most {{ longest }} characters, which a card holds at full size. With words in the box the button is <em>Proofread</em>, which corrects spelling, grammar and clumsy sentences and nothing else.{% endif %}</div>
+        </div>
         {% elif field.name == "date_unknown" %}
         {# A tick box: the words beside it, not above. #}
         <div>
@@ -102,6 +122,24 @@
   {% if perms.collection.delete_plant and perms.collection.delete_accession %}If it was entered twice, or by mistake, <a href="{% url 'delete_plant' plant.pk %}">delete {{ plant.number }}</a>.{% endif %}
   {% if user.is_staff %}The rarely needed details are in <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit records</a>.{% endif %}
 </p>
+
+<script>
+// The description's box grows to show all of it, so that one just written can be read over.
+// The button beside it says what it will do: write one, or proofread the one there. The
+// page works without this; what is done is decided by what is in the box.
+(function () {
+  var box = document.getElementById("id_description"), button = document.getElementById("describe-button");
+  if (!box) return;
+  function fit() { box.style.height = "auto"; box.style.height = (box.scrollHeight + 2) + "px"; }
+  box.addEventListener("input", fit);
+  fit();
+  if (!button) return;
+  function name() { button.textContent = box.value.trim() ? button.dataset.proofread : button.dataset.write; }
+  box.addEventListener("input", name);
+  name();
+  button.addEventListener("click", function () { document.getElementById("describe-wait").hidden = false; });
+})();
+</script>
 
 <script>
 // Suggestions while typing: names from the checklist, and the families and sources already

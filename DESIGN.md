@@ -1750,7 +1750,8 @@ the service can now be chosen.
   Anthropic key is there. One service does both jobs; choosing one per job was not
   wanted and would be a second setting.
 - **Where the code is.** `collection/ai.py` holds the calls, two per service (show it a
-  photo; have it search the web), and turns each service's errors into one small set of
+  photo; have it search the web; and, since 2026-12-20, a third: have it write a few
+  lines), and turns each service's errors into one small set of
   reasons (`key`, `permission`, `busy`, `slow`, `unreachable`, `other`, `nothing`).
   `label_reader.py` and `conservation.py` keep the instructions, the fields of the answer
   and the words shown to people, and no longer know which service answers. Both services
@@ -2360,6 +2361,71 @@ Conservation page now has two things under it.
 - **Checked** on a copy of the collection with made-up names, at desk width and a phone's,
   with a key that cannot be used, so the lookup itself was refused: the name went back
   among those waiting and kept what it said. A real second lookup was not run.
+
+### Writing and proofreading a description (2026-12-20)
+
+Descriptions were all written by hand, or outside Talisia and imported. The author asked
+for a button beside the description box that has the AI service write one, suited to a
+college student who is not studying biology, about the plant's botany, its cultural uses
+and its economic uses, short enough for a card; and, where the box already holds words,
+has them gently proofread instead.
+
+- **One button on Edit, beside the description, that does one of two things.** With the
+  box empty it says *Write a description*; with words in it, *Proofread*. Which is done
+  is decided on the server by what is in the box when it is pressed; the page only
+  changes the button's words to match as the box is typed in. It is on Edit, where the
+  description box is, and not on Add plant, where the name is not settled yet.
+- **Nothing is saved by the button.** It works as *Check name* does: the whole form comes
+  back with everything typed still in it, the answer in the box, and a line under the
+  box saying what was done. Save keeps it and Cancel does not. The page comes back at
+  the box, marked as a box arrived at from the plant list is, and the box grows to show
+  the whole description so that it can be read over. A description is public and the
+  service can be wrong, so nothing it writes is saved unread.
+- **No searching.** The service answers from what it knows, in one call, as quickly as it
+  reads a label, so the person waits seconds. A search would take a minute or more and
+  cost several times as much, as a conservation lookup does, and would need to run in
+  the background. The instructions make up for it: say only what is surely true of the
+  species, fall back on the genus or family and say so, never invent a use. A name it
+  does not know gets no description and a line saying so.
+- **What is asked for** is in `collection/describer.py`, as the label and conservation
+  instructions are in their own files: one paragraph on botany, cultural uses and
+  economic uses, most room to what is most remarkable; plain English; not opening with
+  the name and not giving the conservation status, since the card prints both above the
+  paragraph; asterisks around a botanical name. The name, common name, family and where
+  native go with the request as they stand in the form, saved or not.
+- **At most 500 characters** (`describer.LONGEST`), asked for as 65 to 80 words. The
+  author did not know what a card holds, so it was measured in Chrome on a copy of the
+  collection. A card sets the description in 13 point and makes it smaller only when it
+  would not fit. Under a one-line name it holds about 640 characters at 13 point; with a
+  conservation status under the name, or a name of two lines, about 510; with both,
+  about 440. So 500 prints at full size in all but the last case, where it prints at
+  11.5 point. The 37 cards the collection had agree: descriptions ran to 588 characters,
+  half of them over 480, and all fit, 26 at 13 point and 11, each with a status, at 12.5.
+  A higher limit would make every card with a status print smaller; a lower one leaves
+  too little room for three subjects.
+- **The limit is asked for, not enforced.** A model counts characters poorly. What comes
+  back is counted, and the line under the box gives the count; over 500 it says so, in
+  the warning colour, and the description is still offered, to be cut by hand or asked
+  for again. Asking a second time by itself was left out: it would double the wait, and
+  the web server gives up on a request after 30 seconds.
+- **Proofreading is held to proofreading.** The instructions allow spelling, grammar,
+  punctuation and a clumsy sentence, and forbid new facts, cuts, better wording and fact
+  checking; asterisks and paragraphs stay. The code then checks it: an answer that
+  differs from the original by more than half its words, or by more than a fifth in
+  length, is refused as a rewrite and the box is left as it was.
+- **What changed is listed, and worked out by Talisia,** word by word from the two
+  texts, not taken from the service's own account of what it did: *"it's" to "its"*.
+  With nothing changed the line says nothing needed correcting.
+- **The same key and the same choice of service** as reading a label; `ai.write` is the
+  third call in `ai.py`, for Claude and for GPT. Without a key the button is not there.
+  It is for those who may change an acquisition, who are the ones with a description
+  box. A press costs about a cent.
+- **Not built:** a count of characters while typing, which would help when writing by
+  hand; and writing descriptions for many plants at once.
+- **Checked** with tests, and in the browser on a copy of the collection with a stand-in
+  for the service, so no credit was spent: writing, proofreading, a failure and an answer
+  that was too long, at desk width and a phone's. The instructions themselves have not
+  been tried against the real service.
 
 ### Not built yet
 

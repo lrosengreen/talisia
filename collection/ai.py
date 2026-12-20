@@ -1,15 +1,16 @@
-"""The AI service that reads label photos and looks up conservation status.
+"""The AI service that reads label photos, looks up conservation status and writes or
+proofreads a description.
 
-Both jobs are done by a large language model reached over the internet. Talisia can use
-Anthropic's Claude, which is what it was built with and what it uses unless told
+All three jobs are done by a large language model reached over the internet. Talisia can
+use Anthropic's Claude, which is what it was built with and what it uses unless told
 otherwise, or OpenAI's GPT. Which one is a line in talisia.env, TALISIA_AI_SERVICE, and
 the key for it is another: ANTHROPIC_API_KEY or OPENAI_API_KEY. Without the key for the
-service chosen, neither job is offered.
+service chosen, none of the jobs is offered.
 
 The two are asked the same thing in the same words and answer in the same fields; only
-the call differs. label_reader.py and conservation.py hold the words and the fields, and
-this file holds the calls. Another service would be one more entry in SERVICES and two
-more functions here.
+the call differs. label_reader.py, conservation.py and describer.py hold the words and
+the fields, and this file holds the calls. Another service would be one more entry in
+SERVICES and three more functions here.
 
 OpenAI's client is not installed with the rest (see requirements.txt): a computer that
 uses Claude has no need of it.
@@ -28,7 +29,7 @@ SERVICES = {
     "openai": {"name": "OpenAI's GPT", "key": "OPENAI_API_KEY", "model": "gpt-6.3-astra"},
 }
 
-READ_SECONDS = 22.0     # a person is waiting at the Add plant page
+READ_SECONDS = 22.0     # a person is waiting at the page, and the web server gives up at 30
 SEARCH_SECONDS = 240.0  # in the background
 CONTINUATIONS = 3       # how often Claude may pick up a long search again
 
@@ -70,6 +71,12 @@ def search(instructions, question, answer, searches):
     """Have the service search the web, at most `searches` times, and return what it
     found, as an `answer`."""
     return _call("search", instructions, question, answer, searches)
+
+
+def write(instructions, request, answer):
+    """Have the service write a few lines from what it knows, with no photo and no
+    searching, and return them as an `answer`."""
+    return _call("write", instructions, request, answer)
 
 
 def _call(job, *details):
@@ -138,6 +145,23 @@ def _anthropic_read(anthropic, model, instructions, request, jpeg, answer):
     return response.parsed_output, response
 
 
+def _anthropic_write(anthropic, model, instructions, request, answer):
+    response = anthropic.Anthropic(timeout=READ_SECONDS, max_retries=0).beta.messages.parse(
+        model=model,
+        max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],  # as for a photo
+        fallbacks="default",
+        output_config={"effort": "low"},
+        system=instructions,
+        messages=[{"role": "user", "content": request}],
+        output_format=answer,
+    )
+    if response.stop_reason == "refusal":
+        log.warning("Claude declined to write.")
+        return None, response
+    return response.parsed_output, response
+
+
 def _anthropic_search(anthropic, model, instructions, question, answer, searches):
     client = anthropic.Anthropic(timeout=SEARCH_SECONDS, max_retries=2)
     messages = [{"role": "user", "content": question}]
@@ -181,6 +205,18 @@ def _openai_read(openai, model, instructions, request, jpeg, answer):
     return _openai_answer(response), response
 
 
+def _openai_write(openai, model, instructions, request, answer):
+    response = openai.OpenAI(timeout=READ_SECONDS, max_retries=0).responses.parse(
+        model=model,
+        max_output_tokens=16000,
+        reasoning={"effort": "low"},
+        instructions=instructions,
+        input=request,
+        text_format=answer,
+    )
+    return _openai_answer(response), response
+
+
 def _openai_search(openai, model, instructions, question, answer, searches):
     response = openai.OpenAI(timeout=SEARCH_SECONDS, max_retries=2).responses.parse(
         model=model,
@@ -205,6 +241,8 @@ def _openai_answer(response):
 _ASK = {
     ("anthropic", "read"): _anthropic_read,
     ("anthropic", "search"): _anthropic_search,
+    ("anthropic", "write"): _anthropic_write,
     ("openai", "read"): _openai_read,
     ("openai", "search"): _openai_search,
+    ("openai", "write"): _openai_write,
 }

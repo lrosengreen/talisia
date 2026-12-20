@@ -48,9 +48,9 @@ the pages are made for a phone first.
 
 Talisia is meant to stay simple. It is written in Python with Django, keeps its data in
 one SQLite file, and serves plain pages with no build step. It needs no outside service
-to run. Two optional features use Anthropic's Claude and need an API key: reading a
-nursery label from a photo, and looking up conservation status. OpenAI's GPT can be
-chosen for them instead.
+to run. Three optional features use Anthropic's Claude and need an API key: reading a
+nursery label from a photo, looking up conservation status, and writing or proofreading
+a plant's description. OpenAI's GPT can be chosen for them instead.
 
 Talisia's author is Lars Rosengreen. This project is being 'vibe coded' with the help of Anthropic Claude.
 

@@ -30,7 +30,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from . import (
-    ai, checklist, choices, conservation, first_inventory, label_reader, photos, spring_cleaning, visitor_photos,
+    ai, checklist, choices, conservation, describer, first_inventory, label_reader, photos, spring_cleaning,
+    visitor_photos,
 )
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
@@ -1175,14 +1176,21 @@ def edit_plant(request, pk):
         "may_name": request.user.has_perm("collection.change_taxon"),
         "may_acquire": request.user.has_perm("collection.change_accession"),
     }
-    found, new_name, form = None, "", None
+    found, new_name, form, described = None, "", None, None
     back = _next(request)  # the list the Edit link was on, to return to after saving
     if request.method == "POST":
         data = request.POST.copy()
         typed = parse_name(tidy_name(data.get("full_name", "")))["full_name"] if options["may_name"] else ""
         renaming = bool(typed) and typed.lower() != taxon.full_name.lower()
         unchecked = renaming and data.get("checked_name", "").strip().lower() != typed.lower()
-        if typed and ("check_name" in data or unchecked):
+        if "describe" in data and options["may_acquire"]:
+            # The button beside the description. What comes back goes into the box with
+            # everything else as it was typed, and nothing is saved.
+            if typed:
+                data["full_name"] = typed
+            described = _described(data, taxon)
+            form = EditPlantForm(initial=data.dict(), **options)
+        elif typed and ("check_name" in data or unchecked):
             # A new name is looked up before it is saved, so that the details saved with it
             # are its own and not those of the name it replaces.
             found = _checked_name(data, typed)
@@ -1215,6 +1223,8 @@ def edit_plant(request, pk):
     return render(request, "collection/edit_plant.html", {
         "plant": plant, "accession": accession, "taxon": taxon,
         "form": form, "found": found,
+        "describer": describer.available(), "described": described, "longest": describer.LONGEST,
+        "ai": ai.service(),
         "next": back,
         "new_name": new_name,
         "new_taxon": parse_name(new_name) if new_name else None,
@@ -1225,6 +1235,42 @@ def edit_plant(request, pk):
         "families": Family.objects.values_list("name", flat=True),
         "sources": Source.objects.values_list("name", flat=True),
     })
+
+
+def _described(data, taxon):
+    """Have the description in a posted Edit form proofread, or written if the box is
+    empty, and put the answer into the form. Returns what to say beside the box."""
+    text = data.get("description", "").strip()
+    unsaved = "Nothing is saved until you choose Save."
+    try:
+        if text:
+            corrected, changes = describer.proofread(text)
+            data["description"] = corrected
+            if changes:
+                count = f"{len(changes)} change{'s' if len(changes) != 1 else ''}"
+                return {"ok": True, "said": f"Proofread by {ai.name()}: {count}. {unsaved}", "changes": changes}
+            if corrected != text:
+                return {"ok": True, "said": f"Proofread by {ai.name()}: only the spacing was changed. {unsaved}"}
+            return {"ok": True, "said": f"Proofread by {ai.name()}, which found nothing to correct."}
+        family = taxon.family.name if taxon.family_id else ""
+        written = describer.write(
+            data.get("full_name") or taxon.full_name,
+            common_name=data.get("common_name", taxon.common_name).strip(),
+            family=data.get("family", family).strip(),
+            native_range=data.get("native_range", taxon.native_range).strip(),
+        )
+    except describer.DescribeError as problem:
+        return {"ok": False, "said": str(problem)}
+    data["description"] = written
+    if len(written) > describer.LONGEST:
+        return {"ok": False, "said": (
+            f"Written by {ai.name()}, but at {len(written)} characters it is over the {describer.LONGEST} asked "
+            f"for, so its card may be printed in smaller type. Shorten it, or clear the box and try again. {unsaved}"
+        )}
+    return {"ok": True, "said": (
+        f"Written by {ai.name()}: {len(written)} characters. Read it over, since it can be wrong, "
+        f"and change what you like. {unsaved}"
+    )}
 
 
 # Adding plants
