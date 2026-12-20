@@ -37,7 +37,7 @@ from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
     probably_here, suggestions, tidy_name, use_label,
 )
-from .models import Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
+from .models import CARD_HOLDS, Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -1184,11 +1184,11 @@ def edit_plant(request, pk):
         renaming = bool(typed) and typed.lower() != taxon.full_name.lower()
         unchecked = renaming and data.get("checked_name", "").strip().lower() != typed.lower()
         if "describe" in data and options["may_acquire"]:
-            # The button beside the description. What comes back goes into the box with
-            # everything else as it was typed, and nothing is saved.
+            # Proofread, the button under the description. What comes back goes into the
+            # box with everything else as it was typed, and nothing is saved.
             if typed:
                 data["full_name"] = typed
-            described = _described(data, taxon)
+            described = _described(data)
             form = EditPlantForm(initial=data.dict(), **options)
         elif typed and ("check_name" in data or unchecked):
             # A new name is looked up before it is saved, so that the details saved with it
@@ -1223,7 +1223,7 @@ def edit_plant(request, pk):
     return render(request, "collection/edit_plant.html", {
         "plant": plant, "accession": accession, "taxon": taxon,
         "form": form, "found": found,
-        "describer": describer.available(), "described": described, "longest": describer.LONGEST,
+        "describer": describer.available(), "described": described, "longest": CARD_HOLDS,
         "ai": ai.service(),
         "next": back,
         "new_name": new_name,
@@ -1237,40 +1237,24 @@ def edit_plant(request, pk):
     })
 
 
-def _described(data, taxon):
-    """Have the description in a posted Edit form proofread, or written if the box is
-    empty, and put the answer into the form. Returns what to say beside the box."""
+def _described(data):
+    """Have the description in a posted Edit form proofread, and put the answer into the
+    form. Returns what to say under the box."""
     text = data.get("description", "").strip()
-    unsaved = "Nothing is saved until you choose Save."
+    if not text:
+        return {"ok": False, "said": "There is nothing to proofread: the description is empty."}
     try:
-        if text:
-            corrected, changes = describer.proofread(text)
-            data["description"] = corrected
-            if changes:
-                count = f"{len(changes)} change{'s' if len(changes) != 1 else ''}"
-                return {"ok": True, "said": f"Proofread by {ai.name()}: {count}. {unsaved}", "changes": changes}
-            if corrected != text:
-                return {"ok": True, "said": f"Proofread by {ai.name()}: only the spacing was changed. {unsaved}"}
-            return {"ok": True, "said": f"Proofread by {ai.name()}, which found nothing to correct."}
-        family = taxon.family.name if taxon.family_id else ""
-        written = describer.write(
-            data.get("full_name") or taxon.full_name,
-            common_name=data.get("common_name", taxon.common_name).strip(),
-            family=data.get("family", family).strip(),
-            native_range=data.get("native_range", taxon.native_range).strip(),
-        )
+        corrected, changes = describer.proofread(text)
     except describer.DescribeError as problem:
         return {"ok": False, "said": str(problem)}
-    data["description"] = written
-    if len(written) > describer.LONGEST:
-        return {"ok": False, "said": (
-            f"Written by {ai.name()}, but at {len(written)} characters it is over the {describer.LONGEST} asked "
-            f"for, so its card may be printed in smaller type. Shorten it, or clear the box and try again. {unsaved}"
-        )}
-    return {"ok": True, "said": (
-        f"Written by {ai.name()}: {len(written)} characters. Read it over, since it can be wrong, "
-        f"and change what you like. {unsaved}"
-    )}
+    data["description"] = corrected
+    unsaved = "Nothing is saved until you choose Save."
+    if changes:
+        count = f"{len(changes)} change{'s' if len(changes) != 1 else ''}"
+        return {"ok": True, "said": f"Proofread by {ai.name()}: {count}. {unsaved}", "changes": changes}
+    if corrected != text:
+        return {"ok": True, "said": f"Proofread by {ai.name()}: only the spacing was changed. {unsaved}"}
+    return {"ok": True, "said": f"Proofread by {ai.name()}, which found nothing to correct."}
 
 
 # Adding plants

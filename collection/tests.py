@@ -20,7 +20,8 @@ from . import ai, checklist, conservation, describer, label_reader, logins, merg
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
 from .models import (
-    Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon, conservation_level,
+    CARD_HOLDS, Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon,
+    conservation_level,
 )
 from .names import clean_name, clean_range, parse_name
 
@@ -6611,16 +6612,17 @@ class SpringCleaningTests(TestCase):
 
 
 def words(text):
-    """A stand-in for what ai.py's call to the service returns when it is asked to write:
-    the words and the whole response. No test here calls the real service."""
+    """A stand-in for what ai.py's call to the service returns when it is asked to
+    proofread: the words and the whole response. No test here calls the real service."""
     return describer.Words(text=text), SimpleNamespace(model="test-model", usage=SimpleNamespace(input_tokens=1, output_tokens=1))
 
 
 @override_settings(NUMBER_PREFIX="LR")
 class DescribingTests(TestCase):
-    """A description is written by the AI service, or proofread if there is one, from the Edit page."""
+    """A description is proofread by the AI service from the Edit page, and never written by it."""
 
-    WRITTEN = "This small tree of the rainforest understorey bears its flowers straight from its trunk."
+    TYPED = "The cacao tree bares its flowers on it's trunk. Its seeds is made into *chocolate*."
+    CORRECTED = "The cacao tree bears its flowers on its trunk. Its seeds are made into *chocolate*."
 
     @classmethod
     def setUpTestData(cls):
@@ -6637,7 +6639,7 @@ class DescribingTests(TestCase):
         self.client.force_login(self.manager)
         self.url = reverse("edit_plant", args=[self.plant.pk])
         # A key that is not real, and a guarantee that the real service is never called.
-        self.ask = mock.Mock(return_value=words(self.WRITTEN))
+        self.ask = mock.Mock(return_value=words(self.CORRECTED))
         mock.patch.dict(ai._ASK, {("anthropic", "write"): self.ask, ("openai", "write"): self.ask}).start()
         mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key-not-real"}).start()
         self.addCleanup(mock.patch.stopall)
@@ -6650,55 +6652,62 @@ class DescribingTests(TestCase):
         return sent
 
     def press(self, **changes):
-        """Choose the button beside the description."""
+        """Choose Proofread, the button under the description."""
         return self.client.post(self.url, self.values(describe="1", **changes))
 
     def saved(self):
         return Accession.objects.get(pk=self.plant.accession_id).description
 
-    def test_the_button_is_beside_the_description_and_says_what_it_will_do(self):
-        page = self.client.get(self.url)
-        self.assertContains(page, 'name="describe"')
-        self.assertContains(page, ">Write a description</button>")
-        self.assertContains(page, f"at most {describer.LONGEST} characters")
-        self.assertNotContains(page, "#}")  # a template comment of more than one line shows on the page
-        # The line that counts the characters as they are typed, against what a card holds.
-        self.assertContains(page, 'id="description-count"')
-        self.assertContains(page, f"longest = {describer.LONGEST};")
-        Accession.objects.filter(pk=self.plant.accession_id).update(description="Chocolate is made from its seeds.")
-        self.assertContains(self.client.get(self.url), ">Proofread</button>")
+    def test_the_button_is_under_the_description_and_only_proofreads(self):
+        for description in ("", "Chocolate is made from its seeds."):
+            Accession.objects.filter(pk=self.plant.accession_id).update(description=description)
+            page = self.client.get(self.url)
+            self.assertContains(page, 'name="describe"')
+            self.assertContains(page, ">Proofread</button>")
+            # Writing a description was offered for a day and taken out.
+            self.assertNotContains(page, "Write a description")
+            self.assertNotContains(page, "#}")  # a template comment of more than one line shows on the page
+            # The line that counts the characters as they are typed, against what a card holds.
+            self.assertContains(page, 'id="description-count"')
+            self.assertContains(page, f"longest = {CARD_HOLDS};")
         # Without a key there is nothing to press, and the box is as it always was.
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
             page = self.client.get(self.url)
         self.assertNotContains(page, 'name="describe"')
         self.assertContains(page, 'name="description"')
-        self.assertContains(page, 'id="description-count"')  # the count is for a description written by hand too
+        self.assertContains(page, 'id="description-count"')  # the count is for a description written by hand
         # Nor for someone who may not change the acquisition, who has no description box.
         self.client.force_login(self.grower)
         page = self.client.get(self.url)
         self.assertNotContains(page, 'name="describe"')
         self.assertNotContains(page, 'name="description"')
 
-    def test_an_empty_box_gets_a_description_written_and_nothing_is_saved(self):
-        page = self.press(common_name="cocoa tree", notes="kept")
+    def test_an_empty_box_has_nothing_to_proofread_and_nothing_is_written(self):
+        page = self.press(notes="kept")
+        self.assertEqual(page.status_code, 200)
+        self.ask.assert_not_called()
+        self.assertEqual(page.context["described"], {"ok": False, "said": "There is nothing to proofread: the description is empty."})
+        self.assertEqual(page.context["form"].initial["description"], "")
+        self.assertEqual(page.context["form"].initial["notes"], "kept")
+        self.assertEqual(self.press(description="  \n ").context["described"]["said"], "There is nothing to proofread: the description is empty.")
+        self.ask.assert_not_called()
+        self.assertFalse(hasattr(describer, "write"))
+
+    def test_words_in_the_box_are_proofread_and_nothing_is_saved(self):
+        page = self.press(description=f"  {self.TYPED}\n", common_name="cocoa tree", notes="kept")
         self.assertEqual(page.status_code, 200)
         model, instructions, request, answer = self.ask.call_args.args[1:]
-        self.assertEqual(instructions, describer.WRITE)
-        # The name and what is known of it go with the request, as they stand in the form.
-        self.assertEqual(request, (
-            "Write the description for Theobroma cacao.\nCommon name: cocoa tree\n"
-            "Family: Malvaceae\nNative to: Tropical America"
-        ))
+        self.assertEqual((instructions, request), (describer.PROOFREAD, self.TYPED))  # the words alone go with it
         self.assertIs(answer, describer.Words)
         form = page.context["form"]
-        self.assertEqual(form.initial["description"], self.WRITTEN)
+        self.assertEqual(form.initial["description"], self.CORRECTED)
         self.assertEqual((form.initial["notes"], form.initial["common_name"]), ("kept", "cocoa tree"))
         said = page.context["described"]
         self.assertTrue(said["ok"])
-        self.assertEqual(said["said"], (
-            f"Written by Anthropic's Claude: {len(self.WRITTEN)} characters. Read it over, since it can be "
-            "wrong, and change what you like. Nothing is saved until you choose Save."
-        ))
+        self.assertEqual(said["said"], "Proofread by Anthropic's Claude: 3 changes. Nothing is saved until you choose Save.")
+        # What changed is worked out here, word by word, and not taken on the service's word.
+        self.assertEqual(said["changes"], ["“bares” to “bears”", "“it's” to “its”", "“is” to “are”"])
+        self.assertContains(page, "<li>“bares” to “bears”</li>", html=True)
         self.assertContains(page, 'id="described"')
         self.assertNotContains(page, "Saving changes the name")
         # Nothing was saved: not the description, and not the other boxes either.
@@ -6706,90 +6715,22 @@ class DescribingTests(TestCase):
         self.assertEqual(Plant.objects.get(pk=self.plant.pk).notes, "")
         self.assertEqual(Taxon.objects.get(pk=self.cacao.pk).common_name, "cacao")
         # Save keeps it.
-        self.client.post(self.url, self.values(description=self.WRITTEN))
-        self.assertEqual(self.saved(), self.WRITTEN)
+        self.client.post(self.url, self.values(description=self.CORRECTED))
+        self.assertEqual(self.saved(), self.CORRECTED)
 
-    def test_a_description_written_or_proofread_puts_its_card_on_the_list_once_saved(self):
-        def due():
-            return self.client.get(reverse("cards")).context["due"]
-
-        def mark_printed():
-            accession = Accession.objects.get(pk=self.plant.accession_id)
-            self.client.post(reverse("cards"), {f"card-{accession.pk}": accession.card_mark})
-            self.assertEqual(due(), [])
-
-        accession = self.plant.accession
-        self.assertEqual(due(), [])  # no description, no card
-        # Written, and not yet saved: nothing has changed, so there is still no card.
-        written = self.press().context["form"].initial["description"]
-        self.assertEqual(due(), [])
-        # Saved: a new card to print.
-        self.client.post(self.url, self.values(description=written))
-        self.assertEqual(due(), [accession])
-        self.assertContains(self.client.get(reverse("cards")), '<span class="tag">new</span>', html=True)
-        mark_printed()
-        # Proofread, and not yet saved: the card printed is still right.
-        self.ask.return_value = words(written.replace("bears", "carries"))
-        proofread = self.press().context["form"].initial["description"]
-        self.assertNotEqual(proofread, written)
-        self.assertEqual(due(), [])
-        # Saved: the card is due again, as changed.
-        self.client.post(self.url, self.values(description=proofread))
-        self.assertEqual(due(), [accession])
-        self.assertContains(self.client.get(reverse("cards")), '<span class="tag warn">changed</span>', html=True)
-        mark_printed()
-        # A proofreading that found nothing to correct changes nothing, saved or not.
-        self.ask.return_value = words(proofread)
-        self.client.post(self.url, self.values(description=self.press().context["form"].initial["description"]))
-        self.assertEqual(due(), [])
-        # A description changed by hand does the same as one changed by the button.
-        self.client.post(self.url, self.values(description=proofread + " It is grown under shade."))
-        self.assertEqual(due(), [accession])
-        # Every plant of the accession leads to the one card: it is the accession's.
-        sibling = Plant.objects.create(accession=accession)
-        self.assertEqual(due(), [accession])
-        self.assertEqual([plant.pk for plant in due()[0].living], [self.plant.pk, sibling.pk])
-
-    def test_a_name_typed_but_not_saved_is_the_one_written_about(self):
-        self.press(full_name="Theobroma  bicolor")
-        self.assertTrue(self.ask.call_args.args[3].startswith("Write the description for Theobroma bicolor.\n"))
-
-    def test_what_comes_back_is_one_paragraph_and_too_long_a_one_is_said_to_be(self):
-        self.ask.return_value = words("  Two lines came\n\nback.  ")
-        self.assertEqual(self.press().context["form"].initial["description"], "Two lines came back.")
-        long = " ".join(["word"] * 120)
-        self.ask.return_value = words(long)
-        page = self.press()
-        said = page.context["described"]
-        self.assertFalse(said["ok"])
-        self.assertIn(f"at {len(long)} characters it is over the {describer.LONGEST} asked for", said["said"])
-        self.assertEqual(page.context["form"].initial["description"], long)  # still offered, to be cut down by hand
-
-    def test_words_in_the_box_are_proofread_and_not_written_over(self):
-        text = "The cacao tree bares its flowers on it's trunk. Its seeds is made into *chocolate*."
-        corrected = "The cacao tree bears its flowers on its trunk. Its seeds are made into *chocolate*."
-        self.ask.return_value = words(corrected)
-        page = self.press(description=f"  {text}\n")
-        model, instructions, request, answer = self.ask.call_args.args[1:]
-        self.assertEqual((instructions, request), (describer.PROOFREAD, text))
-        self.assertEqual(page.context["form"].initial["description"], corrected)
-        said = page.context["described"]
-        self.assertTrue(said["ok"])
-        self.assertEqual(said["said"], "Proofread by Anthropic's Claude: 3 changes. Nothing is saved until you choose Save.")
-        # What changed is worked out here, word by word, and not taken on the service's word.
-        self.assertEqual(said["changes"], ["“bares” to “bears”", "“it's” to “its”", "“is” to “are”"])
-        self.assertContains(page, "<li>“bares” to “bears”</li>", html=True)
-        self.assertEqual(self.saved(), "")
-        # A word added and a word taken out are listed too.
+    def test_a_word_added_or_taken_out_is_listed_and_no_change_is_said_to_be_none(self):
         self.ask.return_value = words("The cacao tree bares its flowers on the trunk.")
         said = self.press(description="The cacao tree tree bares its flowers on trunk.").context["described"]
         self.assertEqual(said["changes"], ["took out “tree”", "added “the”"])
         self.assertIn("2 changes", said["said"])
+        self.ask.return_value = words("One  change only.")
+        self.assertIn("1 change.", self.press(description="One chnage only.").context["described"]["said"])
+        self.assertIn("only the spacing was changed", self.press(description="One change only.").context["described"]["said"])
         # Nothing to correct.
-        self.ask.return_value = words(corrected)
-        page = self.press(description=corrected)
+        self.ask.return_value = words(self.CORRECTED)
+        page = self.press(description=self.CORRECTED)
         self.assertEqual(page.context["described"], {"ok": True, "said": "Proofread by Anthropic's Claude, which found nothing to correct."})
-        self.assertEqual(page.context["form"].initial["description"], corrected)
+        self.assertEqual(page.context["form"].initial["description"], self.CORRECTED)
 
     def test_a_proofreading_that_comes_back_rewritten_is_refused(self):
         text = "The cacao tree bares its flowers on it's trunk. Its seeds is made into chocolate."
@@ -6797,6 +6738,7 @@ class DescribingTests(TestCase):
             "Chocolate comes from the seeds of this remarkable rainforest tree, whose flowers sprout directly from the bark.",
             "The cacao tree bears its flowers on its trunk.",
             text + " It was first grown in the upper Amazon more than five thousand years ago, and spread north.",
+            "",
         ):
             self.ask.return_value = words(rewrite)
             page = self.press(description=text)
@@ -6812,40 +6754,61 @@ class DescribingTests(TestCase):
         self.assertEqual(page.context["form"].initial["description"], "Typed and not saved.")
         self.assertEqual(page.context["form"].initial["notes"], "kept")
         self.assertEqual(set(describer.PROBLEMS), {"key", "permission", "busy", "slow", "unreachable", "other", "nothing"})
-        # A plant the service does not know gets no description, and the service declining is a failure like any other.
-        self.ask.return_value = words("")
-        self.assertEqual(
-            self.press().context["described"]["said"],
-            "Anthropic's Claude does not know a plant called Theobroma cacao well enough to write about it.",
-        )
+        # The service declining is a failure like any other.
         self.ask.return_value = (None, self.ask.return_value[1])
-        self.assertEqual(self.press().context["described"]["said"], describer.PROBLEMS["nothing"])
+        self.assertEqual(self.press(description=self.TYPED).context["described"]["said"], describer.PROBLEMS["nothing"])
         # Without a key nothing is asked, and nor is anything by the service chosen if the key is for the other.
         asked = self.ask.call_count
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
-            self.assertIn("not set up", self.press().context["described"]["said"])
+            self.assertIn("not set up", self.press(description=self.TYPED).context["described"]["said"])
         with override_settings(AI_SERVICE="openai"):
-            self.assertIn("not set up", self.press().context["described"]["said"])
+            self.assertIn("not set up", self.press(description=self.TYPED).context["described"]["said"])
         self.assertEqual(self.ask.call_count, asked)
 
     def test_only_someone_who_may_change_the_acquisition_can_ask(self):
         self.client.force_login(self.grower)
-        self.client.post(self.url, self.values(describe="1"))
+        self.client.post(self.url, self.values(describe="1", description=self.TYPED))
         self.ask.assert_not_called()
         self.assertEqual(self.saved(), "")
 
+    def test_a_description_changed_puts_its_card_on_the_list_once_saved(self):
+        def due():
+            return self.client.get(reverse("cards")).context["due"]
+
+        def mark_printed():
+            accession = Accession.objects.get(pk=self.plant.accession_id)
+            self.client.post(reverse("cards"), {f"card-{accession.pk}": accession.card_mark})
+            self.assertEqual(due(), [])
+
+        accession = self.plant.accession
+        self.assertEqual(due(), [])  # no description, no card
+        # A description typed and saved: a new card to print.
+        self.client.post(self.url, self.values(description=self.TYPED))
+        self.assertEqual(due(), [accession])
+        self.assertContains(self.client.get(reverse("cards")), '<span class="tag">new</span>', html=True)
+        mark_printed()
+        # Proofread, and not yet saved: the card printed is still right.
+        proofread = self.press().context["form"].initial["description"]
+        self.assertEqual(proofread, self.CORRECTED)
+        self.assertEqual(due(), [])
+        # Saved: the card is due again, as changed.
+        self.client.post(self.url, self.values(description=proofread))
+        self.assertEqual(due(), [accession])
+        self.assertContains(self.client.get(reverse("cards")), '<span class="tag warn">changed</span>', html=True)
+        mark_printed()
+        # A proofreading that found nothing to correct changes nothing, saved or not.
+        self.client.post(self.url, self.values(description=self.press().context["form"].initial["description"]))
+        self.assertEqual(due(), [])
+        # A description changed by hand does the same as one changed by the button.
+        self.client.post(self.url, self.values(description=proofread + " It is grown under shade."))
+        self.assertEqual(due(), [accession])
+        # Every plant of the accession leads to the one card: it is the accession's.
+        sibling = Plant.objects.create(accession=accession)
+        self.assertEqual(due(), [accession])
+        self.assertEqual([plant.pk for plant in due()[0].living], [self.plant.pk, sibling.pk])
+
     def test_what_is_asked_for(self):
         """The points the author asked for, which a change of wording must not lose."""
-        write = " ".join(describer.WRITE.split())
-        for said in (
-            "a college student who is not studying biology",
-            "Its botany", "Its cultural uses", "Its economic uses",
-            f"never more than {describer.LONGEST} characters",
-            "a 4 by 6 inch card",
-            "Never invent",
-            "*Theobroma cacao*",
-        ):
-            self.assertIn(said, write)
         proofread = " ".join(describer.PROOFREAD.split())
         for said in ("spelling", "grammar and punctuation", "clumsily built", "Add nothing and cut nothing", "Do not check the facts", "Keep every asterisk"):
             self.assertIn(said, proofread)

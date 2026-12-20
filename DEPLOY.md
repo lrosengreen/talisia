@@ -120,8 +120,8 @@ It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute
 Three things use an Anthropic API key (from <https://platform.claude.com>), if the server
 has one: Add plant can read a photographed plant label (about a cent each), the
 conservation status of each new name is looked up (a few cents each, once per name; see
-"The public page" in `USING.md`), and a button on Edit writes or proofreads a plant's
-description (about a cent a press). Open the settings file in an editor:
+"The public page" in `USING.md`), and a button on Edit proofreads a plant's description
+(about a cent a press). Open the settings file in an editor:
 
     sudo -u talisia nano /srv/talisia/app/talisia.env
 

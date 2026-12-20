@@ -1,5 +1,5 @@
-"""The AI service that reads label photos, looks up conservation status and writes or
-proofreads a description.
+"""The AI service that reads label photos, looks up conservation status and proofreads a
+description.
 
 All three jobs are done by a large language model reached over the internet. Talisia can
 use Anthropic's Claude, which is what it was built with and what it uses unless told
@@ -74,8 +74,8 @@ def search(instructions, question, answer, searches):
 
 
 def write(instructions, request, answer):
-    """Have the service write a few lines from what it knows, with no photo and no
-    searching, and return them as an `answer`."""
+    """Have the service answer in a few lines, with no photo and no searching, and return
+    them as an `answer`. Proofreading a description is the one use of it."""
     return _call("write", instructions, request, answer)
 
 

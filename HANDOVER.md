@@ -45,7 +45,7 @@ private.
 |---|---|
 | **The domain name**, talisia.org | The website cannot be reached, the QR code on every printed label stops working, and somebody else can take the name. Names and numbers on the labels can still be read |
 | **The server**, at Linode | The website is gone, and the backups Linode keeps of it are deleted with it. It can be set up again from a backup of your own (part 5). If it has only just happened and you have none, write to Linode at once: they may still have a copy for a while |
-| **The Anthropic account**, for the API key | Very little: labels are no longer read from photos, the conservation status of new names is no longer looked up, and descriptions are no longer written or proofread by the button on Edit |
+| **The Anthropic account**, for the API key | Very little: labels are no longer read from photos, the conservation status of new names is no longer looked up, and descriptions are no longer proofread by the button on Edit |
 
 GitHub, where the program is kept, costs nothing. If nobody can get into an account, write
 to the company: they deal with accounts whose owner has died or cannot be reached.

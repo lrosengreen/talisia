@@ -25,9 +25,8 @@ Not yet a version of its own.
 - **Edit and Look up again on the Conservation page.** Under each name, *Edit* opens a
   plant of that name to change its status by hand, and *Look up again* has it searched
   for afresh. The name keeps what it says until the new answer arrives.
-- **A description written or proofread for you.** On Edit, a button under the
-  description box asks the AI service for a paragraph about the plant, short enough for
-  its card. With words already in the box it proofreads them instead and lists what it
+- **A description proofread for you.** On Edit, *Proofread* under the description box
+  has the AI service correct spelling, grammar and clumsy sentences, and lists what it
   changed. Nothing is saved until you choose Save.
 - **The description box counts its characters as you type,** against the 500 or so that
   a card holds at full size, and grows to show the whole description.

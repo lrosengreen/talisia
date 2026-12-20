@@ -518,6 +518,17 @@ class Accession(Record):
                     plant.save()
 
 
+# About how many characters of description a card holds at full size, for the count
+# under the description box on Edit. A card is 6 inches by 4 and sets the description in
+# 13 point type, making the type smaller only when the words would not fit. Measured in
+# Chrome on 2026-12-20: under a name of one line a card holds about 640 characters at
+# that size, and about 510 when the name has a conservation status printed under it, or
+# runs to two lines. 500 fits all of those. A name of two lines with a status as well
+# leaves room for about 440, so 500 is then printed at 11.5 point, which still reads
+# easily. The descriptions in the collection that day were 588 characters at the longest
+# (half of them over 480), and every one of them fits its card.
+CARD_HOLDS = 500
+
 # The most that a plant's to-do holds: a line or two.
 TODO_LENGTH = 500
 

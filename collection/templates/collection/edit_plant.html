@@ -67,7 +67,7 @@
     <div class="entry">
       {% for field in form.acquisition_fields %}
         {% if field.name == "description" %}
-        {# The description, with a button that has it written, or proofread if there is one. The button saves nothing. #}
+        {# The description, with a button that has it proofread. The button saves nothing. #}
         {# The page comes back at the box, which is marked as a box arrived at from the plant list is. #}
         <div class="full">
           <label for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -77,7 +77,7 @@
           {% for error in field.errors %}<div class="error">{{ error }}</div>{% endfor %}
           {% if describer %}
           <div class="actions" style="margin-top:8px">
-            <button class="act" id="describe-button" name="describe" value="1" formnovalidate formaction="{{ request.get_full_path }}#{{ field.id_for_label }}" data-write="Write a description" data-proofread="Proofread">{% if field.value %}Proofread{% else %}Write a description{% endif %}</button>
+            <button class="act" id="describe-button" name="describe" value="1" formnovalidate formaction="{{ request.get_full_path }}#{{ field.id_for_label }}">Proofread</button>
             <span class="muted" id="describe-wait" hidden>Asking {{ ai.name }}. This takes a few seconds.</span>
           </div>
           {% endif %}
@@ -87,7 +87,7 @@
             {% if described.changes %}<ul style="margin:4px 0 0;padding-left:18px">{% for change in described.changes %}<li>{{ change }}</li>{% endfor %}</ul>{% endif %}
           </div>
           {% endif %}
-          <div class="help">{{ field.help_text }}{% if describer %} <em>Write a description</em> asks {{ ai.name }} for a paragraph of at most {{ longest }} characters, which a card holds at full size. With words in the box the button is <em>Proofread</em>, which corrects spelling, grammar and clumsy sentences and nothing else.{% endif %}</div>
+          <div class="help">{{ field.help_text }}{% if describer %} <em>Proofread</em> has {{ ai.name }} correct spelling, grammar and clumsy sentences, and nothing else. Nothing is saved until you choose Save.{% endif %}</div>
         </div>
         {% elif field.name == "date_unknown" %}
         {# A tick box: the words beside it, not above. #}
@@ -126,10 +126,8 @@
 </p>
 
 <script>
-// The description's box grows to show all of it, so that one just written can be read over,
-// and the line under it counts the characters as they are typed, against what a card holds.
-// The button beside it says what it will do: write one, or proofread the one there. The
-// page works without this; what is done is decided by what is in the box.
+// The description's box grows to show all of it, and the line under it counts the
+// characters as they are typed, against what a card holds. The page works without this.
 (function () {
   var box = document.getElementById("id_description"), button = document.getElementById("describe-button");
   var count = document.getElementById("description-count"), longest = {{ longest }};
@@ -147,10 +145,9 @@
   box.addEventListener("input", fit);
   fit();
   if (!button) return;
-  function name() { button.textContent = box.value.trim() ? button.dataset.proofread : button.dataset.write; }
-  box.addEventListener("input", name);
-  name();
-  button.addEventListener("click", function () { document.getElementById("describe-wait").hidden = false; });
+  button.addEventListener("click", function () {
+    if (box.value.trim()) document.getElementById("describe-wait").hidden = false;
+  });
 })();
 </script>
 

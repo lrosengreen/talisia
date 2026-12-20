@@ -142,7 +142,7 @@ This needs an Anthropic API key, from <https://platform.claude.com>, in a file n
 
 Git ignores that file. Never put the key anywhere else in the project. Without a key the
 option to photograph a label is simply not shown, no conservation status is looked up,
-and the button that writes or proofreads a description is not there.
+and the button that proofreads a description is not there.
 
 To use OpenAI's GPT for all of these instead of Claude, install its package once:
 
@@ -390,20 +390,13 @@ The same text is printed on the accession's card; see *Cards* below. Two accessi
 one species each have their own copy of a description, so a change to one has to be
 made on the other as well.
 
-On Edit, the button under the box has the description written or checked for you, by
-the same AI service that reads labels:
-
-- **Write a description**, when the box is empty, asks for a paragraph about the plant's
-  botany, its cultural uses and its economic uses, written for a college student who is
-  not studying biology, of at most 500 characters. The line under the box says how many
-  characters came back.
-- **Proofread**, when the box has words in it, corrects spelling, grammar and clumsy
-  sentences and nothing else, and lists each change under the box.
-
-Either way the answer is only put in the box. Read it over, since it is written from
-what the service knows and can be wrong, change what you like, and choose Save to keep
-it; Cancel leaves the description as it was. Each press takes a few seconds and costs
-about a cent. Without an API key the button is not there.
+On Edit, **Proofread** under the box has the description checked by the same AI service
+that reads labels. It corrects spelling, grammar and clumsy sentences and nothing else:
+it adds no facts and cuts nothing. Each change is listed under the box, and the
+corrected text is only put in the box. Look it over, change what you like, and choose
+Save to keep it; Cancel leaves the description as it was. A press takes a few seconds
+and costs about a cent. Without an API key the button is not there. Talisia does not
+write a description for you.
 
 The line under the box counts the characters as you type, against the 500 or so that a
 card holds at full size, and turns orange when the description is longer than that.
