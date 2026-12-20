@@ -2420,8 +2420,21 @@ has them gently proofread instead.
   third call in `ai.py`, for Claude and for GPT. Without a key the button is not there.
   It is for those who may change an acquisition, who are the ones with a description
   box. A press costs about a cent.
-- **Not built:** a count of characters while typing, which would help when writing by
-  hand; and writing descriptions for many plants at once.
+- **A count of characters as the description is typed,** added the same day at the
+  author's asking: a line under the box, *431 characters. A card holds about 500 at full
+  size.* Over 500 it turns to the warning colour and says the card may be printed in
+  smaller type; *may*, because a card with a short name and no status holds more. It
+  counts what is in the box as the server counts what was written, asterisks included.
+  It is there with or without an API key, since it serves a description written by hand
+  as well, and it is the page's script that keeps it, so without scripts there is none.
+- **A saved change puts the card back on the Cards list,** which the author asked to have
+  checked. Nothing had to be built. A card is due when what it says differs from what it
+  said when it was marked as printed, and that is worked out from the description as it
+  stands, whoever or whatever changed it. A description written or proofread and not yet
+  saved changes nothing; saved, it makes the card *new* or *changed*; a proofreading that
+  found nothing to correct leaves the card as it was. Tests now go through Edit to hold
+  this, and it was followed in the browser from the button to the Cards list.
+- **Not built:** writing descriptions for many plants at once.
 - **Checked** with tests, and in the browser on a copy of the collection with a stand-in
   for the service, so no credit was spent: writing, proofreading, a failure and an answer
   that was too long, at desk width and a phone's. The instructions themselves have not

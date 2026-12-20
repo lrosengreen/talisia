@@ -6662,6 +6662,9 @@ class DescribingTests(TestCase):
         self.assertContains(page, ">Write a description</button>")
         self.assertContains(page, f"at most {describer.LONGEST} characters")
         self.assertNotContains(page, "#}")  # a template comment of more than one line shows on the page
+        # The line that counts the characters as they are typed, against what a card holds.
+        self.assertContains(page, 'id="description-count"')
+        self.assertContains(page, f"longest = {describer.LONGEST};")
         Accession.objects.filter(pk=self.plant.accession_id).update(description="Chocolate is made from its seeds.")
         self.assertContains(self.client.get(self.url), ">Proofread</button>")
         # Without a key there is nothing to press, and the box is as it always was.
@@ -6669,6 +6672,7 @@ class DescribingTests(TestCase):
             page = self.client.get(self.url)
         self.assertNotContains(page, 'name="describe"')
         self.assertContains(page, 'name="description"')
+        self.assertContains(page, 'id="description-count"')  # the count is for a description written by hand too
         # Nor for someone who may not change the acquisition, who has no description box.
         self.client.force_login(self.grower)
         page = self.client.get(self.url)
@@ -6704,6 +6708,47 @@ class DescribingTests(TestCase):
         # Save keeps it.
         self.client.post(self.url, self.values(description=self.WRITTEN))
         self.assertEqual(self.saved(), self.WRITTEN)
+
+    def test_a_description_written_or_proofread_puts_its_card_on_the_list_once_saved(self):
+        def due():
+            return self.client.get(reverse("cards")).context["due"]
+
+        def mark_printed():
+            accession = Accession.objects.get(pk=self.plant.accession_id)
+            self.client.post(reverse("cards"), {f"card-{accession.pk}": accession.card_mark})
+            self.assertEqual(due(), [])
+
+        accession = self.plant.accession
+        self.assertEqual(due(), [])  # no description, no card
+        # Written, and not yet saved: nothing has changed, so there is still no card.
+        written = self.press().context["form"].initial["description"]
+        self.assertEqual(due(), [])
+        # Saved: a new card to print.
+        self.client.post(self.url, self.values(description=written))
+        self.assertEqual(due(), [accession])
+        self.assertContains(self.client.get(reverse("cards")), '<span class="tag">new</span>', html=True)
+        mark_printed()
+        # Proofread, and not yet saved: the card printed is still right.
+        self.ask.return_value = words(written.replace("bears", "carries"))
+        proofread = self.press().context["form"].initial["description"]
+        self.assertNotEqual(proofread, written)
+        self.assertEqual(due(), [])
+        # Saved: the card is due again, as changed.
+        self.client.post(self.url, self.values(description=proofread))
+        self.assertEqual(due(), [accession])
+        self.assertContains(self.client.get(reverse("cards")), '<span class="tag warn">changed</span>', html=True)
+        mark_printed()
+        # A proofreading that found nothing to correct changes nothing, saved or not.
+        self.ask.return_value = words(proofread)
+        self.client.post(self.url, self.values(description=self.press().context["form"].initial["description"]))
+        self.assertEqual(due(), [])
+        # A description changed by hand does the same as one changed by the button.
+        self.client.post(self.url, self.values(description=proofread + " It is grown under shade."))
+        self.assertEqual(due(), [accession])
+        # Every plant of the accession leads to the one card: it is the accession's.
+        sibling = Plant.objects.create(accession=accession)
+        self.assertEqual(due(), [accession])
+        self.assertEqual([plant.pk for plant in due()[0].living], [self.plant.pk, sibling.pk])
 
     def test_a_name_typed_but_not_saved_is_the_one_written_about(self):
         self.press(full_name="Theobroma  bicolor")

@@ -29,6 +29,8 @@ Not yet a version of its own.
   description box asks the AI service for a paragraph about the plant, short enough for
   its card. With words already in the box it proofreads them instead and lists what it
   changed. Nothing is saved until you choose Save.
+- **The description box counts its characters as you type,** against the 500 or so that
+  a card holds at full size, and grows to show the whole description.
 - **Removed: *Label file for these*** on the Plants list. Label files are made on the
   Labels page. To print a plant's label again, choose *Needs a new label* on its page.
 

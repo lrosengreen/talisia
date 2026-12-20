@@ -405,6 +405,12 @@ what the service knows and can be wrong, change what you like, and choose Save t
 it; Cancel leaves the description as it was. Each press takes a few seconds and costs
 about a cent. Without an API key the button is not there.
 
+The line under the box counts the characters as you type, against the 500 or so that a
+card holds at full size, and turns orange when the description is longer than that.
+
+Saving a description that has changed, whether you typed the change or the button made
+it, puts the accession's card back on the *Cards* list to be printed again.
+
 ## Conservation status
 
 Talisia looks up whether a species is endangered, threatened or

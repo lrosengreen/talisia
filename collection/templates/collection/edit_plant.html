@@ -72,6 +72,8 @@
         <div class="full">
           <label for="{{ field.id_for_label }}">{{ field.label }}</label>
           {{ field }}
+          {# How long the description is, kept up to date as it is typed. Empty without scripts. #}
+          <div class="help" id="description-count" hidden></div>
           {% for error in field.errors %}<div class="error">{{ error }}</div>{% endfor %}
           {% if describer %}
           <div class="actions" style="margin-top:8px">
@@ -124,13 +126,24 @@
 </p>
 
 <script>
-// The description's box grows to show all of it, so that one just written can be read over.
+// The description's box grows to show all of it, so that one just written can be read over,
+// and the line under it counts the characters as they are typed, against what a card holds.
 // The button beside it says what it will do: write one, or proofread the one there. The
 // page works without this; what is done is decided by what is in the box.
 (function () {
   var box = document.getElementById("id_description"), button = document.getElementById("describe-button");
+  var count = document.getElementById("description-count"), longest = {{ longest }};
   if (!box) return;
-  function fit() { box.style.height = "auto"; box.style.height = (box.scrollHeight + 2) + "px"; }
+  function fit() {
+    box.style.height = "auto";
+    box.style.height = (box.scrollHeight + 2) + "px";
+    var length = box.value.trim().length, over = length > longest;
+    count.hidden = !length;
+    count.className = over ? "help wanted" : "help";
+    count.textContent = length + (length === 1 ? " character" : " characters") + (over
+      ? ": more than the " + longest + " or so that a card holds at full size, so its card may be printed in smaller type."
+      : ". A card holds about " + longest + " at full size.");
+  }
   box.addEventListener("input", fit);
   fit();
   if (!button) return;
