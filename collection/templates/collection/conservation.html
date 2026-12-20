@@ -3,8 +3,19 @@
 {% block title %}Conservation · Talisia{% endblock %}
 {% block content %}
 <style>
-  .rowlinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 13px; }
-  .rowlinks a, .rowlinks span, .rowlinks button.link { padding: 6px 0; }
+  /* Edit and Look up again, under each name: small and grey like the common name, so
+     that the name is the one thing in its cell that stands out. Green when pointed at. */
+  .rowlinks { display: flex; align-items: center; white-space: nowrap; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .rowlinks a, .rowlinks button.link { color: var(--muted); padding: 3px 0; }
+  .rowlinks a:hover, .rowlinks a:focus-visible, .rowlinks button.link:hover, .rowlinks button.link:focus-visible { color: var(--accent); text-decoration: underline; }
+  .rowlinks > * + *::before { content: "\00B7"; padding: 0 6px; }
+  @media (max-width: 700px) {
+    /* On a phone, apart and the height of a finger, as the links under a plant's name are. */
+    .rowlinks { gap: 0 22px; }
+    .rowlinks > * + *::before { content: none; }
+    .rowlinks a, .rowlinks span, .rowlinks button.link { padding: 14px 0; }
+    .rowlinks a { min-width: 44px; }
+  }
 </style>
 <h1>Conservation</h1>
 <p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:

@@ -2343,6 +2343,15 @@ Conservation page now has two things under it.
   point is to go down the list quickly.
 - **Under the name, not in a column of their own.** A last column was tried: on a phone it
   was off the side of the screen, behind the sideways slide of the table.
+- **Small and grey, not green.** At first they were the green of every link, the same as
+  the name above them and the list beside it, and the row had too many green things in
+  it. They are now small and grey like the common name, with a dot between, and turn
+  green when pointed at, so the name is what stands out. On a phone they keep the height
+  of a finger and stand apart without the dot, as the links under a plant's name do.
+  Two other looks were offered and turned down. Under the date at the end of the row:
+  a phone hides that column. A *Fix entries* switch above the list, with the links
+  shown only while it is on: more machinery than the page needs yet, and it can be added
+  if the links still get in the way of reading.
 - **For those who may change names,** like the page's other button; Edit also needs the
   right to change a plant.
 - **Only names with a special status are on the page,** so only those can be looked up
