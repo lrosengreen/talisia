@@ -18,6 +18,13 @@ Not yet a version of its own.
   plants that may be recorded twice, names and sources spelled nearly alike, and records
   with no plants. Two records of one plant can be made one, keeping the old numbers,
   photos and history of both. Plants not yet found are left out.
+- **Conservation status in plain English.** A newly looked-up status and its *Listed by*
+  are short, always in English, and worded for readers who are not botanists: *South
+  Africa Red List*, *Mexico endangered species law*, *Rare (1B.2)*. Names already looked
+  up keep the wording they have.
+- **Edit and Look up again on the Conservation page.** Under each name, *Edit* opens a
+  plant of that name to change its status by hand, and *Look up again* has it searched
+  for afresh. The name keeps what it says until the new answer arrives.
 - **Removed: *Label file for these*** on the Plants list. Label files are made on the
   Labels page. To print a plant's label again, choose *Needs a new label* on its page.
 

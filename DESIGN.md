@@ -124,8 +124,8 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 - `is_public` — on by default; off hides every plant of this name from public pages
 - `native_range` — free text, e.g. "Venezuela, Guyana, Brazil"
 - `california_native` — yes / no / unknown
-- `conservation_status` — free text in the authority's words, e.g. "Endangered", "CNPS 1B.2",
-  with `conservation_authority` (who lists it), `conservation_source` (the page that says
+- `conservation_status` — free text, short and in plain English, e.g. "Endangered",
+  "Rare (1B.2)", with `conservation_authority` (who lists it, e.g. "IUCN Red List"), `conservation_source` (the page that says
   so), `conservation_note` (for staff) and `conservation_checked` (when it was looked up or
   set; blank means not yet). See §10
 - `care_notes` — culture advice that applies to every plant of this name
@@ -1149,6 +1149,8 @@ explanation in brackets is left off it whole. The update that brought this in ap
 the same rule once to what was already saved, and changed nothing else about a name.
 The lookup is also asked to answer in English, translating a category or a list's name
 that the authority gives in another language, since one answer came back in Spanish.
+(Since 2026-12-19 it is asked for more than that: see *Plain English for a status and who
+lists it*, below.)
 
 ### The public pages checked for accessibility (2026-12-08)
 
@@ -2262,6 +2264,93 @@ phone: the tables slide sideways in their own boxes.
 **Checked** with made-up records on a copy of the collection, at desk width and a phone's
 width: keeping one record of three, merging accessions and sources and coming back,
 correcting a name, and deleting records with no plants.
+
+### Plain English for a status and who lists it (2026-12-19)
+
+The Conservation page still had a status in Spanish, lists named in Portuguese, and lists
+named so that only a specialist could read them: "Mexico NOM-059-SEMARNAT-2010", "CNCFlora",
+"Australia EPBC Act 1999", a 75-character name of a government department. One list also
+went under several names (four for Brazil's, three for Singapore's). The lookup had been
+asked for English and for "the short name of the list", and a law's number *is* its short
+name. The two are read by college students who are not studying biology, and by visitors,
+so the lookup's instructions (`INSTRUCTIONS` and the field descriptions in
+`conservation.py`) now say who reads them and give a form to follow, not a quality to aim
+for.
+
+- **Every word in English,** whatever language the authority writes in. A category is
+  translated ("Special Protection" for *Sujeta a protección especial*), and so is a list.
+- **The status** is the authority's category where that is in English words. A rank that
+  is a code has its meaning first and the code after it in brackets, never the code
+  alone: "Rare (1B.2)", "Watch List (4.2)", "Imperiled (G2)". This changes what was asked
+  for on 2026-12-08, the bare "1B.2", which says nothing to someone who does not know the
+  ranks. The red and yellow marks go by the same words and codes as before, so they are
+  not changed by it. An IUCN category from before 2001 is given under its present name
+  ("Near Threatened" for "Lower Risk/near threatened").
+- **Who lists it** is one of five names used exactly (IUCN Red List, US Endangered Species
+  Act, NatureServe, California Rare Plant Rank, California Endangered Species Act), which
+  cover four in five of the listings so far. Any other is the place and what the list is:
+  "South Africa Red List" for a list, book or classification of threatened species,
+  whatever it calls itself, and "Mexico endangered species law" for an act or regulation.
+  No law's number or year, no abbreviation but IUCN and US, no publisher. A fixed form
+  was chosen over "a plain short name" because it is what makes two lookups of one list
+  come back alike.
+- **What is lost goes in the note:** the list's official name, and the authority's own
+  word for the category, where a plainer one was given. The page it was found on is kept
+  as before, so the listing can still be checked.
+- **Still at most 30 and 40 characters,** and an explanation in brackets is still left
+  off an answer that runs longer.
+- **It is asked for, not enforced.** Nothing in the code can tell English from Spanish, or
+  a clear name from an obscure one, so an odd answer may still arrive now and then. It is
+  put right on Edit, as before, and what is set there is never looked up over.
+- **Names already looked up are not changed.** A name is looked up once, and every name in
+  the collection had been. Of 439 with a status on a copy of the collection that day,
+  about 90 had a list named in another form than this, half of them "Red List of South
+  African Plants (SANBI)". Bringing those into line, by renaming or by looking them up
+  again, was left for the author to decide. He chose to do it name by name: see the next
+  section.
+- **Not tried against the service,** which costs credit: the wording was checked by
+  reading it, and a test holds its main points and the length of its examples.
+
+### Edit and Look up again on the Conservation page (2026-12-19)
+
+A status that read badly could only be put right by finding a plant of the name, opening
+Edit and coming back, and a name could never be looked up a second time. Each name on the
+Conservation page now has two things under it.
+
+- **Edit** opens Edit on a plant of the name: the first, by number, that is in the
+  collection. A name's status is changed there, under *The name*, and has no page of its
+  own. Saving returns to the Conservation page.
+- **Look up again** has the name searched for afresh. The author's word was *regenerate*;
+  the page's own word for what the AI service does is *look up*, so the button says that.
+  The name goes back among those not looked up and is looked up at once, in the
+  background, as a name just added is. `conservation.again` does it.
+- **What it says stays until the new answer arrives.** Only the date it was looked up is
+  blanked, which is what makes a name wait. If the service gives no answer, nothing is
+  lost: the name still says what it did, on the public page too, and it waits with the
+  names not looked up for the page's own button. Meanwhile its row says *In the queue*
+  where the button was.
+- **Every name of the species goes back with it.** A cultivar shares its species'
+  listing, and a name that needs looking up takes the answer of another of its species
+  that has one (`_twin`). Left as looked up, a cultivar would hand the old answer
+  straight back to the species, with no search at all. One search still serves them all.
+- **A new answer replaces one set by hand,** because it was asked for. That is the one
+  case where what was set by hand is looked up over. The message after the press says
+  what the name said before, so it can be put back with Edit.
+- **Not for a hybrid or a name without a species,** which have nothing to look up: the
+  lookup would only clear what someone set. Their rows have Edit alone. Nor where there
+  is no API key, since nothing could be looked up.
+- **No page asking first.** A press costs a few cents and can be undone by hand, and the
+  point is to go down the list quickly.
+- **Under the name, not in a column of their own.** A last column was tried: on a phone it
+  was off the side of the screen, behind the sideways slide of the table.
+- **For those who may change names,** like the page's other button; Edit also needs the
+  right to change a plant.
+- **Only names with a special status are on the page,** so only those can be looked up
+  again from it. A name of no special concern is never shown to the public, so how its
+  list is worded matters little; it can still be changed on Edit.
+- **Checked** on a copy of the collection with made-up names, at desk width and a phone's,
+  with a key that cannot be used, so the lookup itself was refused: the name went back
+  among those waiting and kept what it said. A real second lookup was not run.
 
 ### Not built yet
 

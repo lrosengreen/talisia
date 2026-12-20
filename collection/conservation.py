@@ -12,7 +12,8 @@ can see why it says what it does.
 
 A lookup takes up to a minute and costs a few cents, so it is done once per name: in the
 background when a name is first added, and for names already in the collection from the
-Conservation page or with the look_up_conservation command.
+Conservation page or with the look_up_conservation command. It is done again only when
+someone asks, with "Look up again" beside a name on the Conservation page.
 
 A status that comes in with a spreadsheet is not taken on trust. It is kept beside the name
 as what the spreadsheet said, for anyone who wants to compare, and the name is looked up
@@ -43,8 +44,9 @@ SEARCHES = 5  # the most web searches for one name
 # Seconds between one name's search and the next in a batch, so that a long batch asks
 # little of the sites it reads: with the search itself, about one name a minute.
 PAUSE = 30
-# A status and its authority are shown on one line beside the plant. The lookup is asked
-# to keep each this short, and an explanation in brackets is left off one that is longer.
+# A status and its authority are shown on one line beside the plant, to people who are
+# mostly not botanists. The lookup is asked for each in plain English and this short, and
+# an explanation in brackets is left off one that is longer.
 BRIEF = 40
 
 INSTRUCTIONS = """\
@@ -57,26 +59,42 @@ Search the web for the species' current listing. Check, in this order:
 3. if neither lists it, an official national or state list where the plant is native, \
 such as the California Rare Plant Ranks or NatureServe.
 
-Report the single most serious current listing. Give the category in the authority's own \
-words: Critically Endangered, Endangered, Vulnerable, Near Threatened, Least Concern, \
-Threatened, Rare, and so on. Where two authorities are equally serious, prefer the IUCN \
-Red List.
+Report the single most serious current listing. Where two authorities are equally \
+serious, prefer the IUCN Red List.
 
-Keep the status and the authority short. They are printed on one line beside the plant.
-- The status is the category alone, in at most 30 characters, with no explanation of what \
-it means: "Endangered", not "Endangered (very high risk of extinction in the wild)". For a \
-ranking system give the rank as the authority writes it: "1B.2" for a California Rare \
-Plant Rank, "Imperiled (G2)" for a NatureServe global rank. If a rank needs explaining, \
-explain it in the note.
-- The authority is the short name of the list, in at most 40 characters: "IUCN Red List", \
-"US Endangered Species Act", "California Rare Plant Rank", "NatureServe", "Red List of \
-South African Plants". Leave out who publishes it, where you read it, and any web address.
+Write the status and the authority for a college student who is not studying biology, and \
+for visitors. The two are printed on one line beside the plant. So they are short, they \
+are in plain words, and every word of them is English, whatever language the authority \
+writes in.
+
+- The status is the category alone, in at most 30 characters. Where the authority's \
+category is in English words, use them: Critically Endangered, Endangered, Vulnerable, \
+Near Threatened, Least Concern, Threatened, Rare, and so on. Where it is in another \
+language, translate it: "Endangered" for "En Peligro de Extinción", "Vulnerable" for \
+"Vulnerável", "Special Protection" for "Sujeta a protección especial". Do not explain \
+what a category means: "Endangered", not "Endangered (very high risk of extinction in the \
+wild)". Where the authority ranks with a code, give the meaning first, in a word or two, \
+and the code after it in brackets, never the code alone: "Imperiled (G2)" and "Secure \
+(G5)" for NatureServe global ranks, "Rare (1B.2)" and "Watch List (4.2)" for California \
+Rare Plant Ranks. Give an old IUCN category under its present name: "Near Threatened" for \
+"Lower Risk/near threatened".
+- The authority says who lists it so, in at most 40 characters. For these lists use \
+exactly these names: "IUCN Red List", "US Endangered Species Act", "NatureServe", \
+"California Rare Plant Rank", "California Endangered Species Act". Name any other list by \
+the country, state or region it covers, in English, and then what it is: "Red List" for a \
+list, book or classification of threatened species, whatever it calls itself, and \
+"endangered species law" for an act or a regulation, or a list kept under one. So: "South \
+Africa Red List", "Brazil Red List", "New Zealand Red List", "Mexico endangered species \
+law", "Queensland endangered species law".
+- Never put in the authority a law's number or year, an abbreviation other than IUCN and \
+US, who publishes the list, where you read it, or a web address. Not \
+"NOM-059-SEMARNAT-2010", not "EPBC Act 1999", not "Red List of South African Plants \
+(SANBI)", not "CNCFlora", not "Lista Vermelha da Flora Brasileira".
+- Where the name you give a list is not its official name, or the status is not the \
+authority's own word for it, give the official ones in the note.
 
 Rules:
-- Answer in English: the students, staff and visitors who read this mostly read \
-English. Where the authority writes in another language, give the category and the name of the list in English: "Vulnerable" and "Red List of the Flora of \
-Brazil", not "Vulnerável" and "Lista Vermelha da Flora Brasileira". Write the note in \
-English too.
+- Write the note in English too.
 - The name may be a synonym. Report the listing of the species it belongs to today.
 - A listing must be of this species itself, not of its genus, a relative or a subspecies \
 you were not asked about.
@@ -92,22 +110,26 @@ class Finding(BaseModel):
     """What was found about one species' conservation status."""
 
     status: str = Field(description=(
-        "The category alone, in the authority's own words and at most 30 characters, for "
-        "example Endangered, Vulnerable, Least Concern or 1B.2. No explanation of what it "
-        "means. Empty if no authority has assessed or listed the species, or if the pages "
-        "found do not clearly say."
+        "The category alone, in plain English words and at most 30 characters, for example "
+        "Endangered, Vulnerable, Least Concern or Rare (1B.2). Always in English. No "
+        "explanation of what it means, and never a code alone. Empty if no authority has "
+        "assessed or listed the species, or if the pages found do not clearly say."
     ))
     authority: str = Field(description=(
-        "Who lists it so, as the short name of the list in at most 40 characters: IUCN Red "
-        "List, US Endangered Species Act, California Rare Plant Rank. Empty if the status "
+        "Who lists it so, in plain English and at most 40 characters: IUCN Red List, US "
+        "Endangered Species Act, NatureServe, California Rare Plant Rank, or the place and "
+        "what the list is, as in South Africa Red List or Mexico endangered species law. "
+        "Always in English, with no law number, year or abbreviation. Empty if the status "
         "is empty."
     ))
     source_url: str = Field(description=(
         "The address of the page that states the category. Empty if the status is empty."
     ))
     note: str = Field(description=(
-        "One short sentence for the collection's staff: the year of the assessment, other "
-        "listings worth knowing about, or why nothing is reported. At most 250 characters."
+        "One short sentence in English for the collection's staff: the year of the "
+        "assessment, the official name of the list or category where a plainer one was "
+        "given, other listings worth knowing about, or why nothing is reported. At most "
+        "250 characters."
     ))
 
 
@@ -227,6 +249,21 @@ def _save(taxon, status="", authority="", source="", note=""):
         conservation_status=status, conservation_authority=authority, conservation_source=source,
         conservation_note=note, conservation_checked=timezone.localdate(),
     )
+
+
+def again(taxon):
+    """Have a name looked up afresh: put it back among those not looked up, and begin at
+    once in the background. Returns whether the looking up began. If it did not (no API
+    key, or lookups switched off) the name waits with the others not looked up yet.
+
+    What the name says now stays until the new answer takes its place, so nothing is lost
+    if the service gives none. Every name of the same species goes back with it: left as
+    looked up, one of them would hand its old answer straight to this one (see _twin).
+    """
+    same = Taxon.objects.filter(botanical_name__iexact=taxon.botanical_name)
+    others = list(same.exclude(pk=taxon.pk).values_list("pk", flat=True))
+    same.update(conservation_checked=None)
+    return start([taxon.pk, *others])
 
 
 # In the background, so that nobody waits a minute for a page

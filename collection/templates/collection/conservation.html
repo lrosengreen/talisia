@@ -2,10 +2,14 @@
 {% load humanize %}
 {% block title %}Conservation · Talisia{% endblock %}
 {% block content %}
+<style>
+  .rowlinks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 13px; }
+  .rowlinks a, .rowlinks span, .rowlinks button.link { padding: 6px 0; }
+</style>
 <h1>Conservation</h1>
 <p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:
   <span class="status-danger">in red</span> for anything endangered or ranked 1A, 1B.1 or 1B.2 in California, <span class="status-watch">in yellow</span> for threatened, vulnerable, rare and the like.
-  A status is looked up by {{ ai.name }}, which searches the web, and is saved as found; correct one on the plant's Edit page.</p>
+  A status is looked up by {{ ai.name }}, which searches the web, and is saved as found.{% if may_edit %} To put one right, choose <em>Edit</em> under its name and change it yourself, or <em>Look up again</em> to have it searched for afresh.{% else %} It is corrected on the plant's Edit page.{% endif %}</p>
 
 <h2>{{ listed|length|intcomma }} name{{ listed|length|pluralize }} with a special status{% if listed %} <span class="muted" style="font-weight:400">· {{ plants|intcomma }} plant{{ plants|pluralize }}</span>{% endif %}</h2>
 {% if listed %}
@@ -15,7 +19,15 @@
   <tbody>
     {% for name in listed %}
     <tr>
-      <td><a href="{% url 'plant_list' %}?q={{ name.full_name|urlencode:'' }}">{% include "collection/_name.html" with taxon=name %}</a>{% if name.common_name %}<br><span class="muted">{{ name.common_name }}</span>{% endif %}</td>
+      <td><a href="{% url 'plant_list' %}?q={{ name.full_name|urlencode:'' }}">{% include "collection/_name.html" with taxon=name %}</a>{% if name.common_name %}<br><span class="muted">{{ name.common_name }}</span>{% endif %}
+        {% if may_edit or may_look_up %}
+        {# Edit opens a plant of the name, where its status is changed by hand. Look up again asks the AI service afresh. Under the name, so that a phone shows them without sliding the table. #}
+        <div class="rowlinks">
+          {% if may_edit %}<a href="{% url 'edit_plant' name.a_plant %}?next={% url 'conservation' %}">Edit</a>{% endif %}
+          {% if not name.conservation_checked %}<span class="muted">In the queue</span>
+          {% elif may_look_up and available and name.has_species %}<form method="post">{% csrf_token %}<input type="hidden" name="again" value="{{ name.pk }}"><button class="link" aria-label="Look up {{ name.full_name }} again">Look up again</button></form>{% endif %}
+        </div>
+        {% endif %}</td>
       <td><span class="status-{{ name.conservation_level }}">{{ name.conservation_status }}</span></td>
       <td>{% if name.conservation_source %}<a href="{{ name.conservation_source }}" target="_blank" rel="noopener">{{ name.conservation_authority|default:"source" }}</a>{% else %}{{ name.conservation_authority }}{% endif %}</td>
       <td class="num">{{ name.plants|intcomma }}</td>

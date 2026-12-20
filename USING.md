@@ -400,10 +400,28 @@ plant's public page with the authority that lists it: in red for anything endang
 yellow for threatened, vulnerable, rare and the like. *Least Concern* and similar are
 recorded but not shown. Hybrids and names without a species are not looked up.
 
+The status and who lists it are asked for in short, plain English, for readers who are
+not botanists: *Endangered · IUCN Red List*, *Rare (1B.2) · California Rare Plant Rank*,
+*Threatened · Mexico endangered species law*. A list other than the best known is named by
+its place and what it is, and its official name is kept in the note on the name's record.
+A name is looked up once, so one looked up before this was asked for (19 December 2026)
+keeps the wording it got then, until it is corrected on Edit.
+
 The answer comes from an AI reading web pages and can be wrong. To correct one, change
 *Conservation status* and *Listed by* in *The name* on the plant's Edit page; what you set
-is never looked up over. The **Conservation** page lists the collection's plants with a
-special status, where each came from, and the names not looked up yet, with a button to
+is not looked up over unless you ask. The **Conservation** page lists the collection's
+plants with a special status and where each came from. Under each name:
+
+- **Edit** opens the Edit page of a plant of that name, and saving comes back to the list.
+- **Look up again** has the status searched for afresh, in the background: about a
+  minute, and a few cents. Until the answer arrives the name says what it did, and its
+  row says *In the queue*. Load the page again to see it. Other names of the same species,
+  such as a cultivar, are looked up again with it. If the lookup fails, nothing is lost:
+  the name waits among those not looked up. The new answer replaces what was there,
+  including a status you set by hand; the message says what it was. A hybrid has nothing
+  to look up, so it has Edit alone.
+
+Below the list are the names not looked up yet, with a button to
 look up the next 10, 25 or 100. They are looked up one at a time in the background, with
 half a minute between one search and the next, so 100 take about two hours; only one such
 batch runs at a time. Each lookup uses a few cents of API credit.

@@ -17,7 +17,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, Count, IntegerField, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Length
 from django.db.models.lookups import GreaterThan
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
@@ -501,6 +501,9 @@ def conservation_page(request):
     if request.method == "POST":
         if not may_look_up:
             return HttpResponse(status=403)
+        if "again" in request.POST:
+            _look_up_again(request, names)
+            return redirect("conservation")
         try:
             wanted = max(1, min(int(request.POST.get("count", "")), LOOKUPS_AT_ONCE))
         except ValueError:
@@ -525,12 +528,18 @@ def conservation_page(request):
                     messages.error(request, "Looking up conservation status is not set up on this computer.")
         return redirect("conservation")
 
+    # One plant of each name, for the Edit link: a name's status is changed on a plant's Edit page.
+    a_plant = Plant.objects.filter(accession__taxon=OuterRef("pk"), status__in=choices.IN_COLLECTION)
+    a_plant = a_plant.order_by("accession__year", "accession__serial", "suffix").values("pk")[:1]
     listed = sorted(
-        (name for name in names.exclude(conservation_status="") if name.conservation_level),
+        (name for name in names.exclude(conservation_status="").annotate(a_plant=Subquery(a_plant)) if name.conservation_level),
         key=lambda name: (name.conservation_level != "danger", name.full_name.lower()),
     )
+    for name in listed:
+        name.has_species = conservation.has_species(name)  # a hybrid has nothing to look up
     return render(request, "collection/conservation.html", {
         "listed": listed,
+        "may_edit": may_look_up and request.user.has_perm("collection.change_plant"),
         "plants": sum(name.plants for name in listed),
         "unremarkable": names.exclude(conservation_status="").count() - len(listed),
         "nothing_found": names.filter(conservation_checked__isnull=False, conservation_status="").count(),
@@ -545,6 +554,33 @@ def conservation_page(request):
         "running": conservation.running(),
         "pause": conservation.PAUSE,
     })
+
+
+def _look_up_again(request, names):
+    """Look up again beside a name on the Conservation page: the name goes back among those
+    not looked up, and is looked up afresh at once. Says what it said before, since a new
+    answer takes its place and one set by hand may have been the better one."""
+    try:
+        name = names.filter(pk=request.POST["again"]).first()
+    except (ValueError, ValidationError):
+        name = None
+    if name is None:
+        messages.error(request, "That name is not on this page any more.")
+    elif not conservation.has_species(name):
+        messages.error(request, f"{name.full_name} is a hybrid or has no species, so there is nothing to look up. Change it with Edit.")
+    else:
+        before = " · ".join(part for part in (name.conservation_status, name.conservation_authority) if part)
+        said = f" Until then it says what it did: {before}." if before else ""
+        if conservation.again(name):
+            messages.success(request, (
+                f"Looking up {name.full_name} again, in the background: about a minute. "
+                f"Load this page again to see the answer.{said}"
+            ))
+        else:
+            messages.info(request, (
+                f"{name.full_name} is back among the names not looked up. Looking up is not set up "
+                f"on this computer, so it waits there.{said}"
+            ))
 
 
 # Inventory checks

@@ -4436,6 +4436,32 @@ class ConservationTests(TestCase):
             conservation.record(self.rare)
         self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_source, "")
 
+    def test_the_lookup_is_asked_for_short_plain_english(self):
+        asked = conservation.INSTRUCTIONS
+        for said in (
+            "a college student who is not studying biology", "every word of them is English",
+            "never the code alone", 'Not "NOM-059-SEMARNAT-2010"', "Write the note in English too.",
+        ):
+            self.assertIn(said, asked)
+        fields = conservation.Finding.model_fields
+        self.assertIn("Always in English", fields["status"].description)
+        self.assertIn("Always in English", fields["authority"].description)
+        # What it is told to write fits the line, and is coloured as its words say.
+        for authority in (
+            "IUCN Red List", "US Endangered Species Act", "NatureServe", "California Rare Plant Rank",
+            "California Endangered Species Act", "South Africa Red List", "Mexico endangered species law",
+            "Queensland endangered species law",
+        ):
+            self.assertIn(f'"{authority}"', asked)
+            self.assertLessEqual(len(authority), conservation.BRIEF)
+        for status, level in (
+            ("Rare (1B.2)", "danger"), ("Watch List (4.2)", "watch"), ("Imperiled (G2)", "watch"),
+            ("Special Protection", "watch"), ("Near Threatened", "watch"), ("Secure (G5)", ""),
+        ):
+            self.assertIn(status.split(" (")[0], asked)
+            self.assertLessEqual(len(status), 30)
+            self.assertEqual(conservation_level(status), level, status)
+
     def test_a_long_explanation_in_brackets_is_left_off_and_a_short_one_is_kept(self):
         wordy = finding(
             "1B.2 (Rare, Threatened or Endangered in California and Elsewhere; Moderately threatened in California)",
@@ -4644,6 +4670,104 @@ class ConservationTests(TestCase):
         # Without a key the page says why there is no button.
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
             self.assertContains(self.client.get(reverse("conservation")), "needs an API key for Anthropic&#x27;s Claude")
+
+    def test_each_name_listed_can_be_edited_or_looked_up_again(self):
+        today = timezone.localdate()
+        Taxon.objects.filter(pk=self.rare.pk).update(
+            conservation_status="Critically Endangered", conservation_authority="IUCN Red List", conservation_checked=today,
+        )
+        Taxon.objects.filter(pk=self.hybrid.pk).update(
+            conservation_status="Rare", conservation_note="Set by hand.", conservation_checked=today,
+        )
+        self.client.force_login(self.manager)
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            page = self.client.get(reverse("conservation"))
+        # Edit opens a plant of the name, and saving there comes back to this page.
+        edit = f'<a href="{reverse("edit_plant", args=[self.plant.pk])}?next={reverse("conservation")}">Edit</a>'
+        self.assertContains(page, edit, html=True)
+        self.assertContains(self.client.get(f'{reverse("edit_plant", args=[self.plant.pk])}?next={reverse("conservation")}'),
+                            f'name="next" value="{reverse("conservation")}"')
+        self.assertContains(page, f'<input type="hidden" name="again" value="{self.rare.pk}">', html=True)
+        self.assertContains(page, 'aria-label="Look up Wollemia nobilis again"')
+        # A hybrid has no species to look up, so it is only edited.
+        self.assertNotContains(page, f'name="again" value="{self.hybrid.pk}"')
+        self.assertEqual(page.content.decode().count(">Edit</a>"), 2)
+        # Where nothing can be looked up, there is Edit alone.
+        page = self.client.get(reverse("conservation"))
+        self.assertContains(page, ">Edit</a>")
+        self.assertNotContains(page, 'name="again"')
+        # Neither is for someone who may not change names.
+        self.client.force_login(self.viewer)
+        page = self.client.get(reverse("conservation"))
+        self.assertNotContains(page, ">Edit</a>")
+        self.assertNotContains(page, 'name="again"')
+        self.assertEqual(self.client.post(reverse("conservation"), {"again": self.rare.pk}).status_code, 403)
+        self.assertEqual(Taxon.objects.get(pk=self.rare.pk).conservation_checked, today)
+
+    def test_looking_up_again_puts_the_species_back_in_the_queue_and_asks_afresh(self):
+        today = timezone.localdate()
+        Taxon.objects.filter(pk__in=[self.rare.pk, self.cultivar.pk]).update(
+            conservation_status="Sujeta a protección especial", conservation_authority="Mexico NOM-059-SEMARNAT-2010",
+            conservation_source="https://example.org/old", conservation_checked=today,
+        )
+        self.client.force_login(self.manager)
+        with override_settings(CONSERVATION_LOOKUPS=True), mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}):
+            with mock.patch.object(conservation, "start", return_value=True) as start:
+                page = self.client.post(reverse("conservation"), {"again": self.rare.pk}, follow=True)
+        # The cultivar goes with its species: left as looked up, it would hand the old answer back.
+        start.assert_called_once_with([self.rare.pk, self.cultivar.pk])
+        self.assertContains(page, "Looking up Wollemia nobilis again, in the background: about a minute.")
+        self.assertContains(page, "Until then it says what it did: Sujeta a protección especial · Mexico NOM-059-SEMARNAT-2010.")
+        # Both wait, saying what they said, and the row says so in place of the button.
+        waiting = Taxon.objects.filter(pk__in=[self.rare.pk, self.cultivar.pk])
+        self.assertEqual(
+            set(waiting.values_list("conservation_status", "conservation_checked")), {("Sujeta a protección especial", None)},
+        )
+        self.assertContains(page, "In the queue", count=2)
+        self.assertNotContains(page, 'name="again"')
+        self.assertContains(page, "3 names not looked up yet")  # these two and the hybrid, never looked up
+        # The service is asked once, and the cultivar takes its species' new answer.
+        with mock.patch.object(conservation, "look_up", return_value=self.found) as look_up:
+            conservation.work([self.rare.pk, self.cultivar.pk])
+        look_up.assert_called_once()
+        self.assertEqual(
+            set(waiting.values_list("conservation_status", "conservation_authority", "conservation_source", "conservation_checked")),
+            {("Critically Endangered", "IUCN Red List", "https://www.iucnredlist.org/species/34926/2857143", today)},
+        )
+
+    def test_a_second_lookup_that_fails_leaves_what_was_there(self):
+        Taxon.objects.filter(pk=self.rare.pk).update(
+            conservation_status="Endangered", conservation_authority="IUCN Red List", conservation_checked=timezone.localdate(),
+        )
+        self.client.force_login(self.manager)
+        # Where lookups are not set up the name only goes back among those waiting.
+        page = self.client.post(reverse("conservation"), {"again": self.rare.pk}, follow=True)
+        self.assertContains(page, "Wollemia nobilis is back among the names not looked up.")
+        self.assertContains(page, "Until then it says what it did: Endangered · IUCN Red List.")
+        with mock.patch.object(conservation, "look_up", side_effect=conservation.LookupFailed("The service is busy.")):
+            conservation.work([self.rare.pk])
+        taxon = Taxon.objects.get(pk=self.rare.pk)
+        self.assertEqual((taxon.conservation_status, taxon.conservation_authority), ("Endangered", "IUCN Red List"))
+        self.assertIsNone(taxon.conservation_checked)  # still waiting, for the page's own button
+        self.client.logout()
+        self.assertContains(self.client.get(f"/p/{self.plant.pk}"), "<strong>Endangered</strong> · IUCN Red List")
+
+    def test_only_a_species_on_the_page_is_looked_up_again(self):
+        today = timezone.localdate()
+        Taxon.objects.filter(pk__in=[self.hybrid.pk, self.genus.pk]).update(
+            conservation_status="Rare", conservation_note="Set by hand.", conservation_checked=today,
+        )
+        self.client.force_login(self.manager)
+        with mock.patch.object(conservation, "start") as start:
+            hybrid = self.client.post(reverse("conservation"), {"again": self.hybrid.pk}, follow=True)
+            # The genus has no living plant, so it is not on the page; nor is an id that is none.
+            gone = self.client.post(reverse("conservation"), {"again": self.genus.pk}, follow=True)
+            odd = self.client.post(reverse("conservation"), {"again": "not-a-name"}, follow=True)
+        self.assertContains(hybrid, "is a hybrid or has no species, so there is nothing to look up. Change it with Edit.")
+        self.assertContains(gone, "That name is not on this page any more.")
+        self.assertContains(odd, "That name is not on this page any more.")
+        start.assert_not_called()
+        self.assertEqual(Taxon.objects.filter(conservation_status="Rare", conservation_checked=today).count(), 2)
 
     def test_a_lookup_asks_the_service_chosen_and_explains_a_failure(self):
         response = SimpleNamespace(model="test-model", usage=SimpleNamespace(input_tokens=1, output_tokens=1))
