@@ -311,12 +311,47 @@ The accession goes too if it has no other plant. This cannot be undone.
 A plant that died, or was given away, is not deleted: set its *Status* to Dead, Donated or
 Removed on *Edit*. It leaves the lists, and its history is kept.
 
+### Spring cleaning
+
+*Utilities → Spring cleaning* looks through the whole collection, each time it is opened,
+for three things. It changes nothing until you choose something, and each choice opens a
+page that says what will happen before it does. It is for a Manager.
+
+**Plants that may be recorded twice** are plants of one name, in different accessions, with
+the same date acquired or the same old number. Each group is shown side by side, with what
+differs in bold. Look at the plants, then:
+
+- **One plant, recorded twice: keep one record.** Choose the record to keep: the one whose
+  label is on the plant. Where it has a blank, the blank is filled from the other record.
+  The other's photos, history and notes become its own, and an old number of the other is
+  written in its notes. The other record is then removed, and its number still finds the
+  plant. Throw away a label made for the removed record: its code no longer works.
+- **Separate plants that arrived together: make one accession.** This is the merging of
+  accessions described above; afterwards you are back on Spring cleaning.
+- **Different plants:** do nothing. They are listed again next time.
+
+Plants not yet found (*Unknown*) are left out, since nobody can say yet whether they are
+second records.
+
+**Names and sources spelled nearly alike** differ by a letter or two, or only by capitals,
+spaces and punctuation. If a pair is one name, choose *Call them all …* for the right
+spelling: *Edit* opens with the name filled in for every plant of the other spelling;
+check it and save. If a pair is one source, choose *One source: merge* and say which to
+keep. If they are two, leave them.
+
+**Records with no plants** are accessions that no plant belongs to, and names and sources
+that no plant has. A plant that died or has not been found still counts as a plant. Those
+with notes start unticked. Untick any you want to keep, choose *Delete the ticked*, and a
+page lists them before they are deleted.
+
 ### Clearing out records nothing uses
 
-In *Edit records*, the lists of accessions, sources, names (*Taxa*), families and locations
-have a filter, **By use → Not in use**. Tick the records to remove, choose *Delete selected* above
-the list and press *Go*; a page asks before they are deleted. Do the accessions first: a
-source or a name counts as used while an accession has it, even one with no plants.
+Spring cleaning, above, does this for accessions, names and sources. For families and
+locations, and to look at one list on its own: in *Edit records*, the lists of accessions,
+sources, names (*Taxa*), families and locations have a filter, **By use → Not in use**.
+Tick the records to remove, choose *Delete selected* above the list and press *Go*; a page
+asks before they are deleted. Do the accessions first: a source or a name counts as used
+while an accession has it, even one with no plants.
 
 Deleting is for a Manager.
 
@@ -472,6 +507,9 @@ under *More*.
 - **Download all plants as CSV** is a spreadsheet of every plant, including those that
   have died or left the collection; its *Status* column says which is which. It has
   values only if your login may see them.
+- **Spring cleaning** looks for plants recorded twice, names and sources spelled two
+  ways, and records with no plants. See *Spring cleaning* under *Editing a plant*. Only
+  a Manager sees it.
 - **Change password** changes the password of the login you are using.
 
 ## Logins for other people
@@ -516,6 +554,8 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |
 | `collection/templates/collection/_header.html`, `_header.css` | The top bar of every page, Edit records included, and its styles |
+| `collection/spring_cleaning.py` | Spring cleaning: what it looks for, and its pages |
+| `collection/merging.py` | The rules for merging sources and accessions, moving plants, and keeping one record of a plant recorded twice |
 | `collection/tests.py` | Automated checks |
 
 ## After changing the data model

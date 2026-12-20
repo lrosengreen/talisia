@@ -1,0 +1,63 @@
+{% extends "collection/base.html" %}
+{% block title %}One plant, recorded twice · Talisia{% endblock %}
+{% block content %}
+{# Asks which record of a plant entered more than once to keep. The rules are fold_plants in merging.py. #}
+<p class="muted"><a href="{% url 'spring_cleaning' %}">← Spring cleaning</a></p>
+<h1>One plant, recorded {% if several %}more than once{% else %}twice{% endif %}?</h1>
+<p>
+  {% include "collection/_name.html" with taxon=taxon %}.
+  Choose the record to keep{% if several %}, and tick the others that are the same plant{% endif %}.
+  Keep the one whose label is on the plant.
+</p>
+{% if error %}<ul class="msgs"><li class="error">{{ error }}</li></ul>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {% for plant in plants %}<input type="hidden" name="plant" value="{{ plant.pk }}">{% endfor %}
+  <div class="scroll">
+  <table>
+    <thead><tr>
+      <th>Keep</th>{% if several %}<th>Same plant</th>{% endif %}
+      <th>Number</th><th>Old number</th><th>Acquired</th><th>Place</th><th>Status</th><th>Label</th>
+      <th class="num">Photos</th><th class="num">History</th>
+    </tr></thead>
+    <tbody>
+    {% for plant in plants %}
+    <tr>
+      <td><input type="radio" name="keep" value="{{ plant.pk }}" aria-label="Keep {{ plant.number }}" required{% if plant.pk|stringformat:"s" == kept %} checked{% endif %}></td>
+      {% if several %}<td><input type="checkbox" name="same" value="{{ plant.pk }}" aria-label="{{ plant.number }} is the same plant"{% if plant.pk|stringformat:"s" in same %} checked{% endif %}></td>{% endif %}
+      <td><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a></td>
+      <td>{{ plant.legacy_number|default:"–" }}</td>
+      <td>{{ plant.accession.date_acquired|default:"–" }}</td>
+      <td>{% if plant.location %}{{ plant.location.path }}{% else %}–{% endif %}</td>
+      <td>{{ plant.get_status_display }}{% if plant.last_checked %}<span class="muted">, checked {{ plant.last_checked }}</span>{% endif %}</td>
+      <td>{% if plant.label_exported_on %}made {{ plant.label_exported_on|date }}{% else %}not made{% endif %}</td>
+      <td class="num">{{ plant.photo_count }}</td>
+      <td class="num">{{ plant.event_count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="panel found unsure">
+    <strong>This cannot be undone.</strong>
+    <ul>
+      <li>The record you keep stays as it is, with its number and its label.</li>
+      <li>Where it has a blank, the blank is filled from the other record: old number, place, value, a job to do.
+        An old number of the other that it does not carry is written in its notes.</li>
+      <li>The photos, the history and the notes of the other record become its own.</li>
+      <li>The other record is then removed. Its number still finds the plant, and is not given to another.</li>
+      <li>If that leaves its accession with no plant, the accession is removed too, and what it says that the
+        accession kept leaves blank (date, source, notes) is carried over.</li>
+      <li>A label made for the removed record is to be thrown away: its code no longer opens the plant.</li>
+    </ul>
+  </div>
+  <div class="actions">
+    <button class="act danger">Keep one record</button>
+    <a href="{% url 'spring_cleaning' %}" style="padding:10px 8px">Cancel</a>
+  </div>
+</form>
+<p class="muted">
+  If these are separate plants that arrived together, go back and choose that instead: both are then kept, in one accession.
+</p>
+{% endblock %}

@@ -5,10 +5,12 @@ from django.contrib.admin import helpers
 from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.formats import date_format
 from django.utils.html import format_html, format_html_join
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from . import choices, merging
 from .logins import LoginForm
@@ -73,6 +75,9 @@ class Merging:
     which to keep; the others are folded into it and removed. It takes the right to
     delete as well as to change, since records disappear. What is shown and what
     merging does is said by each list that uses this; the rules are in merging.py.
+
+    Spring cleaning sends its pairs here too, ticked already, and is returned to when
+    the merging is done or given up: the page it came from travels along as `next`.
     """
 
     actions = ["merge"]
@@ -98,10 +103,14 @@ class Merging:
     @admin.action(description="Merge selected %(verbose_name_plural)s", permissions=["merge"])
     def merge(self, request, queryset):
         records = list(queryset)
+        back = request.POST.get("next", "")
+        if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            back = ""  # only ever a page of this site
+        done_with = HttpResponseRedirect(back) if back else None  # None: back to the list
         refused = "Tick two or more to merge them." if len(records) < 2 else self.merge_refused(records)
         if refused:
             self.message_user(request, refused, messages.ERROR)
-            return None
+            return done_with
         keep = next((record for record in records if str(record.pk) == request.POST.get("keep")), None)
         if keep:
             others = [record for record in records if record != keep]
@@ -109,7 +118,7 @@ class Merging:
             done = self.merge_records(request, keep, others)
             self.log_change(request, keep, f"Merged with {names}.")
             self.message_user(request, done, messages.SUCCESS)
-            return None
+            return done_with
         rows = [(record, *self.merge_row(record)) for record in records]
         return TemplateResponse(request, "admin/collection/merge.html", {
             **self.admin_site.each_context(request),
@@ -120,6 +129,7 @@ class Merging:
             "offered": max(rows, key=lambda row: row[2])[0],  # of equals, the first in the list
             "explained": self.merge_explained,
             "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            "back": back,
         })
 
 

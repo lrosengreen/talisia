@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import first_inventory, views
+from . import first_inventory, spring_cleaning, views
 
 # Served under /collection/ (see config/urls.py).
 urlpatterns = [
@@ -33,4 +33,7 @@ urlpatterns = [
     path("cards/print/<uuid:pk>/", views.cards_print, name="card_print"),
     path("conservation/", views.conservation_page, name="conservation"),
     path("utilities/", views.utilities, name="utilities"),
+    path("utilities/spring-cleaning/", spring_cleaning.page, name="spring_cleaning"),
+    path("utilities/spring-cleaning/one-plant/", spring_cleaning.one_plant, name="one_plant"),
+    path("utilities/spring-cleaning/delete/", spring_cleaning.delete_unused, name="delete_unused"),
 ]

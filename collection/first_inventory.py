@@ -51,7 +51,7 @@ from django.utils.formats import date_format
 
 from . import importer, photos
 from .forms import AddPlantForm, suggestions, use_label
-from .models import Event, Location, Plant, Subcollection, Taxon, one_line
+from .models import ALSO, Event, Location, Plant, Subcollection, Taxon, one_line
 
 KEPT = 30  # how many of the latest entries the page shows, and can undo
 SHOWN = 6  # how many rows of a list are offered for one name
@@ -86,7 +86,6 @@ def matches(plants, typed):
 # AB2 and so on, with the columns of a spreadsheet that could be imported and the bare
 # number in its number column.
 LIST_FILES = "old-numbers-"
-ALSO = "Also carried the old number"  # how a plant's notes say it had a second one
 _lists = {}  # file -> (when it was last changed, its rows by number as typed)
 
 

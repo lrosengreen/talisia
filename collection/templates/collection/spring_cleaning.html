@@ -1,0 +1,161 @@
+{% extends "collection/base.html" %}
+{% block title %}Spring cleaning · Talisia{% endblock %}
+{% block content %}
+{# What spring_cleaning.py found, each with the way to put it right. Nothing is changed from this page itself. #}
+<style>
+  .cleaning td.differs { font-weight: 600; }
+  .cleaning .panel table { margin: 8px 0 12px; }
+  .cleaning .pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
+  .cleaning .pair + .pair { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .cleaning .unused { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; }
+  .cleaning .unused label { display: block; padding: 5px 0; }
+  .cleaning .unused input { width: auto; margin-right: 6px; }
+</style>
+<div class="cleaning">
+<p class="muted"><a href="{% url 'utilities' %}">← Utilities</a></p>
+<h1>Spring cleaning</h1>
+<p>
+  Looked through {{ plants }} plant{{ plants|pluralize }} in {{ accessions }} accession{{ accessions|pluralize }} just now:
+  {{ twice|length }} group{{ twice|length|pluralize }} of plants that may be recorded twice,
+  {{ alike_count }} pair{{ alike_count|pluralize }} spelled nearly alike,
+  {{ unused_count }} record{{ unused_count|pluralize }} with no plants.
+  <span class="muted">Nothing is changed until you choose it, on a page that says what will happen.</span>
+</p>
+
+<h2 id="twice">Plants that may be recorded twice</h2>
+<p class="muted">
+  Plants of one name, in different accessions, with the same date acquired or the same old number.
+  Where they differ is in bold. If they are simply different plants, leave them: they are listed again next time.
+  {% if left_out %}Left out: {{ left_out }} plant{{ left_out|pluralize }} not yet found (Unknown).{% endif %}
+</p>
+{% for group in twice %}
+<div class="panel">
+  <div>
+    <strong>{% include "collection/_name.html" with taxon=group.taxon %}</strong>
+    <span class="muted">· {{ group.why }}{% if group.date %} · acquired {{ group.date }}{% endif %}{% if group.source %} · from {{ group.source }}{% endif %}</span>
+  </div>
+  <div class="scroll">
+  <table>
+    <thead><tr>
+      <th>Number</th><th>Old number</th>
+      {% if group.differs.date %}<th>Acquired</th>{% endif %}{% if group.differs.source %}<th>Source</th>{% endif %}
+      <th>Place</th><th>Status</th><th>Entered</th><th class="num">Photos</th><th class="num">History</th>
+    </tr></thead>
+    <tbody>
+    {% for plant in group.plants %}
+    <tr>
+      <td><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a></td>
+      <td{% if group.differs.old %} class="differs"{% endif %}>{{ plant.legacy_number|default:"–" }}</td>
+      {% if group.differs.date %}<td class="differs">{{ plant.accession.date_acquired|default:"–" }}</td>{% endif %}
+      {% if group.differs.source %}<td class="differs">{{ plant.accession.source|default:"–" }}</td>{% endif %}
+      <td{% if group.differs.place %} class="differs"{% endif %}>{% if plant.location %}{{ plant.location.path }}{% else %}–{% endif %}</td>
+      <td{% if group.differs.status %} class="differs"{% endif %}>{{ plant.get_status_display }}{% if plant.last_checked %}<span class="muted" style="font-weight:400">, checked {{ plant.last_checked }}</span>{% endif %}</td>
+      <td>{{ plant.created|date }}</td>
+      <td class="num">{{ plant.photo_count }}</td>
+      <td class="num">{{ plant.event_count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if group.not_found %}<p class="muted">Not shown: {{ group.not_found }} plant{{ group.not_found|pluralize }} of these accessions not yet found.</p>{% endif %}
+  <div class="actions">
+    <form method="get" action="{% url 'one_plant' %}">
+      {% for plant in group.plants %}<input type="hidden" name="plant" value="{{ plant.pk }}">{% endfor %}
+      <button class="act">One plant, recorded twice: keep one record…</button>
+    </form>
+    <form method="post" action="{{ merge_accessions }}">{% csrf_token %}
+      <input type="hidden" name="action" value="merge">
+      <input type="hidden" name="next" value="{% url 'spring_cleaning' %}">
+      {% for accession in group.accessions %}<input type="hidden" name="_selected_action" value="{{ accession }}">{% endfor %}
+      <button class="act">Separate plants that arrived together: make one accession…</button>
+    </form>
+  </div>
+</div>
+{% empty %}
+<div class="panel">None found.</div>
+{% endfor %}
+
+<h2 id="alike">Names and sources spelled nearly alike</h2>
+<p class="muted">
+  The same but for a letter or two, or for capitals, spaces and punctuation. Two spellings of one name keep
+  its plants apart, here and in every list. If a pair is in fact two names, leave it.
+</p>
+{% if names or sources %}
+<div class="panel">
+  {% for pair in names %}
+  <div class="pair">
+    <div>
+      <div>{% include "collection/_name.html" with taxon=pair.one %} <span class="muted">· {{ pair.one.plant_count }} plant{{ pair.one.plant_count|pluralize }}</span></div>
+      <div>{% include "collection/_name.html" with taxon=pair.other %} <span class="muted">· {{ pair.other.plant_count }} plant{{ pair.other.plant_count|pluralize }}</span></div>
+    </div>
+    <div>
+      {% if pair.use_one %}<div><a href="{{ pair.use_one }}">Call them all {{ pair.one.full_name }}…</a></div>{% endif %}
+      {% if pair.use_other %}<div><a href="{{ pair.use_other }}">Call them all {{ pair.other.full_name }}…</a></div>{% endif %}
+      {% if not pair.one.plant_count or not pair.other.plant_count %}<div class="muted">The one with no plants can be deleted below.</div>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  {% for pair in sources %}
+  <div class="pair">
+    <div>
+      <div>{{ pair.one.name }} <span class="muted">· source of {{ pair.one.accession_count }} accession{{ pair.one.accession_count|pluralize }}</span></div>
+      <div>{{ pair.other.name }} <span class="muted">· source of {{ pair.other.accession_count }} accession{{ pair.other.accession_count|pluralize }}</span></div>
+    </div>
+    <form method="post" action="{{ merge_sources }}">{% csrf_token %}
+      <input type="hidden" name="action" value="merge">
+      <input type="hidden" name="next" value="{% url 'spring_cleaning' %}">
+      <input type="hidden" name="_selected_action" value="{{ pair.one.pk }}">
+      <input type="hidden" name="_selected_action" value="{{ pair.other.pk }}">
+      <button class="act">One source: merge…</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel">None found.</div>
+{% endif %}
+
+<h2 id="no-plants">Records with no plants</h2>
+<p class="muted">
+  Accessions that no plant belongs to, and names and sources that no plant has. A plant that died, left the
+  collection or has not been found yet still counts as a plant. Those with notes start unticked.
+</p>
+{% if unused_count %}
+<form method="get" action="{% url 'delete_unused' %}" class="panel">
+  <div class="unused">
+    {% if unused.accessions %}
+    <div>
+      <strong>Accessions · {{ unused.accessions|length }}</strong>
+      {% for row in unused.accessions %}
+      <label><input type="checkbox" name="accessions" value="{{ row.record.pk }}"{% if row.ticked %} checked{% endif %}>{{ row.record.number }}
+        <span class="muted">· {{ row.record.taxon.full_name }}{% if row.said %} · {{ row.said }}{% endif %}</span></label>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if unused.names %}
+    <div>
+      <strong>Names · {{ unused.names|length }}</strong>
+      {% for row in unused.names %}
+      <label><input type="checkbox" name="names" value="{{ row.record.pk }}"{% if row.ticked %} checked{% endif %}>{% include "collection/_name.html" with taxon=row.record %}
+        {% if row.said %}<span class="muted">· {{ row.said }}</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if unused.sources %}
+    <div>
+      <strong>Sources · {{ unused.sources|length }}</strong>
+      {% for row in unused.sources %}
+      <label><input type="checkbox" name="sources" value="{{ row.record.pk }}"{% if row.ticked %} checked{% endif %}>{{ row.record.name }}
+        {% if row.said %}<span class="muted">· {{ row.said }}</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="actions" style="margin-top:10px"><button class="act danger">Delete the ticked…</button></div>
+</form>
+{% else %}
+<div class="panel">None found.</div>
+{% endif %}
+</div>
+{% endblock %}

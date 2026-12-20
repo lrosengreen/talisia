@@ -14,6 +14,10 @@ Not yet a version of its own.
   as CSV* and *Change password*.
 - **The CSV download is always every plant,** including those that have died or left the
   collection. The Plants list no longer has a download of its own.
+- **Spring cleaning**, on Utilities for a Manager, looks through the whole collection for
+  plants that may be recorded twice, names and sources spelled nearly alike, and records
+  with no plants. Two records of one plant can be made one, keeping the old numbers,
+  photos and history of both. Plants not yet found are left out.
 - **Removed: *Label file for these*** on the Plants list. Label files are made on the
   Labels page. To print a plant's label again, choose *Needs a new label* on its page.
 

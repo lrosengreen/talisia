@@ -29,7 +29,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import ai, checklist, choices, conservation, first_inventory, label_reader, photos, visitor_photos
+from . import (
+    ai, checklist, choices, conservation, first_inventory, label_reader, photos, spring_cleaning, visitor_photos,
+)
 from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
     probably_here, suggestions, tidy_name, use_label,
@@ -425,8 +427,10 @@ def not_found(request, exception=None):
 @login_required
 def utilities(request):
     """What is needed now and then, kept out of the top bar: the way into Edit records,
-    the whole collection as a spreadsheet, and changing one's password."""
-    return render(request, "collection/utilities.html")
+    the whole collection as a spreadsheet, spring cleaning, and changing one's password."""
+    return render(request, "collection/utilities.html", {
+        "may_clean": request.user.has_perms(spring_cleaning.NEEDED),
+    })
 
 
 def _breakdown(plants, field):
@@ -1158,6 +1162,8 @@ def edit_plant(request, pk):
     elif request.GET.get("name") and options["may_name"]:
         # A link from the name check: "Use the accepted name", or a similar spelling.
         data = {**EditPlantForm.values_of(plant)}
+        if request.GET.get("scope") == "all":
+            data["rename_scope"] = "all"  # from Spring cleaning: one name spelled two ways
         found = _checked_name(data, tidy_name(request.GET["name"]))
         form = EditPlantForm(initial=data, **options)
     else:

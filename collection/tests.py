@@ -16,7 +16,7 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 from django.utils import timezone
 
-from . import ai, checklist, conservation, label_reader, logins
+from . import ai, checklist, conservation, label_reader, logins, merging, spring_cleaning
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
 from .models import (
@@ -6121,3 +6121,366 @@ class ImportDescriptionsTests(TestCase):
         self.addCleanup(os.unlink, handle.name)
         with self.assertRaises(CommandError):
             call_command("import_descriptions", handle.name, stdout=io.StringIO())
+
+
+class SpringCleaningTests(TestCase):
+    """Utilities → Spring cleaning looks through the collection for plants recorded twice,
+    names and sources spelled two ways, and records with no plants."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.worker = user_with("worker", "add_plant", "change_plant", "change_accession", "change_taxon")
+        cls.nursery = Source.objects.create(name="Kawamoto Orchids")
+        cls.bench = Location.objects.create(name="Bench 1", kind="bench")
+        cls.orchid = Taxon.objects.create(full_name="Coelogyne cristata", botanical_name="Coelogyne cristata")
+        cls.fern = Taxon.objects.create(full_name="Platycerium ridleyi", botanical_name="Platycerium ridleyi")
+        arrived = date(2017, 5, 3)
+        # One orchid, on two old lists under two old numbers.
+        cls.first = Accession.objects.create(year=2017, taxon=cls.orchid, source=cls.nursery, date_acquired=arrived)
+        cls.second = Accession.objects.create(year=2017, taxon=cls.orchid, source=cls.nursery, date_acquired=arrived)
+        cls.a = Plant.objects.create(accession=cls.first, legacy_number="800", location=cls.bench)
+        cls.b = Plant.objects.create(accession=cls.second, legacy_number="2020-198")
+        # A fern nobody takes for another.
+        cls.lone = Plant.objects.create(accession=Accession.objects.create(year=2018, taxon=cls.fern))
+        cls.page = reverse("spring_cleaning")
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+
+    def groups(self):
+        return [[plant.number for plant in group["plants"]] for group in spring_cleaning.recorded_twice()]
+
+    def another(self, taxon=None, plants=1, **details):
+        accession = Accession.objects.create(year=2019, taxon=taxon or self.fern, **details)
+        return [Plant.objects.create(accession=accession) for _ in range(plants)]
+
+    # Who it is for
+
+    def test_it_is_on_utilities_for_those_who_may_merge_and_delete(self):
+        link = f'href="{self.page}"'
+        self.assertContains(self.client.get(reverse("utilities")), link)
+        self.client.force_login(self.worker)
+        self.assertNotContains(self.client.get(reverse("utilities")), link)
+        for address in (self.page, reverse("one_plant"), reverse("delete_unused")):
+            self.assertEqual(self.client.get(address).status_code, 403)
+        asked = {"plant": [self.a.pk, self.b.pk], "keep": self.a.pk}
+        self.assertEqual(self.client.post(reverse("one_plant"), asked).status_code, 403)
+        self.assertEqual(Plant.objects.count(), 3)
+
+    # Plants that may be recorded twice
+
+    def test_plants_of_one_name_acquired_on_one_day_are_listed_together(self):
+        self.assertEqual(self.groups(), [[self.a.number, self.b.number]])
+        group = spring_cleaning.recorded_twice()[0]
+        self.assertEqual((group["why"], group["date"], group["source"]), ("the same date acquired", date(2017, 5, 3), self.nursery))
+        self.assertEqual(group["differs"], {"date": False, "source": False, "old": True, "place": True, "status": False})
+
+    def test_so_are_plants_of_one_name_with_one_old_number_however_it_was_typed(self):
+        one, = self.another(date_acquired=date(2019, 1, 1))
+        two, = self.another()
+        Plant.objects.filter(pk=one.pk).update(legacy_number="AB 12")
+        Plant.objects.filter(pk=two.pk).update(legacy_number="ab-12")
+        group = spring_cleaning.recorded_twice()[1]
+        self.assertEqual([plant.number for plant in group["plants"]], [one.number, two.number])
+        self.assertEqual(group["why"], "the same old number")
+        self.assertTrue(group["differs"]["date"])
+        self.assertFalse(group["differs"]["old"])
+
+    def test_the_same_old_number_under_another_name_is_not_a_second_record(self):
+        Plant.objects.filter(pk=self.lone.pk).update(legacy_number="800")
+        self.assertEqual(self.groups(), [[self.a.number, self.b.number]])
+
+    def test_plants_of_one_accession_are_not_listed_since_they_arrived_together(self):
+        self.another(plants=2, date_acquired=date(2019, 1, 1))
+        self.assertEqual(self.groups(), [[self.a.number, self.b.number]])
+
+    def test_a_plant_not_yet_found_is_left_out(self):
+        Plant.objects.filter(pk=self.b.pk).update(status="unknown")
+        self.assertEqual(self.groups(), [])
+        page = self.client.get(self.page)
+        self.assertContains(page, "Left out: 1 plant not yet found (Unknown).")
+        self.assertNotContains(page, self.b.number)
+        # One that died is still a record that may be a second one.
+        Plant.objects.filter(pk=self.b.pk).update(status="dead")
+        self.assertEqual(self.groups(), [[self.a.number, self.b.number]])
+
+    def test_a_group_says_how_many_of_its_plants_were_left_out(self):
+        extra = Plant.objects.create(accession=self.second, status="unknown")
+        self.assertEqual(spring_cleaning.recorded_twice()[0]["not_found"], 1)
+        page = self.client.get(self.page)
+        self.assertContains(page, "Not shown: 1 plant of these accessions not yet found.")
+        self.assertNotContains(page, extra.number)
+
+    def test_accessions_that_share_one_are_one_group(self):
+        third, = self.another(taxon=self.orchid)
+        Plant.objects.filter(pk=third.pk).update(legacy_number="800")
+        self.assertEqual(self.groups(), [[self.a.number, self.b.number, third.number]])
+        self.assertEqual(spring_cleaning.recorded_twice()[0]["why"], "the same date acquired and the same old number")
+
+    def test_the_page_shows_them_side_by_side_with_both_ways_to_put_them_right(self):
+        page = self.client.get(self.page)
+        for said in (
+            "1 group of plants that may be recorded twice", "0 pairs spelled nearly alike", "0 records with no plants",
+            "<i>Coelogyne cristata</i>", "the same date acquired",
+            "from Kawamoto Orchids", f'<a href="{self.a.get_absolute_url()}">{self.a.number}</a>',
+            '<td class="differs">800</td>', '<td class="differs">2020-198</td>',
+            f'<input type="hidden" name="plant" value="{self.b.pk}">',
+            f'<input type="hidden" name="_selected_action" value="{self.second.pk}">',
+            f'<input type="hidden" name="next" value="{self.page}">',
+            "One plant, recorded twice: keep one record", "Separate plants that arrived together: make one accession",
+        ):
+            self.assertContains(page, said)
+        self.assertNotContains(page, self.lone.number)
+        self.assertNotContains(page, "<th>Acquired</th>")  # the same for both, so said once above the table
+
+    # One plant, recorded twice
+
+    def test_keeping_one_record_asks_which_and_changes_nothing_yet(self):
+        asked = {"plant": [self.a.pk, self.b.pk]}
+        page = self.client.get(reverse("one_plant"), asked)
+        for said in ("One plant, recorded twice?", "This cannot be undone.", self.a.number, self.b.number,
+                     "Keep the one whose label is on the plant.", "not made"):
+            self.assertContains(page, said)
+        self.assertNotContains(page, " checked>")  # neither is offered: which label is on the plant is for a person to say
+        self.assertNotContains(page, "Same plant")
+        again = self.client.post(reverse("one_plant"), asked)
+        self.assertContains(again, "Choose the record to keep.")
+        self.assertEqual(Plant.objects.count(), 3)
+
+    def test_the_record_kept_takes_what_the_other_had(self):
+        Plant.objects.filter(pk=self.a.pk).update(notes="Mounted on cork.", label_exported_on=moment(2026, 1, 5))
+        Plant.objects.filter(pk=self.b.pk).update(
+            notes="Flowers in March.", value=Decimal("40"), value_basis="purchase", todo="Repot",
+            last_checked=date(2026, 12, 9), last_check_result="present",
+        )
+        line = self.b.events.create(date=date(2026, 12, 9), kind="check", result="present")
+        Accession.objects.filter(pk=self.second.pk).update(received_as="division", notes="From the spring sale.")
+        was, gone = self.b.number, self.second.number
+        done = self.client.post(reverse("one_plant"), {"plant": [self.a.pk, self.b.pk], "keep": self.a.pk}, follow=True)
+        self.assertRedirects(done, self.page)
+        self.assertContains(done, f"{was} was folded into {self.a.number}, which is kept. Removed with it: accession {gone}.")
+        kept = Plant.objects.get(pk=self.a.pk)
+        self.assertFalse(Plant.objects.filter(pk=self.b.pk).exists())
+        self.assertFalse(Accession.objects.filter(pk=self.second.pk).exists())
+        self.assertEqual((kept.number, kept.legacy_number, kept.location), (self.a.number, "800", self.bench))
+        self.assertEqual(kept.label_exported_on, moment(2026, 1, 5))  # its label still says its number
+        self.assertEqual(kept.notes, "Mounted on cork.\nAlso carried the old number 2020-198.\nFlowers in March.")
+        self.assertEqual((kept.value, kept.value_basis, kept.todo), (Decimal("40"), "purchase", "Repot"))
+        self.assertEqual((kept.last_checked, kept.last_check_result), (date(2026, 12, 9), "present"))
+        self.assertEqual(kept.former_numbers, was)
+        self.assertEqual(Event.objects.get(pk=line.pk).plant, kept)
+        self.assertEqual(
+            kept.events.get(kind="note").note, f"{was} was a second record of this plant, and was folded into this one."
+        )
+        self.assertEqual((kept.accession.received_as, kept.accession.notes), ("division", "From the spring sale."))
+        # The number that is gone still finds the plant, and is not given out again.
+        self.assertContains(self.client.get(reverse("plant_list"), {"q": was, "status": "all"}), self.a.number)
+        self.assertEqual(Accession.objects.create(year=2017, taxon=self.fern).serial, self.second.serial + 1)
+        self.assertEqual(spring_cleaning.recorded_twice(), [])
+
+    def test_the_record_kept_takes_the_old_number_and_place_it_lacks(self):
+        Plant.objects.filter(pk=self.b.pk).update(legacy_number="")
+        merging.fold_plants(Plant.objects.get(pk=self.b.pk), [self.a])
+        kept = Plant.objects.get(pk=self.b.pk)
+        self.assertEqual((kept.legacy_number, kept.location, kept.notes), ("800", self.bench, ""))
+        self.assertFalse(Accession.objects.filter(pk=self.first.pk).exists())
+
+    def test_the_same_old_number_typed_two_ways_is_not_written_twice(self):
+        Plant.objects.filter(pk=self.b.pk).update(legacy_number="0800")
+        Plant.objects.filter(pk=self.a.pk).update(legacy_number="08 00")
+        merging.fold_plants(Plant.objects.get(pk=self.a.pk), [Plant.objects.get(pk=self.b.pk)])
+        self.assertEqual(Plant.objects.get(pk=self.a.pk).notes, "")
+
+    def test_photos_go_to_the_record_kept_with_their_files(self):
+        from . import photos
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(MEDIA_ROOT=folder.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        photo = photos.add(self.b, camera_photo(size=(800, 600)))
+        self.client.post(reverse("one_plant"), {"plant": [self.a.pk, self.b.pk], "keep": self.a.pk})
+        photo = Photo.objects.get(pk=photo.pk)
+        self.assertEqual(photo.plant, self.a)
+        self.assertTrue(photo.image.storage.exists(photo.image.name))
+        self.assertTrue(photo.small.storage.exists(photo.small.name))
+        self.assertEqual(self.client.get(reverse("photo_file", args=[photo.pk, "small"])).status_code, 200)
+
+    def test_with_more_than_two_only_the_ticked_are_the_same_plant(self):
+        twin = Plant.objects.create(accession=self.second, legacy_number="2020-199")
+        asked = {"plant": [self.a.pk, self.b.pk, twin.pk]}
+        self.assertContains(self.client.get(reverse("one_plant"), asked), "Same plant")
+        none = self.client.post(reverse("one_plant"), {**asked, "keep": self.a.pk})
+        self.assertContains(none, "Tick the records that are the same plant as the one you keep.")
+        self.assertEqual(Plant.objects.count(), 4)
+        done = self.client.post(reverse("one_plant"), {**asked, "keep": self.a.pk, "same": [self.a.pk, self.b.pk]}, follow=True)
+        self.assertContains(done, f"{self.b.number} was folded into {self.a.number}, which is kept.")
+        self.assertNotContains(done, "Removed with it")
+        # The accession keeps its other plant, and that plant's letter is not given to another.
+        self.assertEqual(list(self.second.plants.all()), [twin])
+        self.assertEqual(Plant.objects.create(accession=self.second).number, f"{self.second.number}/C")
+
+    def test_records_under_different_names_are_never_folded(self):
+        with self.assertRaises(ValueError):
+            merging.fold_plants(self.a, [self.lone])
+        gone = self.client.get(reverse("one_plant"), {"plant": [self.a.pk, self.lone.pk]}, follow=True)
+        self.assertRedirects(gone, self.page)
+        self.assertContains(gone, "Those records are no longer there to be compared.")
+        for asked in ({"plant": [self.a.pk]}, {"plant": ["not-a-plant", self.a.pk]}, {}):
+            self.assertRedirects(self.client.get(reverse("one_plant"), asked), self.page)
+
+    def test_what_was_removed_is_listed_under_recent_actions(self):
+        from django.contrib.admin.models import DELETION, LogEntry
+        was = self.b.number
+        self.client.post(reverse("one_plant"), {"plant": [self.a.pk, self.b.pk], "keep": self.a.pk})
+        self.assertEqual(LogEntry.objects.get(action_flag=DELETION).object_repr, was)
+
+    # Separate plants that arrived together
+
+    def test_making_one_accession_is_the_merge_of_edit_records_and_comes_back(self):
+        merge = reverse("admin:collection_accession_changelist")
+        asked = {"action": "merge", "_selected_action": [str(self.first.pk), str(self.second.pk)], "next": self.page}
+        page = self.client.post(merge, asked)
+        self.assertContains(page, "Which one is to be kept?")
+        self.assertContains(page, f'<input type="hidden" name="next" value="{self.page}">')
+        self.assertContains(page, f'<a href="{self.page}" class="closelink">Cancel</a>')
+        self.assertEqual(Accession.objects.count(), 3)
+        done = self.client.post(merge, {**asked, "keep": str(self.first.pk)}, follow=True)
+        self.assertRedirects(done, self.page)
+        self.assertContains(done, f"{self.second.number} merged into {self.first.number}.")
+        self.assertEqual(Plant.objects.get(pk=self.b.pk).number, f"{self.first.number}/B")
+        self.assertEqual(spring_cleaning.recorded_twice(), [])
+
+    def test_merging_only_ever_returns_to_a_page_of_this_site(self):
+        merge = reverse("admin:collection_accession_changelist")
+        asked = {
+            "action": "merge", "_selected_action": [str(self.first.pk), str(self.second.pk)],
+            "next": "https://elsewhere.example/", "keep": str(self.first.pk),
+        }
+        self.assertRedirects(self.client.post(merge, asked), merge)
+
+    # Spelled nearly alike
+
+    def test_letters_apart(self):
+        for one, other, apart in (
+            ("ionantha", "ionantha", 0), ("ionantha", "ionanta", 1), ("ionantha", "ionnatha", 2),
+            ("cristata", "cristatum", 2), ("striata", "striatula", 2), ("alba", "rubra", 3), ("a", "abcdef", 3),
+        ):
+            self.assertEqual(spring_cleaning.letters_apart(one, other), apart, (one, other))
+
+    def test_names_a_letter_or_two_apart_are_listed_as_a_pair(self):
+        right = Taxon.objects.create(full_name="Tillandsia ionantha")
+        wrong = Taxon.objects.create(full_name="Tilandsia ionantha")
+        quoted = Taxon.objects.create(full_name="Tillandsia ionantha 'Fuego'")
+        Taxon.objects.create(full_name="Tillandsia ionantha  Fuego")   # the same but for its marks and spaces
+        for name in ("Aloe alba", "Aloe alta", "Hoya sp. 1", "Hoya sp. 2", "Tillandsia stricta"):
+            Taxon.objects.create(full_name=name)  # short words, figures, and another species: not look-alikes
+        plant, = self.another(taxon=wrong)
+        self.another(taxon=wrong)
+        pairs = spring_cleaning.names_alike()
+        self.assertEqual(
+            [(pair["one"].full_name, pair["other"].full_name) for pair in pairs],
+            [("Tilandsia ionantha", "Tillandsia ionantha"), ("Tillandsia ionantha  Fuego", "Tillandsia ionantha 'Fuego'")],
+        )
+        # Only the misspelled one has a plant, so only it can be renamed, from that plant's Edit page.
+        self.assertEqual(pairs[0]["use_one"], "")
+        self.assertTrue(pairs[0]["use_other"].startswith(reverse("edit_plant", args=[plant.pk]) + "?name=Tillandsia+ionantha&scope=all"))
+        page = self.client.get(self.page)
+        self.assertContains(page, "Call them all Tillandsia ionantha…")
+        self.assertContains(page, "The one with no plants can be deleted below.")
+        self.assertNotContains(page, "Call them all Tilandsia ionantha…")
+        edit = self.client.get(pairs[0]["use_other"])
+        self.assertContains(edit, 'name="rename_scope" value="all" style="width:auto" checked')
+        self.assertContains(edit, f'name="next" value="{self.page}"')
+        self.assertEqual((right.full_name, quoted.full_name), ("Tillandsia ionantha", "Tillandsia ionantha 'Fuego'"))
+
+    def test_sources_spelled_nearly_alike_are_merged_as_in_edit_records(self):
+        typo = Source.objects.create(name="Kawamoto Orchid")
+        marks = Source.objects.create(name="kawamoto-orchids")
+        for name in ("Sale 2019", "Sale 2020", "UCB", "UCD"):
+            Source.objects.create(name=name)
+        pairs = {frozenset((pair["one"].name, pair["other"].name)) for pair in spring_cleaning.sources_alike()}
+        self.assertEqual(pairs, {
+            frozenset(("Kawamoto Orchids", "Kawamoto Orchid")), frozenset(("Kawamoto Orchids", "kawamoto-orchids")),
+            frozenset(("Kawamoto Orchid", "kawamoto-orchids")),
+        })
+        page = self.client.get(self.page)
+        self.assertContains(page, "One source: merge…")
+        self.assertContains(page, "3 pairs spelled nearly alike")
+        merge = reverse("admin:collection_source_changelist")
+        asked = {"action": "merge", "_selected_action": [str(self.nursery.pk), str(typo.pk)], "next": self.page}
+        self.assertContains(self.client.post(merge, asked), "Which one is to be kept?")
+        self.assertRedirects(self.client.post(merge, {**asked, "keep": str(self.nursery.pk)}), self.page)
+        self.assertFalse(Source.objects.filter(pk=typo.pk).exists())
+        self.assertTrue(Source.objects.filter(pk=marks.pk).exists())
+
+    # Records with no plants
+
+    def unused(self):
+        return {
+            kind: [(str(row["record"]), row["ticked"], row["said"]) for row in rows]
+            for kind, rows in spring_cleaning.no_plants().items()
+        }
+
+    def test_accessions_names_and_sources_that_no_plant_uses_are_listed(self):
+        self.assertEqual(self.unused(), {"accessions": [], "names": [], "sources": []})
+        moss = Taxon.objects.create(full_name="Tillandsia usneoides")
+        cycad = Taxon.objects.create(full_name="Zamia furfuracea", care_notes="Keep dry in winter.")
+        Source.objects.create(name="Plant sale", notes="Every April.")
+        empty = Accession.objects.create(year=2020, taxon=moss, source=Source.objects.create(name="A neighbour"))
+        noted = Accession.objects.create(year=2020, taxon=self.fern, notes="Seed, never came up.")
+        Plant.objects.filter(pk=self.lone.pk).update(status="dead")  # a plant that died is still a plant
+        self.assertEqual(self.unused(), {
+            "accessions": [(empty.number, True, ""), (noted.number, False, "has notes")],
+            "names": [
+                ("Tillandsia usneoides", True, f"the name of {empty.number}, which goes first"),
+                ("Zamia furfuracea", False, "has notes"),
+            ],
+            "sources": [
+                ("A neighbour", True, f"the source of {empty.number}, which goes first"),
+                ("Plant sale", False, "has notes"),
+            ],
+        })
+        page = self.client.get(self.page)
+        self.assertContains(page, "6 records with no plants")
+        self.assertContains(page, f'name="accessions" value="{empty.pk}" checked')
+        self.assertContains(page, f'name="accessions" value="{noted.pk}">')
+        self.assertContains(page, f'name="names" value="{cycad.pk}">')
+        self.assertNotContains(page, "Platycerium ridleyi</label>")
+
+    def test_deleting_them_asks_first_and_takes_accessions_before_names_and_sources(self):
+        from django.contrib.admin.models import DELETION, LogEntry
+        moss = Taxon.objects.create(full_name="Tillandsia usneoides")
+        neighbour = Source.objects.create(name="A neighbour")
+        empty = Accession.objects.create(year=2020, taxon=moss, source=neighbour, date_acquired=date(2020, 2, 2))
+        asked = {"accessions": [empty.pk], "names": [moss.pk, self.fern.pk], "sources": [neighbour.pk]}
+        page = self.client.get(reverse("delete_unused"), asked)
+        for said in ("Delete 3 records with no plants?", "This cannot be undone.", f"Accession {empty.number}",
+                     "The name Tillandsia usneoides", "The source A neighbour", "Delete 3 records"):
+            self.assertContains(page, said)
+        self.assertNotContains(page, "Platycerium")  # a name with a plant is not deleted, whatever was asked
+        self.assertTrue(Accession.objects.filter(pk=empty.pk).exists())
+        done = self.client.post(reverse("delete_unused"), asked, follow=True)
+        self.assertRedirects(done, self.page + "#no-plants")
+        self.assertContains(done, f"Deleted 3 records: {empty.number}, Tillandsia usneoides, A neighbour.")
+        self.assertFalse(Accession.objects.filter(pk=empty.pk).exists())
+        self.assertFalse(Taxon.objects.filter(pk=moss.pk).exists())
+        self.assertFalse(Source.objects.filter(pk=neighbour.pk).exists())
+        self.assertTrue(Taxon.objects.filter(pk=self.fern.pk).exists())
+        self.assertEqual(Plant.objects.count(), 3)
+        self.assertEqual(LogEntry.objects.filter(action_flag=DELETION).count(), 3)
+
+    def test_a_name_is_kept_while_an_accession_still_has_it(self):
+        moss = Taxon.objects.create(full_name="Tillandsia usneoides")
+        empty = Accession.objects.create(year=2020, taxon=moss)
+        done = self.client.post(reverse("delete_unused"), {"names": [moss.pk]}, follow=True)
+        self.assertContains(done, "Kept, because an accession still uses it: Tillandsia usneoides.")
+        self.assertTrue(Taxon.objects.filter(pk=moss.pk).exists())
+        self.assertTrue(Accession.objects.filter(pk=empty.pk).exists())
+
+    def test_with_nothing_ticked_nothing_is_asked(self):
+        for send in (self.client.get, self.client.post):
+            done = send(reverse("delete_unused"), follow=True)
+            self.assertRedirects(done, self.page + "#no-plants")
+            self.assertContains(done, "Nothing was ticked.")

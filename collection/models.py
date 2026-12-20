@@ -527,6 +527,11 @@ def one_line(text, limit=TODO_LENGTH):
     return " ".join((text or "").split())[:limit].strip()
 
 
+# How a plant's notes say that it carried a second old number. A plant has one box for
+# its old number; another one it also carried is kept in its notes, in these words.
+ALSO = "Also carried the old number"
+
+
 class Plant(Record):
     """One individual pot, tree or clump: the thing a label is attached to."""
 

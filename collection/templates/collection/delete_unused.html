@@ -1,0 +1,30 @@
+{% extends "collection/base.html" %}
+{% block title %}Delete records with no plants · Talisia{% endblock %}
+{% block content %}
+{# Lists the records ticked on Spring cleaning before they are deleted. See delete_unused in spring_cleaning.py. #}
+<p class="muted"><a href="{% url 'spring_cleaning' %}#no-plants">← Spring cleaning</a></p>
+<h1>Delete {{ count }} record{{ count|pluralize }} with no plants?</h1>
+<form method="post">
+  {% csrf_token %}
+  <div class="panel found unsure">
+    <strong>This cannot be undone.</strong> No plant is changed. Deleted:
+    <ul>
+      {% for accession in chosen.accessions %}
+      <li><input type="hidden" name="accessions" value="{{ accession.pk }}">Accession {{ accession.number }},
+        {% include "collection/_name.html" with taxon=accession.taxon %}{% if accession.date_acquired %}, acquired {{ accession.date_acquired }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}{% if accession.notes %}<br><span class="muted">Its notes: {{ accession.notes|truncatechars:120 }}</span>{% endif %}</li>
+      {% endfor %}
+      {% for taxon in chosen.names %}
+      <li><input type="hidden" name="names" value="{{ taxon.pk }}">The name {% include "collection/_name.html" %}{% if taxon.care_notes %}<br><span class="muted">Its notes: {{ taxon.care_notes|truncatechars:120 }}</span>{% endif %}</li>
+      {% endfor %}
+      {% for source in chosen.sources %}
+      <li><input type="hidden" name="sources" value="{{ source.pk }}">The source {{ source.name }}{% if source.notes %}<br><span class="muted">Its notes: {{ source.notes|truncatechars:120 }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <div class="muted">A name or a source that an accession still has is kept, and you are told.</div>
+  </div>
+  <div class="actions">
+    <button class="act danger">Delete {{ count }} record{{ count|pluralize }}</button>
+    <a href="{% url 'spring_cleaning' %}#no-plants" style="padding:10px 8px">Cancel</a>
+  </div>
+</form>
+{% endblock %}

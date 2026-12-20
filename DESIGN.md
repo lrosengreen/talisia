@@ -1324,8 +1324,9 @@ part that had arrived, which is everything but the photo.
 - **It asks and never refuses**, and nothing is merged or removed by it. Photos chosen on
   the form have to be chosen again after the question, as a browser does not give them back;
   the page says so.
-- **Left out:** a search for pairs already in the collection, and the same question on *Add
-  plants to this accession*, where more plants of the same name and date are the point.
+- **Left out:** a search for pairs already in the collection (since 2026-12-19 that is
+  *Spring cleaning*, below), and the same question on *Add plants to this accession*, where
+  more plants of the same name and date are the point.
 
 ### Deleting a plant, and records nothing uses (2026-12-16)
 
@@ -1347,7 +1348,9 @@ part that had arrived, which is everything but the photo.
   accessions, sources, names, families and locations in Edit records, and deleted there with
   *Delete selected*, which asks first. There were five such records when this was made, so a
   page of its own, or removing them automatically, was not worth having. An empty place or a
-  source with notes may also be wanted, which only a person can tell.
+  source with notes may also be wanted, which only a person can tell. (Since 2026-12-19
+  accessions, names and sources with no plants are also listed on *Spring cleaning*, below.
+  The filter stays, and is still the way for families and locations.)
 
 ### To do (2026-12-09)
 
@@ -1598,7 +1601,8 @@ accessions was not possible at all once numbers are locked.
   knowing which plants came from where; the history lines say it, for doing by hand
   (since 2026-12-14 with *Move to another accession*, below).
 - **Not built: merging names, families or locations.** A changed name is handled on Edit;
-  the others have not been asked for.
+  the others have not been asked for. (Since 2026-12-19 *Spring cleaning*, below, lists
+  names spelled nearly alike and sends each pair to Edit.)
 - The list of sources now shows how many accessions each has, which is what tells a stray
   spelling from the real one.
 
@@ -2126,7 +2130,7 @@ left on 2026-12-12 (*One look for every page*) for two reasons, and both are now
 - **Utilities** is the last page in the bar, where *Edit records* was, and on a phone it
   is under *More*. It holds three things, each with a line saying what it is: *Edit
   records*, *Download all plants as CSV* and *Change password*, which is the home that
-  link lacked. It is a page and not a menu that drops down: a page needs no script, is
+  link lacked. (A fourth, *Spring cleaning*, came the same day: see below.) It is a page and not a menu that drops down: a page needs no script, is
   the same on a phone, and has room for the line of explanation. It is called Utilities
   and not Admin, because Admin reads as not for Workers, and they change passwords too.
   While someone is in Edit records, *Utilities* is the page marked in the bar.
@@ -2172,6 +2176,92 @@ want: this document has the reasons, and the commits have the detail.
   except where the person running Talisia has to act on one.
 - **Not built:** a page of changes inside Talisia, or a link to the file from the front
   page, whose version already leads to the code where the file is.
+
+### Spring cleaning (2026-12-19)
+
+Plants were still turning up recorded twice, and the ways to put that right (merging,
+deleting, the *Not in use* filter) each had to be gone to with the pair already in mind.
+Nothing looked through the whole collection. *Utilities → Spring cleaning* does. It looks
+afresh each time it is opened, lists what it finds, and changes nothing by itself.
+`collection/spring_cleaning.py` holds the rules and the pages.
+
+**Plants that may be recorded twice.** Plants of one name, in different accessions, with
+the same date acquired or the same old number (compared without spaces, hyphens and
+capitals). Accessions that share one are one group, shown side by side with what differs
+in bold.
+
+- **What the collection said.** On a copy of it that day the rule found seven groups among
+  the plants that have been found, every one a pair with the same source. Most did not
+  look like a plant typed twice. They looked like one plant, or two that arrived together,
+  taken into Talisia from two old lists under two old numbers. So a group has two answers,
+  and a third.
+- **One plant, recorded twice: keep one record.** New. A page asks which record to keep,
+  and with more than two which of the others are the same plant. None is offered: which
+  label is on the plant is for a person to say. The record kept stands as it is, number
+  and label and all. Its blanks are filled from the other (old number, place, value, the
+  plant it was propagated from, a job to do), the later inventory check is the one it
+  shows, and notes are joined. An old number of the other that it does not carry is
+  written in its notes as *Also carried the old number …*, the words the first inventory
+  uses, so that number is still known as carried. Photos and history move to it, with a
+  line saying what was done. The other record is then removed; the number it had still
+  finds the plant and is not given out again. If that empties its accession, the kept
+  accession takes what it lacks from that one, and it is removed too. The rule is
+  `fold_plants` in `merging.py`. Deleting the second record instead, which was already
+  possible, would have thrown away the old number that only it had.
+- **The cost of folding, said on the page:** a label made for the removed record no longer
+  works, because the code on a label is the record's own address. Hence *keep the one
+  whose label is on the plant*. Making the old code lead to the kept record would need a
+  table of removed records, which is not worth it for a handful.
+- **Separate plants that arrived together: make one accession.** Not new: the page sends
+  the group, ticked, to *Merge selected accessions* in Edit records, whose page asks which
+  to keep. That page now takes the address it was sent from and returns there, when the
+  merge is done or given up. It only ever returns to a page of this site.
+- **Different plants: leave them.** There is no button for it, and nothing is remembered.
+  The group is listed again next time. Remembering would take a table of pairs to pass
+  over; the author chose to do without it for now.
+- **Plants not yet found are left out.** A plant that is *Unknown* is on the books but has
+  not been seen, and until the inventory finds it nobody can say whether it is a second
+  record. The page says how many were left out, and under a group how many plants of its
+  accessions are not shown. When the first inventory is over this rule wants looking at
+  again. Plants that died or left the collection are not left out.
+- **Not flagged, on purpose.** The name alone: the same plant is often bought again (see
+  *Plants added twice*). The same old number under different names: there were 24 such
+  pairs, none of one genus, which is tags used twice in the old lists, and the inventory
+  settles those. Plants of one accession, which arrived together by definition.
+
+**Names and sources spelled nearly alike.** Two spellings of one name keep its plants
+under two names, which hides them from the list above.
+
+- **The rule.** Names: the same but for capitals, spaces and punctuation, or the same but
+  for one word that is one or two letters apart. Sources: the same, on the whole name.
+  Words under five letters are not compared letter by letter (*alba* is not *alta*
+  misspelled), and neither are words whose figures differ (*Sale 2019*, *Sale 2020*). Two
+  letters catches a doubled or swapped letter. It will now and then pair two real
+  species, which costs a line on the page.
+- **What is offered.** For names, *Call them all …* for each spelling: Edit on a plant of
+  the other spelling, with the name filled in and *All plants called …* chosen, which is
+  how a name was already corrected. For sources, the *Merge selected sources* of Edit
+  records, returned from as above. So nothing new merges names.
+
+**Records with no plants.** Accessions that no plant belongs to, and names and sources that
+no plant has, even where an empty accession still has them. A plant that died, left or
+has not been found still counts as a plant.
+
+- **Ticked, then asked.** Each is ticked unless it has notes, which somebody wrote. *Delete
+  the ticked* opens a page that lists them and says it cannot be undone. Accessions are
+  deleted first; a name or source that an accession still has is kept, and the page says
+  so. What was deleted is listed in Edit records, as for anything deleted there.
+- **Families and locations are not here.** They were not asked for, an empty place may be
+  wanted, and the *Not in use* filter still finds them.
+
+**For Managers only,** by the rights to delete plants, accessions, names and sources and to
+change accessions and sources: the same rights the merging and deleting behind it need.
+Others do not see it on Utilities. It is a desk job, but nothing on it is wider than a
+phone: the tables slide sideways in their own boxes.
+
+**Checked** with made-up records on a copy of the collection, at desk width and a phone's
+width: keeping one record of three, merging accessions and sources and coming back,
+correcting a name, and deleting records with no plants.
 
 ### Not built yet
 

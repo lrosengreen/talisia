@@ -15,6 +15,7 @@
 <p>Which one is to be kept?</p>
 <form method="post">{% csrf_token %}
   <input type="hidden" name="action" value="merge">
+  {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
   {% for record, cells in rows %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ record.pk|unlocalize }}">{% endfor %}
   <div class="module">
   <table>
@@ -32,7 +33,7 @@
   <p>{{ explained }} This cannot be undone.</p>
   <div class="submit-row">
     <input type="submit" class="default" value="Merge">
-    <a href="{% url opts|admin_urlname:'changelist' %}" class="closelink">Cancel</a>
+    <a href="{% if back %}{{ back }}{% else %}{% url opts|admin_urlname:'changelist' %}{% endif %}" class="closelink">Cancel</a>
   </div>
 </form>
 {% endblock %}

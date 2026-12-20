@@ -20,6 +20,10 @@
   {% endif %}
   <a href="{% url 'plant_list' %}?status=all&amp;format=csv"><strong>Download all plants as CSV</strong><br>
     <span class="muted">A spreadsheet of every plant, with those that have died or left the collection, for Excel or Numbers. Its Status column says which is which.</span></a>
+  {% if may_clean %}
+  <a href="{% url 'spring_cleaning' %}"><strong>Spring cleaning</strong><br>
+    <span class="muted">Looks through the whole collection for plants recorded twice, names and sources spelled two ways, and records with no plants, and helps to put them right.</span></a>
+  {% endif %}
   {% if user.is_staff and user.has_usable_password %}
   <a href="{% url 'admin:password_change' %}"><strong>Change password</strong><br>
     <span class="muted">You are logged in as {{ user.get_username }}.</span></a>
