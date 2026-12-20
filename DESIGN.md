@@ -242,7 +242,9 @@ entered by hand in the editing screens.
 
 An inventory check is an Event of kind `check` with a result (present, not found, dead,
 wrong location). The same answer given twice for a plant on one day is recorded once.
-The history on a plant's page is this table.
+The history on a plant's page is this table. Since 2026-12-20 the pages offer only
+*present* and *not found*, on the list of a location; a death or a move is recorded from
+Edit, as a `died` or `moved` event (§10, *One page for a plant*).
 
 There is no "missing" status. A plant that is not found stays `alive` with a `not found`
 check on record; a list of plants whose latest check was `not found` lets a manager decide
@@ -290,7 +292,8 @@ Each plant has two identifiers with different jobs:
 **QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
 the site, apart from the working pages under `/collection/`, so that it stays short and
 never has to change. A phone's camera opens it like any link. Someone who is logged in is
-taken to the plant's working page; anyone else sees its public page (§10).
+taken to the plant's working page, which since 2026-12-20 is its Edit page; anyone else
+sees its public page (§10).
 
 **Why letters, and no zeros.** An accession number is a label, not a quantity, so it is
 written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
@@ -672,7 +675,8 @@ matching can run at any time afterwards.
 
 - **Checking one plant.** The plant page, reached by scanning the QR code or finding the
   plant by number, has large buttons: *Here*, *Not found*, *It is somewhere else* (which
-  moves it) and *It has died*. Each writes a `check` event and updates the plant.
+  moves it) and *It has died*. Each writes a `check` event and updates the plant. (Taken
+  off the plant's page on 2026-12-20: see *One page for a plant*.)
 - **Walking a location.** The Check page lists locations with how many plants have been
   checked since a chosen date. Opening one lists its plants with *Here* and *Not found*
   buttons on every row, and can show only those still to do.
@@ -2060,6 +2064,9 @@ and restore them. With his access they could; starting from nothing they could n
 
 ### The list opens the Edit page (2026-12-17)
 
+(Three days later the plant's own page was folded into Edit, which changes the two
+exceptions and the links below: see *One page for a plant*.)
+
 The plant list is the application's main page, and what is mostly wanted of a plant found
 there is to read or change what is recorded about it. Its number opened the plant's own
 page, which begins with the inventory check, a job that is started from *Check* or from
@@ -2432,6 +2439,79 @@ had the writing taken out; the last point below says what it was.
   out in the commit after 73d82fb. If it is asked for again, letting the service search
   the web, which was left out for speed, is the first thing to weigh; that is a
   suggestion made while building it, not something the author decided.
+
+### One page for a plant (2026-12-20)
+
+A plant had two working pages: its own page, with the inventory check, photos, a To do
+box, the facts and the history, and Edit, with the boxes. Since the list began opening
+Edit, the own page was reached from Edit by a link named for what was on it, *Check,
+photos and history*. The author found it had always sat oddly: it dates from when
+checking plants one at a time mattered more, and checking is done from the Check page.
+He asked for what was on it to be put on Edit, without the inventory check. He called
+this a first step, with more to follow depending on how it goes, so what was left as it
+was is listed at the end.
+
+- **Edit is the plant's page** for anyone who may edit plants. From the top: the way
+  back; the heading; the links; *Add photos* and the photos; the boxes, with *Save*
+  staying at the foot of the screen; *Also recorded*; the other plants of the accession;
+  the history. The page is still headed *Edit* and is still the same address.
+- **The plant's own address leads there.** `/collection/plants/<id>/` sends anyone who
+  may edit on to Edit (`plant_detail` in `views.py`). So a scanned label, a search that
+  finds one plant, and a plant's number on To do, a location being checked, Cards,
+  Spring cleaning and the rest all open Edit, with nothing changed in those pages. The
+  part of the address after `#` survives being sent on, so a photo's page still returns
+  to the photos.
+- **No inventory check on a plant's page.** The panel with *Here*, *Not found*, *It is
+  somewhere else*, *It has died* and a note is gone, and is not on Edit. A check is made
+  on the list of a location, with *Here* and *Not found*. What this gives up: checking a
+  plant by scanning its label; a note with a check; a move or a death counting as a
+  check; and *Alive and here* for a plant recorded as dead or of unknown status. A plant
+  that has died or stands elsewhere, or one found alive after all, is put right in the
+  *Status* and *Location* boxes, which write a `died`, `note` or `moved` event and leave
+  *Last checked* alone. The Check page and the location's list say so in their own words.
+- **Photos are above the boxes,** as they were above the facts: *Add photos* stays on a
+  phone's first screen, and a plant with many photos pushes the boxes down. On *Missing…
+  → No photo* a number now opens Edit like any other, at the top.
+- **Adding photos loads the page afresh,** which would lose anything typed in the boxes
+  and not saved. So when photos are chosen and a box differs from how it arrived, or
+  the page is showing something not saved (a name just looked up, a proofread
+  description, a mistake sent back: `data-unsaved` on the form), the page asks first.
+  Answering no sends nothing. The photos come back to the page as it was, with its way
+  back to a list (`next`, in `_photos.html`).
+- **One To do box.** The plant's page had a box of its own, with its own Save; Edit
+  already had one in *This plant*, and that is now the only one. The address that the
+  old box wrote to (`plant_todo`) is gone.
+- **The links** under the heading are those the plant's page had: *Add plants to this
+  accession*, *Transfer*, *Move to another accession* and *Public page*, each offered to
+  those who may use it. *Edit* is no longer among them.
+- **Also recorded** lists what Edit has no box for (`_more_facts.html`): the
+  subcollection, the name's standing at Kew with the link there, California native, the
+  conservation status as a visitor sees it with the page it was found on, the card,
+  what it was propagated from, when it was last checked and what was found, the label
+  with *Needs a new label*, the accession's notes, care notes and anything imported
+  that has no field. What has a box is not repeated.
+- **Where Edit goes afterwards.** Opened from a list, *Save* and *Cancel* return to the
+  list, as before. Otherwise *Save* stays on the page, saved, where it used to go to the
+  plant's own page; *Cancel* and the link at the top go to the plant list as it was last
+  seen, as the link on the plant's page did.
+- **Someone who may not edit plants** still gets a page at the plant's own address
+  (`plant_detail.html`), with the same things to read: photos, a job if there is one,
+  the facts, the rest of the accession and the history. It has no check either. Its
+  photos, history and *Also recorded* rows are the same pieces of page that Edit uses,
+  so the two cannot drift apart. Neither of the two roles is such a login; it is kept
+  because taking it out would leave a login with nothing to open a plant with.
+
+Left as it was, for whatever follows:
+
+- **The order of the boxes.** *This plant* (location, status, To do, notes) is still the
+  last of the three panels, about three screens down on a phone, now that a scanned
+  label opens this page. Moving it up was not asked for.
+- **The address that records a check** (`plant_check`) still takes *wrong location*, a
+  new place, *dead* and a note, which no page sends now. So does `Plant.record_check`,
+  which the first inventory uses.
+- **Find on the Check page** still opens a plant's page, where there is no longer a
+  check to make.
+- **The page is still called Edit.**
 
 ### Not built yet
 

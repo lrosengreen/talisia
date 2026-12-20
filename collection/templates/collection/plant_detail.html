@@ -2,6 +2,7 @@
 {% load humanize descriptions %}
 {% block title %}{{ plant.number }} · Talisia{% endblock %}
 {% block content %}
+{# A plant's page for someone who may not edit plants. Anyone who may is sent on to Edit: plant_detail in views.py. #}
 <p class="muted"><a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a></p>
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="muted" style="font-size:15px;font-weight:400">{{ taxon.author }}</span>{% endif %}</h1>
 <p class="plant-head">
@@ -9,76 +10,14 @@
   <span class="tag {% if not plant.in_collection %}gone{% endif %}">{{ plant.get_status_display }}</span>
   {# On a phone these get a line of their own and the height of a finger; see base.html. #}
   <span class="plant-links">
-  {% if perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'edit_plant' plant.pk %}">Edit</a>{% endif %}
   {% if perms.collection.add_plant %}<span class="dot">·</span> <a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a>{% endif %}
-  {% if several and perms.collection.change_plant %}<span class="dot">·</span> <a href="{% url 'transfer_plant' plant.pk %}">Transfer</a>{% endif %}
-  {% if may_move %}<span class="dot">·</span> <a href="{% url 'move_plant' plant.pk %}">Move to another accession</a>{% endif %}
   <span class="dot">·</span> <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
   </span>
 </p>
 
-{% if perms.collection.add_event %}{% if plant.in_collection or plant.status == "dead" or plant.status == "unknown" %}
-<form class="panel check" method="post" action="{% url 'plant_check' plant.pk %}">
-  {% csrf_token %}
-  <h2>Inventory check</h2>
-  <p class="muted">
-    {% if plant.last_checked %}Last checked {{ plant.last_checked }}: {{ plant.get_last_check_result_display|lower }}.{% else %}Never checked.{% endif %}
-    Recorded location: {{ plant.location.path|default:"none" }}.
-  </p>
-  <div class="actions">
-    <button class="act yes" name="result" value="present">✓ {% if plant.in_collection %}Here{% else %}Alive and here{% endif %}</button>
-    {% if plant.in_collection %}<button class="act" name="result" value="not_found">Not found</button>{% endif %}
-  </div>
-  <details>
-    <summary>It is somewhere else</summary>
-    <div class="actions">
-      <select name="location" aria-label="Where it was found">
-        <option value="">Where is it?</option>
-        {% for location in locations %}{% if location != plant.location %}<option value="{{ location.pk }}">{{ location.path }}</option>{% endif %}{% endfor %}
-      </select>
-      {% if perms.collection.add_location %}<input name="new_location" maxlength="300" placeholder="or a new place" aria-label="Or a new location" style="flex:1 1 200px">{% endif %}
-      <button class="act" name="result" value="wrong_location">Move it there</button>
-    </div>
-  </details>
-  {% if plant.in_collection %}
-  <details>
-    <summary>It has died</summary>
-    <div class="actions"><button class="act danger" name="result" value="dead">Mark as dead</button></div>
-  </details>
-  {% endif %}
-  <textarea name="note" rows="1" placeholder="Note (optional)" aria-label="Note"></textarea>
-</form>
-{% endif %}{% endif %}
+{% include "collection/_photos.html" %}
 
-{% if photos or perms.collection.add_photo %}
-<div id="photos">
-  {# The button comes before the pictures, so that it stays where it is however many there are. #}
-  {% if perms.collection.add_photo %}
-  <form class="actions" id="photo-form" method="post" action="{% url 'add_photos' plant.pk %}" enctype="multipart/form-data" style="margin:12px 0 8px">
-    {% csrf_token %}
-    <span class="photo-button quiet" id="photo-button"><span id="photo-button-text">Add photos</span><input type="file" name="photos" id="photo-input" accept="image/*" multiple aria-label="Take or choose photos of this plant"></span>
-    <button class="act" id="photo-send">Add</button>
-  </form>
-  {% endif %}
-  {% if photos %}
-  <div class="photos" style="margin:8px 0 14px">
-    {% for photo in photos %}<a href="{{ photo.get_absolute_url }}"><img src="{% url 'photo_file' photo.pk 'small' %}" alt="{% if photo.caption %}{{ photo.caption }}{% else %}Photo from {{ photo.date }}{% endif %}" loading="lazy"></a>{% endfor %}
-  </div>
-  {% endif %}
-</div>
-{% endif %}
-
-{% if perms.collection.change_plant %}
-<form class="panel" method="post" action="{% url 'plant_todo' plant.pk %}">{% csrf_token %}
-  <label for="todo"><strong>To do</strong> <span class="muted">· a job for this plant, for <a href="{% url 'todo_list' %}">the To do list</a></span></label>
-  <div class="actions" style="margin-top:6px">
-    <input id="todo" name="todo" value="{{ plant.todo }}" maxlength="500" autocomplete="off" style="flex:1 1 220px;min-width:0">
-    <button class="act">Save</button>
-  </div>
-  {% if plant.todo_done %}<div style="margin-top:6px">Done {{ plant.todo_done|date:"j F Y" }}. Writing another job here replaces it.</div>{% endif %}
-  {% if todo_shared %}<div class="muted" style="margin-top:6px">People without a login can read this on the checklist.</div>{% endif %}
-</form>
-{% elif plant.todo %}
+{% if plant.todo %}
 <div class="panel"><strong>To do</strong> · {{ plant.todo }}{% if plant.todo_done %} <span class="muted">· done {{ plant.todo_done|date:"j F Y" }}</span>{% endif %}</div>
 {% endif %}
 
@@ -86,123 +25,21 @@
   {% if taxon.common_name %}<dt>Common name</dt><dd>{{ taxon.common_name }}</dd>{% endif %}
   <dt>Family</dt><dd>{{ taxon.family|default:"—" }}{% if taxon.family.group %} <span class="muted">({{ taxon.family.get_group_display }})</span>{% endif %}</dd>
   {% if taxon.native_range %}<dt>Where native</dt><dd>{{ taxon.native_range }}</dd>{% endif %}
-  {# Where it is and where it came from, before the lines about its name, which can be long. #}
-  {% if several %}<dt>Subcollection</dt><dd>{{ plant.subcollection.name }}{% if accession.prefix != plant.subcollection.prefix %} <span class="muted">· accession {{ accession.number }}</span>{% endif %}</dd>{% endif %}
   <dt>Location</dt><dd>{{ plant.location.path|default:"—" }}</dd>
   {% if plant.legacy_number %}<dt>Old number</dt><dd>{{ plant.legacy_number }}</dd>{% endif %}
   <dt>Acquired</dt><dd>{% if accession.date_unknown %}no record of the date{% else %}{{ accession.date_acquired|default:"date unknown" }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}</dd>
-  {% if plant.label_name_too_long %}<dt>Name on labels</dt><dd>{% if taxon.label_name %}{{ plant.label_name }} · {% endif %}<span class="note">too long to fit ({{ plant.label_name|length }} characters)</span>{% if perms.collection.change_taxon and perms.collection.change_plant %} · <a href="{% url 'edit_plant' plant.pk %}">Give it a shorter name for labels</a>{% endif %}</dd>
+  {% if plant.label_name_too_long %}<dt>Name on labels</dt><dd>{% if taxon.label_name %}{{ plant.label_name }} · {% endif %}<span class="note">too long to fit ({{ plant.label_name|length }} characters)</span></dd>
   {% elif taxon.label_name %}<dt>Name on labels</dt><dd>{{ plant.label_name }}</dd>{% endif %}
-  {% if taxon.powo_url %}<dt>Name</dt><dd>{{ taxon.get_name_status_display }} · <a href="{{ taxon.powo_url }}" target="_blank" rel="noopener">Plants of the World Online</a></dd>{% endif %}
-  {% if taxon.california_native is not None %}<dt>California native</dt><dd>{{ taxon.california_native|yesno:"Yes,No" }}{% if taxon.california_endemic %}, and endemic{% endif %}{% if taxon.california_native %} <span class="muted">(on the public page)</span>{% endif %}</dd>{% endif %}
-  {% if taxon.conservation_status %}<dt>Conservation</dt><dd><span{% if taxon.conservation_level %} class="status-{{ taxon.conservation_level }}"{% endif %}>{{ taxon.conservation_status }}</span>{% if taxon.conservation_authority %} · {% if taxon.conservation_source %}<a href="{{ taxon.conservation_source }}" target="_blank" rel="noopener">{{ taxon.conservation_authority }}</a>{% else %}{{ taxon.conservation_authority }}{% endif %}{% endif %}{% if taxon.conservation_level %} <span class="muted">(on the public page)</span>{% endif %}{% if taxon.conservation_note %}<br><span class="muted">{{ taxon.conservation_note }}</span>{% endif %}</dd>
-  {% elif taxon.conservation_checked %}<dt>Conservation</dt><dd><span class="muted">no listing found{% if taxon.conservation_note %}: {{ taxon.conservation_note }}{% endif %}</span></dd>
-  {% else %}<dt>Conservation</dt><dd><span class="muted">not looked up yet{% if taxon.conservation_claimed %} · the spreadsheet said {{ taxon.conservation_claimed }}{% endif %}</span></dd>{% endif %}
   {% if accession.received_as %}<dt>Received as</dt><dd>{{ accession.get_received_as_display }}</dd>{% endif %}
   {% if accession.parentage %}<dt>Parentage</dt><dd>{{ accession.parentage }}</dd>{% endif %}
-  {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|described }}<span class="muted">On the public page{% if perms.collection.change_accession %} and on <a href="{% url 'card_print' accession.pk %}">its card</a>{% if plant.in_collection and accession.card_due %}, <span class="note">which needs printing</span>{% endif %}{% endif %}.</span></dd>{% endif %}
-  {% if plant.propagated_from %}<dt>Propagated from</dt><dd><a href="{{ plant.propagated_from.get_absolute_url }}">{{ plant.propagated_from.number }}</a></dd>{% endif %}
+  {% if accession.description %}<dt>Description</dt><dd>{{ accession.description|described }}<span class="muted">On the public page.</span></dd>{% endif %}
   {% if perms.collection.view_values %}
     <dt>Value</dt><dd>{% if plant.value is None %}<span class="muted">not valued</span>{% else %}${{ plant.value|floatformat:2|intcomma }}{% if plant.value_basis %} <span class="muted">({{ plant.get_value_basis_display|lower }})</span>{% endif %}{% endif %}</dd>
   {% endif %}
-  <dt>Last checked</dt><dd>{{ plant.last_checked|default:"never" }}</dd>
-  <dt>Label</dt><dd>{% if plant.label_exported_on %}exported {{ plant.label_exported_on|date }}{% if perms.collection.change_plant %} · <form method="post" action="{% url 'plant_relabel' plant.pk %}" style="display:inline">{% csrf_token %}<button class="link">Needs a new label</button></form>{% endif %}{% else %}<span class="note">needs a new label</span>{% endif %}</dd>
   {% if plant.notes %}<dt>Notes</dt><dd>{{ plant.notes|linebreaksbr }}</dd>{% endif %}
-  {% if accession.notes %}<dt>Accession notes</dt><dd>{{ accession.notes|linebreaksbr }}</dd>{% endif %}
-  {% if taxon.care_notes %}<dt>Care</dt><dd>{{ taxon.care_notes|linebreaksbr }}</dd>{% endif %}
-  {% for key, value in plant.extra.items %}<dt>{{ key }} <span class="muted">(imported)</span></dt><dd>{{ value }}</dd>{% endfor %}
+  {# Then what Edit has no box for, as Edit lists it. #}
+  {% include "collection/_more_facts.html" %}
 </dl>
 
-{% if siblings %}
-<h2>Other plants in accession {{ accession.number }}</h2>
-<div class="scroll">
-<table>
-  <thead><tr><th>Number</th><th>Old no.</th><th>Location</th><th>Status</th></tr></thead>
-  <tbody>
-  {% for sibling in siblings %}
-    <tr>
-      <td class="plantno"><a href="{{ sibling.get_absolute_url }}">{{ sibling.number }}</a></td>
-      <td class="muted">{{ sibling.legacy_number }}</td>
-      <td>{{ sibling.location.path|default:"" }}</td>
-      <td><span class="tag {% if not sibling.in_collection %}gone{% endif %}">{{ sibling.get_status_display }}</span></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% endif %}
-
-<h2>History</h2>
-{% if events %}
-<div class="scroll">
-<table>
-  <thead><tr><th>Date</th><th>What</th><th>Note</th><th>By</th></tr></thead>
-  <tbody>
-  {% for event in events %}
-    <tr>
-      <td class="num">{{ event.date }}</td>
-      <td>{{ event.get_kind_display }}{% if event.result %}: {{ event.get_result_display|lower }}{% endif %}</td>
-      <td>{{ event.note }}</td>
-      <td>{{ event.user|default:"" }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}
-<p class="muted">Nothing recorded yet.</p>
-{% endif %}
-{% if perms.collection.add_photo %}
-<script>
-// Photos are sent as soon as they are chosen. Each is made smaller in the browser first, so
-// several upload quickly even on a weak signal; one that cannot be made smaller is sent as it is.
-(function () {
-  var form = document.getElementById("photo-form"), input = document.getElementById("photo-input");
-  var text = document.getElementById("photo-button-text"), button = document.getElementById("photo-button");
-  if (!form) return;
-  document.getElementById("photo-send").hidden = true;  // only needed without scripts
-  function day(file) {  // the day the file is from, as far as the browser knows
-    var d = new Date(file.lastModified || Date.now());
-    function two(n) { return (n < 10 ? "0" : "") + n; }
-    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
-  }
-  function smaller(file) {
-    return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
-      var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
-      var canvas = document.createElement("canvas");
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
-    }).then(function (blob) {
-      return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
-    }).catch(function () { return file; });
-  }
-  input.addEventListener("change", function () {
-    var chosen = Array.prototype.slice.call(input.files || []);
-    if (!chosen.length) return;
-    text.textContent = chosen.length === 1 ? "Adding the photo…" : "Adding " + chosen.length + " photos…";
-    button.classList.add("busy");
-    chosen.forEach(function (file) {
-      var taken = document.createElement("input");
-      taken.type = "hidden"; taken.name = "taken"; taken.value = day(file);
-      form.appendChild(taken);
-    });
-    if (!window.createImageBitmap || !window.DataTransfer) return form.submit();
-    var ready = new DataTransfer();
-    chosen.reduce(function (before, file) {
-      return before.then(function () { return smaller(file); }).then(function (made) { ready.items.add(made); });
-    }, Promise.resolve()).then(function () { input.files = ready.files; }).catch(function () {}).then(function () {
-      form.submit();
-    });
-  });
-  // Coming back with the Back button: make the button usable again.
-  window.addEventListener("pageshow", function () {
-    text.textContent = "Add photos";
-    button.classList.remove("busy");
-    Array.prototype.slice.call(form.querySelectorAll("input[name=taken]")).forEach(function (old) { old.remove(); });
-  });
-})();
-</script>
-{% endif %}
+{% include "collection/_history.html" %}
 {% endblock %}

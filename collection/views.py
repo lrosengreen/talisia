@@ -37,7 +37,7 @@ from .forms import (
     CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
     probably_here, suggestions, tidy_name, use_label,
 )
-from .models import CARD_HOLDS, Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon, one_line
+from .models import CARD_HOLDS, Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon
 from .names import parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
@@ -192,10 +192,10 @@ def plant_list(request):
     if request.session.get("plant_list") != request.get_full_path():
         request.session["plant_list"] = request.get_full_path()
     # A plant's number opens its Edit page, which returns to this list; on a list of what
-    # plants lack, at the box for it. Photos are added on the plant's own page, so the
-    # plants without any open there, as they all do for someone who may not edit.
+    # plants lack, at the box for it. Plants without a photo open at the top, where photos
+    # are added. Someone who may not edit gets the page that is only read.
     gap = request.GET.get("missing", "")
-    to_edit = gap != "photo" and request.user.has_perm("collection.change_plant")
+    to_edit = request.user.has_perm("collection.change_plant")
     counts = plants.order_by().aggregate(
         accessions=Count("accession", distinct=True),
         families=Count("accession__taxon__family", distinct=True),
@@ -280,8 +280,34 @@ def _next(request):
     return target if target and safe else ""
 
 
+def _around(request, plant):
+    """What a plant's page shows around its details: the rest of its accession, its photos
+    and its history, and the way back to the list. For Edit, and for the page that someone
+    who may not edit gets."""
+    siblings = list(plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent"))
+    return {
+        "several": bool(subcollections()),
+        "siblings": siblings,
+        # Offered only where there is another accession to go to, or others to leave behind.
+        "may_move": request.user.has_perms(MAY_MOVE) and (
+            bool(siblings) or plant.accession.taxon.accessions.exclude(pk=plant.accession_id).exists()
+        ),
+        "events": plant.events.select_related("user"),
+        "photos": plant.photos.all(),
+        "list": _last_list(request),
+    }
+
+
 @login_required
 def plant_detail(request, pk):
+    """A plant's own address: where a scanned label, a search that finds one plant, and a
+    plant's number on most pages lead.
+
+    For anyone who may edit plants that is the Edit page, which holds everything about the
+    plant. Someone who may not is shown the same things to read.
+    """
+    if request.user.has_perm("collection.change_plant"):
+        return redirect("edit_plant", pk=pk)
     plant = get_object_or_404(
         Plant.objects.select_related(
             "accession__taxon__family", "accession__source", "location__parent", "propagated_from",
@@ -289,22 +315,11 @@ def plant_detail(request, pk):
         ),
         pk=pk,
     )
-    siblings = plant.accession.plants.exclude(pk=plant.pk).select_related("location__parent")
     return render(request, "collection/plant_detail.html", {
-        "several": bool(subcollections()),
         "plant": plant,
         "accession": plant.accession,
         "taxon": plant.accession.taxon,
-        "siblings": siblings,
-        # Offered only where there is another accession to go to, or others to leave behind.
-        "may_move": request.user.has_perms(MAY_MOVE) and (
-            siblings.exists() or plant.accession.taxon.accessions.exclude(pk=plant.accession_id).exists()
-        ),
-        "events": plant.events.select_related("user"),
-        "locations": Location.objects.select_related("parent"),
-        "photos": plant.photos.all(),
-        "list": _last_list(request),
-        "todo_shared": bool(settings.TODO_LINK),
+        **_around(request, plant),
     })
 
 
@@ -1018,18 +1033,6 @@ def cards_print(request, pk=None):
 
 # To do: a line of work written on a plant, gathered into a list by location
 
-@login_required
-@permission_required("collection.change_plant", raise_exception=True)
-@require_POST
-def plant_todo(request, pk):
-    """Write, change or empty the job that wants doing for one plant."""
-    plant = get_object_or_404(Plant, pk=pk)
-    text = one_line(request.POST.get("todo", ""))
-    Plant.write_todo(plant.pk, text)
-    messages.success(request, f"{plant.number}: {'on the To do list.' if text else 'nothing to do.'}")
-    return _back(request, plant)
-
-
 def _with_jobs():
     return Plant.objects.exclude(todo="").select_related("accession__taxon", "location__parent")
 
@@ -1163,10 +1166,16 @@ def _checked_name(data, typed):
 @login_required
 @permission_required("collection.change_plant", raise_exception=True)
 def edit_plant(request, pk):
-    """One screen for everything usually changed about a plant: its name, its acquisition
-    and the plant itself, each saved to the record it belongs to."""
+    """A plant's page for anyone who may edit it. One screen for everything usually changed
+    about a plant: its name, its acquisition and the plant itself, each saved to the record
+    it belongs to. Around the boxes are its photos, what else is recorded, the rest of its
+    accession and its history."""
     plant = get_object_or_404(
-        Plant.objects.select_related("accession__taxon__family", "accession__source", "location__parent"), pk=pk
+        Plant.objects.select_related(
+            "accession__taxon__family", "accession__source", "location__parent", "propagated_from",
+            "subcollection",
+        ),
+        pk=pk,
     )
     accession, taxon = plant.accession, plant.accession.taxon
     options = {
@@ -1202,7 +1211,8 @@ def edit_plant(request, pk):
                 messages.success(request, f"Saved {form.plant.number}.")
                 for line in told:
                     messages.info(request, line)
-                return redirect(back or form.plant)
+                # Back to the list it was opened from; otherwise the page stays, saved.
+                return redirect(back or reverse("edit_plant", args=[form.plant.pk]))
     elif request.GET.get("name") and options["may_name"]:
         # A link from the name check: "Use the accepted name", or a similar spelling.
         data = {**EditPlantForm.values_of(plant)}
@@ -1219,8 +1229,8 @@ def edit_plant(request, pk):
         proposed = form.initial.get("full_name", "")
         if proposed.lower() != taxon.full_name.lower():
             new_name = proposed
-    siblings = list(accession.plants.exclude(pk=plant.pk))
     return render(request, "collection/edit_plant.html", {
+        **_around(request, plant),
         "plant": plant, "accession": accession, "taxon": taxon,
         "form": form, "found": found,
         "describer": describer.available(), "described": described, "longest": CARD_HOLDS,
@@ -1228,7 +1238,6 @@ def edit_plant(request, pk):
         "next": back,
         "new_name": new_name,
         "new_taxon": parse_name(new_name) if new_name else None,
-        "siblings": siblings,
         "name_plants": Plant.objects.filter(accession__taxon=taxon).count(),
         "other_plants": Plant.objects.filter(accession__taxon=taxon).exclude(accession=accession).count(),
         "checklist": checklist.version(),
@@ -1600,11 +1609,11 @@ def delete_plant(request, pk):
 @permission_required("collection.add_photo", raise_exception=True)
 @require_POST
 def add_photos(request, pk):
-    """Pictures chosen on a plant's page."""
+    """Pictures chosen on a plant's page. The page comes back as it was, at its photos."""
     plant = get_object_or_404(Plant, pk=pk)
     if not _save_photos(request, plant):
         messages.error(request, "No picture was chosen.")
-    return redirect(plant.get_absolute_url() + "#photos")
+    return _back(request, plant.get_absolute_url() + "#photos", anchor="#photos")
 
 
 @login_required

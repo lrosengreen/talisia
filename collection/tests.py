@@ -564,6 +564,15 @@ def user_with(name, *codenames):
     return user
 
 
+def as_reader(plant):
+    """A plant's own page as someone who may not edit plants is shown it: everything to
+    read and nothing to change. Anyone who may edit is sent on from that address to Edit."""
+    from django.test import Client
+    reader = Client()
+    reader.force_login(User.objects.filter(username="reader").first() or user_with("reader"))
+    return reader.get(plant.get_absolute_url())
+
+
 class CheckTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -608,11 +617,15 @@ class CheckTests(TestCase):
         self.assertEqual(self.plant.status, "alive")
         self.assertIn("found alive", event.note)
 
-    def test_check_from_the_plant_page(self):
+    def test_a_check_is_made_on_the_list_of_a_location_and_not_on_the_plants_page(self):
         self.client.force_login(self.checker)
         page = self.client.get(self.plant.get_absolute_url())
-        self.assertContains(page, "Inventory check")
+        self.assertNotContains(page, "Inventory check")
+        self.assertNotContains(page, 'name="result"')
         url = reverse("plant_check", args=[self.plant.pk])
+        walk = self.client.get(reverse("check"), {"location": self.bench.pk})
+        self.assertContains(walk, f'formaction="{url}" name="result" value="present"')
+        self.assertContains(walk, "tap its number and change its status or its location there")
         self.assertRedirects(self.client.post(url, {"result": "present"}), self.plant.get_absolute_url())
         self.assertEqual(Event.objects.filter(plant=self.plant, result="present").count(), 1)
         # Moving needs a place to move to; without one nothing is recorded.
@@ -625,7 +638,7 @@ class CheckTests(TestCase):
 
     def test_checking_needs_permission(self):
         self.client.force_login(self.viewer)
-        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), "Inventory check")
+        self.assertNotContains(self.client.get(reverse("check"), {"location": self.bench.pk}), "formaction")
         response = self.client.post(reverse("plant_check", args=[self.plant.pk]), {"result": "dead"})
         self.assertEqual(response.status_code, 403)
         self.plant.refresh_from_db()
@@ -1593,6 +1606,39 @@ class PhotoTests(TestCase):
     def files(self):
         return sorted(path.name for path in self.folder.rglob("*.jpg"))
 
+    def test_photos_are_added_on_the_edit_page_which_comes_back_as_it_was(self):
+        self.client.force_login(user_with("editor", "change_plant", "add_photo"))
+        edit = reverse("edit_plant", args=[self.plant.pk]) + "?next=/collection/%3Fmissing%3Dphoto"
+        page = self.client.get(edit)
+        self.assertContains(page, "Add photos")
+        self.assertContains(page, f'action="{reverse("add_photos", args=[self.plant.pk])}"')
+        self.assertContains(page, f'<input type="hidden" name="next" value="{edit}">', html=True)
+        # The button and the pictures come before the boxes.
+        text = page.content.decode()
+        self.assertLess(text.index('id="photos"'), text.index('id="edit-form"'))
+        # Sent from there, the page comes back at its photos with its way back to the list.
+        response = self.send(camera_photo(), next=edit)
+        self.assertRedirects(response, edit + "#photos", fetch_redirect_response=False)
+        photo = Photo.objects.get()
+        page = self.client.get(edit)
+        self.assertContains(page, photo.get_absolute_url())
+        self.assertContains(page, "Save and go back to the list")
+        # The photo's own page leads back to the plant's address, which is Edit for this person.
+        own = self.client.get(photo.get_absolute_url())
+        self.assertContains(own, f'href="{self.plant.get_absolute_url()}#photos"')
+        self.assertRedirects(self.client.get(self.plant.get_absolute_url()), reverse("edit_plant", args=[self.plant.pk]))
+        # An address somewhere else is not followed.
+        response = self.send(camera_photo(), next="https://elsewhere.example/")
+        self.assertRedirects(response, self.plant.get_absolute_url() + "#photos", fetch_redirect_response=False)
+
+    def test_the_boxes_are_marked_while_they_hold_something_not_saved(self):
+        # Adding photos loads the page afresh, so the page asks first when the boxes hold
+        # something not saved. A mistake sent back is such a thing; the page as it arrives is not.
+        self.client.force_login(user_with("editor", "change_plant", "add_photo"))
+        edit = reverse("edit_plant", args=[self.plant.pk])
+        self.assertContains(self.client.get(edit), '<form method="post" id="edit-form">')
+        self.assertContains(self.client.post(edit, {"status": "no such status"}), '<form method="post" id="edit-form" data-unsaved>')
+
     def test_a_photo_is_reduced_turned_upright_and_dated(self):
         from PIL import Image
         response = self.send(camera_photo(turned=True))
@@ -1849,7 +1895,7 @@ class RenumberingTests(TestCase):
         for typed in ("LR2026-12/A", "2026-12/a", "LR2026-12A"):
             found = self.client.get(reverse("plant_list"), {"q": typed}).context["page"].object_list
             self.assertEqual(list(found), [first], typed)
-        self.assertContains(self.client.get(first.get_absolute_url()), "Was LR2026-12/A.")
+        self.assertContains(self.client.get(first.get_absolute_url(), follow=True), "Was LR2026-12/A.")
 
     def test_a_number_once_given_is_not_given_to_another_plant(self):
         self.correct_the_date()
@@ -2001,8 +2047,8 @@ class NewLocationTests(TestCase):
         self.assertEqual(Location.objects.count(), 2)
 
     def test_moving_a_plant_to_a_place_that_is_not_listed_yet(self):
+        # No page asks this of a check any more (a plant is moved on Edit); the address still takes it.
         address = reverse("plant_check", args=[self.plant.pk])
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), "or a new place")
         response = self.client.post(address, {"result": "wrong_location", "new_location": "Shade house"}, follow=True)
         self.assertContains(response, "recorded as wrong location.")
         self.assertEqual(Plant.objects.get(pk=self.plant.pk).location.path, "Shade house")
@@ -2030,7 +2076,6 @@ class NewLocationTests(TestCase):
     def test_only_people_allowed_to_add_locations_are_offered_it(self):
         self.client.force_login(self.viewer)
         self.assertNotContains(self.client.get(reverse("check")), "Add location")
-        self.assertNotContains(self.client.get(self.plant.get_absolute_url()), "or a new place")
         self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "Carica papaya"}), "Or a new location")
         self.assertEqual(self.client.post(reverse("add_location"), {"name": "Shed"}).status_code, 403)
         address = reverse("plant_check", args=[self.plant.pk])
@@ -2547,7 +2592,11 @@ class ToDoTests(TestCase):
         cls.looker = user_with("looker")
 
     def write(self, plant, text):
-        return self.client.post(reverse("plant_todo", args=[plant.pk]), {"todo": text}, follow=True)
+        """Put a job in the To do box of the plant's Edit page, and save."""
+        address = reverse("edit_plant", args=[plant.pk])
+        form = self.client.get(address).context["form"]
+        boxes = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        return self.client.post(address, {**boxes, "todo": text}, follow=True)
 
     def todo(self, plant):
         return Plant.objects.get(pk=plant.pk).todo
@@ -2561,12 +2610,14 @@ class ToDoTests(TestCase):
 
     def test_a_job_is_written_on_the_plants_page_as_one_line(self):
         self.client.force_login(self.worker)
-        page = self.client.get(self.weedy.get_absolute_url())
-        self.assertContains(page, f'action="{reverse("plant_todo", args=[self.weedy.pk])}"')
+        # The plant's page, for someone who may edit, is Edit; the box is there.
+        page = self.client.get(self.weedy.get_absolute_url(), follow=True)
+        self.assertRedirects(page, reverse("edit_plant", args=[self.weedy.pk]))
+        self.assertContains(page, 'name="todo"', count=1)
         page = self.write(self.weedy, "  please remove pot weeds\n\n and trim   dead branches ")
         self.assertEqual(self.todo(self.weedy), "please remove pot weeds and trim dead branches")
         self.assertContains(page, 'value="please remove pot weeds and trim dead branches"')
-        self.assertContains(page, "on the To do list.")
+        self.assertContains(page, f"Saved {self.weedy.number}.")
         # Nothing else about the plant is touched, and nothing goes into its history.
         self.assertFalse(self.weedy.events.exists())
         # Emptying the box takes the job away.
@@ -2578,7 +2629,7 @@ class ToDoTests(TestCase):
         page = self.client.get(self.weedy.get_absolute_url())
         self.assertContains(page, "water it")
         self.assertNotContains(page, 'name="todo"')
-        self.assertEqual(self.client.post(reverse("plant_todo", args=[self.weedy.pk]), {"todo": "x"}).status_code, 403)
+        self.assertEqual(self.client.post(reverse("edit_plant", args=[self.weedy.pk]), {"todo": "x"}).status_code, 403)
         self.assertEqual(self.todo(self.weedy), "water it")
 
     def test_the_list_is_by_place_and_by_number_within_each(self):
@@ -2748,11 +2799,13 @@ class ToDoChecklistTests(TestCase):
     def test_rewording_a_job_makes_it_one_to_do_again(self):
         self.tick(self.weedy)
         self.client.force_login(self.worker)
-        address = reverse("plant_todo", args=[self.weedy.pk])
-        self.client.post(address, {"todo": " remove  pot weeds "})  # the same words
+        address = reverse("edit_plant", args=[self.weedy.pk])
+        form = self.client.get(address).context["form"]
+        boxes = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        self.client.post(address, {**boxes, "todo": " remove  pot weeds "})  # the same words
         self.assertIsNotNone(self.done(self.weedy))
-        self.assertContains(self.client.get(self.weedy.get_absolute_url()), "Writing another job here replaces it.")
-        self.client.post(address, {"todo": "repot"})
+        self.assertContains(self.client.get(address), "Writing another job here replaces it.")
+        self.client.post(address, {**boxes, "todo": "repot"})
         self.assertIsNone(self.done(self.weedy))
 
     def test_someone_logged_in_has_the_checklist_without_the_shared_address(self):
@@ -2763,9 +2816,9 @@ class ToDoChecklistTests(TestCase):
         self.client.force_login(self.worker)
         with override_settings(TODO_LINK=""):
             self.tick(self.weedy, address=mine)
-            self.assertNotContains(self.client.get(self.weedy.get_absolute_url()), "People without a login can read this")
+            self.assertNotContains(self.client.get(self.weedy.get_absolute_url(), follow=True), "People without a login can read this")
         self.assertIsNotNone(self.done(self.weedy))
-        self.assertContains(self.client.get(self.weedy.get_absolute_url()), "People without a login can read this")
+        self.assertContains(self.client.get(self.weedy.get_absolute_url(), follow=True), "People without a login can read this")
 
     def test_only_a_manager_is_shown_the_address_to_share(self):
         self.client.force_login(self.worker)
@@ -2808,9 +2861,8 @@ class UnknownStatusTests(TestCase):
         self.assertFalse(self.plant.in_collection)
         self.assertEqual(list(self.client.get(reverse("plant_list")).context["page"].object_list), [])
         self.assertEqual(list(self.client.get(reverse("plant_list"), {"status": "unknown"}).context["page"].object_list), [self.plant])
-        # Its own page offers to say it is alive and here.
+        # Its own page says so. Seen at a check, it is alive.
         page = self.client.get(self.plant.get_absolute_url())
-        self.assertContains(page, "Alive and here")
         self.assertContains(page, '<span class="tag gone">Unknown</span>')
         self.client.post(reverse("plant_check", args=[self.plant.pk]), {"result": "present"})
         plant = Plant.objects.get(pk=self.plant.pk)
@@ -3400,7 +3452,7 @@ class EditPlantTests(TestCase):
         self.url = reverse("edit_plant", args=[self.other.pk])
         box = 'name="date_unknown" id="id_date_unknown" style="width:auto"'
         self.assertEqual(without_a_date(), {self.other})
-        self.assertContains(self.client.get(self.other.get_absolute_url()), "date unknown")
+        self.assertContains(as_reader(self.other), "date unknown")
         page = self.client.get(self.url)
         self.assertContains(page, "There is no record of the date")
         self.assertContains(page, box + ">")
@@ -3408,7 +3460,7 @@ class EditPlantTests(TestCase):
         self.save(date_unknown="on")
         self.assertEqual((accession().date_acquired, accession().date_unknown), (None, True))
         self.assertEqual(without_a_date(), set())
-        self.assertContains(self.client.get(self.other.get_absolute_url()), "no record of the date")
+        self.assertContains(as_reader(self.other), "no record of the date")
         self.assertContains(self.client.get(self.url), box + " checked>")
         # Saving anything else leaves it ticked.
         self.save(parentage="unknown")
@@ -3416,16 +3468,21 @@ class EditPlantTests(TestCase):
         # A date that turns up is the record, and the tick goes.
         self.save(date_acquired="03/04/2027")
         self.assertEqual((accession().date_acquired, accession().date_unknown), (date(2027, 3, 4), False))
-        self.assertNotContains(self.client.get(self.other.get_absolute_url()), "no record of the date")
+        self.assertNotContains(as_reader(self.other), "no record of the date")
         # Unticked with no date, the plant is back on the list.
         self.save(date_acquired="", date_unknown="on")
         self.save(date_unknown="")
         self.assertEqual((accession().date_acquired, accession().date_unknown), (None, False))
         self.assertEqual(without_a_date(), {self.other})
 
-    def test_the_plant_page_leads_to_it_and_it_shows_the_plant_as_it_is(self):
-        page = self.client.get(self.plant.get_absolute_url())
-        self.assertContains(page, f'<a href="{self.url}">Edit</a>', html=True)
+    def test_the_plants_own_address_leads_to_it_and_it_shows_the_plant_as_it_is(self):
+        # For anyone who may edit, this is the plant's page: its own address, which a
+        # scanned label and a plant's number on most pages open, leads here.
+        self.assertRedirects(self.client.get(self.plant.get_absolute_url()), self.url)
+        scanned = self.client.get(f"/p/{self.plant.pk}", follow=True)
+        self.assertEqual(scanned.redirect_chain[-1][0], self.url)
+        # Someone who may not edit is shown the plant to read, with no way to here.
+        self.assertNotContains(as_reader(self.plant), self.url)
         page = self.client.get(self.url)
         form = page.context["form"]
         self.assertEqual(form.initial["full_name"], "Monstera delicosa")
@@ -3442,7 +3499,7 @@ class EditPlantTests(TestCase):
             source="Another nursery", received_as="cutting", location=self.shelf.pk, status="dead",
             value="35", value_basis="assessed", legacy_number=" 77 ", notes="Lower leaves yellow.",
         )
-        self.assertRedirects(page, self.plant.get_absolute_url())
+        self.assertRedirects(page, self.url)  # the page stays, saved
         self.assertContains(page, f"Saved {self.plant.number}.")
         plant = Plant.objects.get(pk=self.plant.pk)
         self.assertEqual(
@@ -3542,7 +3599,7 @@ class EditPlantTests(TestCase):
         self.assertEqual(asked.context["next"], listing)
         # An address somewhere else is not followed.
         elsewhere = self.client.post(self.url, {**self.values(), "next": "https://example.com/"})
-        self.assertRedirects(elsewhere, self.plant.get_absolute_url())
+        self.assertRedirects(elsewhere, self.url)
 
     def test_on_any_other_list_too_a_number_opens_the_edit_page(self):
         edit, number = reverse("edit_plant", args=[self.sibling.pk]), self.sibling.number
@@ -3551,25 +3608,65 @@ class EditPlantTests(TestCase):
             self.assertContains(page, f'<a href="{edit}?next={way_back}" title="Edit {number}">{number}</a>', html=True)
             self.assertNotContains(page, f'href="{self.sibling.get_absolute_url()}"')
 
-    def test_a_number_opens_the_plant_page_where_photos_are_lacking_or_for_who_may_not_edit(self):
+    def test_a_number_opens_the_page_that_is_only_read_for_who_may_not_edit(self):
         edit, own = reverse("edit_plant", args=[self.sibling.pk]), self.sibling.get_absolute_url()
-        # Photos are added on the plant's page.
+        number = self.sibling.number
+        # Photos are added on Edit, at the top, so a plant without one opens there like any other.
         page = self.client.get(reverse("plant_list"), {"missing": "photo"})
-        self.assertContains(page, f'<a href="{own}">{self.sibling.number}</a>', html=True)
-        self.assertNotContains(page, edit)
+        way_back = "?next=%2Fcollection%2F%3Fmissing%3Dphoto"
+        self.assertContains(page, f'<a href="{edit}{way_back}" title="Edit {number}">{number}</a>', html=True)
+        self.assertNotContains(page, f'href="{own}"')
         self.client.force_login(self.viewer)
         for params in ({}, {"missing": "location"}):
             page = self.client.get(reverse("plant_list"), params)
             self.assertContains(page, f'href="{own}"')
             self.assertNotContains(page, edit)
 
-    def test_the_edit_page_leads_to_the_plants_own_page_and_its_public_one(self):
-        own = f'<a href="{self.plant.get_absolute_url()}">Check, photos and history</a>'
+    def test_the_edit_page_holds_what_else_is_recorded_and_leads_to_the_public_page(self):
+        from django.utils.formats import date_format
+        self.plant.record_check("not_found", user=self.manager)
+        Accession.objects.filter(pk=self.plant.accession_id).update(notes="Bought at auction.")
+        Taxon.objects.filter(pk=self.wrong.pk).update(care_notes="Keep it out of the sun.", powo_id="87384-1")
+        Plant.objects.filter(pk=self.plant.pk).update(extra={"Pot size": "2 gallon"})
         public = f'<a href="/p/{self.plant.pk}?view=public">Public page</a>'
         for address in (self.url, self.url + "?next=/collection/"):
             page = self.client.get(address)
-            self.assertContains(page, own, html=True)
             self.assertContains(page, public, html=True)
+            # What was the plant's own page is all here now, so nothing leads to it.
+            self.assertNotContains(page, "Check, photos and history")
+            self.assertNotContains(page, f'href="{self.plant.get_absolute_url()}"')
+            # No inventory check: that is made on the list of a location.
+            self.assertNotContains(page, 'name="result"')
+            # What the boxes do not hold.
+            self.assertContains(page, "<h2>Also recorded</h2>", html=True)
+            self.assertContains(page, "Plants of the World Online")
+            self.assertContains(page, f"<dd>{date_format(timezone.localdate())}: not found</dd>", html=True)
+            self.assertContains(page, "<dd>Bought at auction.</dd>", html=True)
+            self.assertContains(page, "<dd>Keep it out of the sun.</dd>", html=True)
+            self.assertContains(page, "<dd>2 gallon</dd>", html=True)
+            self.assertContains(page, "Needs a new label")
+            # The rest of its accession, and its history.
+            self.assertContains(page, f"Other plants in accession {self.plant.accession.number}")
+            self.assertContains(page, f'<a href="{self.sibling.get_absolute_url()}">{self.sibling.number}</a>', html=True)
+            self.assertContains(page, "<td>Inventory check: not found</td>", html=True)
+        # A label asked for again from here comes back here, with the way back to the list.
+        there = self.url + "?next=/collection/"
+        again = self.client.post(reverse("plant_relabel", args=[self.plant.pk]), {"next": there})
+        self.assertRedirects(again, there)
+        self.assertIsNone(Plant.objects.get(pk=self.plant.pk).label_exported_on)
+        self.assertContains(self.client.get(self.url), '<span class="note">needs a new label</span>', html=True)
+
+    def test_the_links_of_the_plants_page_are_under_the_heading(self):
+        add = reverse("add_to_accession", args=[self.plant.pk])
+        move = reverse("move_plant", args=[self.plant.pk])
+        # Each is offered to those who may do it. Moving takes the right to delete accessions.
+        page = self.client.get(self.url)
+        self.assertNotContains(page, add)
+        self.assertNotContains(page, move)
+        self.client.force_login(user_with("boss", "change_plant", "add_plant", "delete_accession"))
+        page = self.client.get(self.url)
+        self.assertContains(page, f'<a href="{add}">Add plants to this accession</a>', html=True)
+        self.assertContains(page, f'<a href="{move}">Move to another accession</a>', html=True)
 
     def test_the_edit_page_always_has_a_box_for_a_job(self):
         def job():
@@ -3596,15 +3693,23 @@ class EditPlantTests(TestCase):
 
     def test_a_plant_page_leads_back_to_the_list_it_was_reached_from(self):
         plain = reverse("plant_list")
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), f'<a href="{plain}">← Plants</a>', html=True)
+        # Reached by its own address, as from a scanned label, and not from a list.
+        own = self.plant.get_absolute_url()
+        self.assertContains(self.client.get(own, follow=True), f'<a href="{plain}">← Plants</a>', html=True)
         self.client.get(plain, {"missing": "value", "page": "1"})
         back = f'<a href="{plain}?missing=value&amp;page=1">← Back to the list</a>'
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), back, html=True)
-        # Saving an edit made from the plant's page returns there, and the way back is still on it.
+        page = self.client.get(own, follow=True)
+        self.assertContains(page, back, html=True)
+        # Cancel goes the same way, and Save stays.
+        self.assertContains(page, f'<a href="{plain}?missing=value&amp;page=1" style="padding:10px 8px">Cancel</a>', html=True)
+        self.assertNotContains(page, "Save and go back to the list")
+        # After saving, the way back is still on the page.
         self.assertContains(self.save(notes="x"), back, html=True)
         # Looking at the whole list again forgets the filters.
         self.client.get(plain)
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), f'<a href="{plain}">← Plants</a>', html=True)
+        self.assertContains(self.client.get(own, follow=True), f'<a href="{plain}">← Plants</a>', html=True)
+        # Someone who may not edit has the same way back on the page they are shown.
+        self.assertContains(as_reader(self.plant), f'<a href="{plain}">← Plants</a>', html=True)
 
     # Changing the name
 
@@ -3638,7 +3743,7 @@ class EditPlantTests(TestCase):
 
     def test_a_changed_name_moves_this_accession_only(self):
         page = self.client.post(self.url, self.checked("Monstera deliciosa"), follow=True)
-        self.assertRedirects(page, self.plant.get_absolute_url())
+        self.assertRedirects(page, self.url)
         self.assertContains(page, "The name is now Monstera deliciosa for 2 plants. New labels are needed.")
         right = Taxon.objects.get(full_name="Monstera deliciosa")
         self.assertEqual((right.author, right.powo_id, right.name_status, right.family), ("Liebm.", "87384-1", "matched", self.araceae))
@@ -3712,7 +3817,7 @@ class EditPlantTests(TestCase):
         self.assertEqual(plant.notes, "After the renumbering.")
         self.assertEqual(Plant.objects.get(pk=self.sibling.pk).former_numbers, "LR2027-1/B")
         self.assertContains(page, "LR2027-1 is now LR2025-1, to match its date.")
-        self.assertRedirects(page, plant.get_absolute_url())
+        self.assertRedirects(page, self.url)
 
 
 class PublicPageTests(TestCase):
@@ -4110,7 +4215,7 @@ class NameForLabelsTests(TestCase):
         self.assertFalse(Plant.objects.filter(label_exported_on__isnull=False).exists())
         # Now that it has one, the page no longer asks, and the plant's page shows it.
         self.assertNotContains(self.client.get(self.url), "The scientific name above is")
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), "<dd>M. geometrizans &#x27;Fukuroku&#x27;</dd>", html=True)
+        self.assertContains(as_reader(self.plant), "<dd>M. geometrizans &#x27;Fukuroku&#x27;</dd>", html=True)
         # Saving again with nothing changed asks for no new labels.
         Plant.objects.filter(pk=self.plant.pk).update(label_exported_on=timezone.now())
         self.assertNotContains(self.client.post(self.url, self.values(), follow=True), "name on labels changed")
@@ -4168,11 +4273,10 @@ class NameForLabelsTests(TestCase):
         Taxon.objects.filter(pk=self.long.pk).update(label_name="M. geometrizans")
         self.assertNotContains(self.client.get(reverse("labels")), "longer than 27 characters")
 
-    def test_the_plant_page_says_when_one_is_needed(self):
-        page = self.client.get(self.plant.get_absolute_url())
-        self.assertContains(page, "too long to fit (48 characters)")
-        self.assertContains(page, "Give it a shorter name for labels")
-        self.assertNotContains(self.client.get(self.plain.get_absolute_url()), "Name on labels")
+    def test_the_page_that_is_only_read_says_when_one_is_needed(self):
+        # Someone who may edit is asked for it at the box: see the test above.
+        self.assertContains(as_reader(self.plant), "too long to fit (48 characters)")
+        self.assertNotContains(as_reader(self.plain), "Name on labels")
 
     @override_settings(DATA_DIR=KEW_FOLDER)
     def test_add_plant_asks_too_and_saves_what_is_given(self):
@@ -4233,7 +4337,7 @@ class NameForLabelsTests(TestCase):
         self.assertEqual(list(self.client.get(listing).context["page"].object_list), [self.doubtful])
         self.assertTrue(Plant.objects.get(pk=self.doubtful.pk).label_name_too_long)
         self.assertFalse(Plant.objects.get(pk=self.plant.pk).label_name_too_long)
-        self.assertContains(self.client.get(self.doubtful.get_absolute_url()), "too long to fit (33 characters)")
+        self.assertContains(as_reader(self.doubtful), "too long to fit (33 characters)")
         edit = reverse("edit_plant", args=[self.doubtful.pk])
         page = self.client.get(edit)
         self.assertContains(page, "With (cf.) after it, this name for labels is too long: about 27 characters fit on a label.")
@@ -4276,7 +4380,7 @@ class DescriptionTests(TestCase):
         words = "Two leaves, and only two, for a thousand years.\n\nGrown from seed."
         self.client.post(url, {**sent, "description": f"  {words}  "})
         self.assertEqual(Accession.objects.get(pk=self.plant.accession_id).description, words)
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), "Two leaves, and only two")
+        self.assertContains(as_reader(self.plant), "<p>Two leaves, and only two, for a thousand years.</p>", html=True)
         self.client.logout()
         for plant in (self.plant, self.twin):
             page = self.client.get(f"/p/{plant.pk}")
@@ -5075,7 +5179,7 @@ class SubcollectionTests(TestCase):
 
     def test_the_transfer_page(self):
         address = reverse("transfer_plant", args=[self.a.pk])
-        self.assertContains(self.client.get(self.a.get_absolute_url()), f'href="{address}"')
+        self.assertContains(self.client.get(self.a.get_absolute_url(), follow=True), f'<a href="{address}">Transfer</a>', html=True)
         page = self.client.get(address)
         self.assertContains(page, "GH2027-1/A")
         self.assertContains(page, "LR2027-1/B")  # offered to go too
@@ -5091,9 +5195,9 @@ class SubcollectionTests(TestCase):
         self.assertEqual((event.kind, event.user), ("transferred", self.editor))
         self.assertIn("Moved from no recorded location to Glasshouse > Bay 2. On loan for the spring course.", event.note)
         # Its own page says where it belongs, and which accession it came in with.
-        page = self.client.get(self.a.get_absolute_url())
-        self.assertContains(page, "<dt>Subcollection</dt>")
-        self.assertContains(page, "accession LR2027-1")
+        for page in (self.client.get(self.a.get_absolute_url(), follow=True), as_reader(self.a)):
+            self.assertContains(page, "<dt>Subcollection</dt>")
+            self.assertContains(page, "accession LR2027-1")
 
     def test_only_someone_who_may_change_plants_can_transfer(self):
         self.client.force_login(self.viewer)
@@ -5124,13 +5228,14 @@ class SubcollectionTests(TestCase):
         self.glass.delete()
         page = self.client.get(reverse("plant_list"))
         self.assertNotContains(page, "subcollection")
-        self.assertNotContains(self.client.get(self.a.get_absolute_url()), "Transfer")
+        self.assertNotContains(self.client.get(self.a.get_absolute_url(), follow=True), "Transfer")
         self.assertNotIn("Subcollection", self.client.get(reverse("plant_list"), {"format": "csv"}).content.decode())
         self.assertNotContains(self.client.get(reverse("labels")), "Labels for")
         build_sample_checklist()
         form = self.client.get(reverse("add_plant"), {"name": "Carica papaya"}).context["form"]
         self.assertNotIn("subcollection", form.fields)
-        self.assertRedirects(self.client.get(reverse("transfer_plant", args=[self.a.pk])), self.a.get_absolute_url())
+        nowhere = self.client.get(reverse("transfer_plant", args=[self.a.pk]))
+        self.assertRedirects(nowhere, self.a.get_absolute_url(), fetch_redirect_response=False)
 
     def test_add_plant_asks_which_part_and_remembers(self):
         build_sample_checklist()
@@ -5444,7 +5549,7 @@ class SpreadsheetStatusTests(TestCase):
         self.assertNotContains(self.client.get(f"/p/{plant.pk}"), "Extinct")
         # Staff see that it is waiting, and what the file said.
         self.client.force_login(self.manager)
-        self.assertContains(self.client.get(plant.get_absolute_url()), "not looked up yet · the spreadsheet said Extinct in the Wild (IUCN Red List)")
+        self.assertContains(self.client.get(plant.get_absolute_url(), follow=True), "not looked up yet · the spreadsheet said Extinct in the Wild (IUCN Red List)")
 
     def test_those_names_are_looked_up_before_the_others(self):
         waiting = Taxon.objects.filter(conservation_checked__isnull=True)
@@ -5879,7 +5984,7 @@ class MoveToAnotherAccessionTests(TestCase):
 
     def test_the_page_offers_the_accessions_of_the_name_and_a_new_one(self):
         address = reverse("move_plant", args=[self.c.pk])
-        self.assertContains(self.client.get(self.c.get_absolute_url()), f'href="{address}">Move to another accession')
+        self.assertContains(self.client.get(self.c.get_absolute_url(), follow=True), f'href="{address}">Move to another accession')
         page = self.client.get(address)
         self.assertEqual(page.context["form"].fields["to"].choices, [
             ("", "Choose…"),
@@ -5898,7 +6003,7 @@ class MoveToAnotherAccessionTests(TestCase):
     def test_a_moved_plant_takes_the_number_of_the_accession_it_joins(self):
         was = self.c.number
         page = self.move(self.c, self.other)
-        self.assertRedirects(page, self.c.get_absolute_url())
+        self.assertEqual(page.redirect_chain[0][0], self.c.get_absolute_url())
         self.c.refresh_from_db()
         self.assertEqual((self.c.accession, self.c.number), (self.other, f"{self.other.number}/B"))
         self.assertContains(page, f"{was} is now {self.c.number}, in accession {self.other.number}. It needs a new label.")
@@ -5997,9 +6102,9 @@ class MoveToAnotherAccessionTests(TestCase):
 
     def test_a_plant_with_nowhere_to_go_is_not_offered_a_move(self):
         address = reverse("move_plant", args=[self.f.pk])
-        self.assertNotContains(self.client.get(self.f.get_absolute_url()), address)
+        self.assertNotContains(self.client.get(self.f.get_absolute_url(), follow=True), address)
         page = self.client.get(address, follow=True)
-        self.assertRedirects(page, self.f.get_absolute_url())
+        self.assertEqual(page.redirect_chain[0][0], self.f.get_absolute_url())
         self.assertContains(page, "no other accession to move it to")
 
     def test_moving_is_for_those_who_may_merge(self):
@@ -6008,7 +6113,7 @@ class MoveToAnotherAccessionTests(TestCase):
         worker = user_with("worker", "view_plant", "change_plant", "add_plant", "change_accession", "add_accession")
         self.client.force_login(worker)
         address = reverse("move_plant", args=[self.c.pk])
-        self.assertNotContains(self.client.get(self.c.get_absolute_url()), address)
+        self.assertNotContains(self.client.get(self.c.get_absolute_url(), follow=True), address)
         self.assertEqual(self.client.get(address).status_code, 403)
         self.assertEqual(self.client.post(address, {"to": str(self.other.pk)}).status_code, 403)
         self.c.refresh_from_db()
@@ -6123,7 +6228,7 @@ class DescriptionCardTests(TestCase):
         self.assertContains(self.client.get(reverse("cards_print")), "No card needs printing.")
         # Every card can still be shown, and one from its plant's page.
         self.assertContains(self.client.get(reverse("cards_print"), {"all": ""}), "golden fuchsia")
-        self.assertContains(self.client.get(self.plant.get_absolute_url()), reverse("card_print", args=[self.accession.pk]))
+        self.assertContains(self.client.get(self.plant.get_absolute_url(), follow=True), reverse("card_print", args=[self.accession.pk]))
         self.assertContains(self.client.get(reverse("card_print", args=[self.lost.pk])), "Its plant has died.")
         self.assertEqual(self.client.get(reverse("card_print", args=[self.plain.pk])).status_code, 404)
 

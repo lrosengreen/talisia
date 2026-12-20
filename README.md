@@ -23,8 +23,8 @@ version 0.3: young, still changing, and shaped so far by what that one collectio
   or looks misspelt. Nothing is changed without a person deciding.
 - **Brings in spreadsheets.** A collection that lives in a spreadsheet is imported as it
   is, old numbers and all, after a dry run that reports what the import would do.
-- **Takes inventory from a phone.** Scan a plant's QR code, or walk through a location
-  ticking off what is there. Each check goes into the plant's history.
+- **Takes inventory from a phone.** Walk through a location ticking off what is there.
+  Each check goes into the plant's history.
 - **Makes labels.** A file for a Brother P-touch label printer, with the plant's name,
   number and a QR code.
 - **Prints description cards.** A short paragraph about a plant, written for visitors, is

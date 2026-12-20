@@ -1,15 +1,22 @@
 {% extends "collection/base.html" %}
 {% block title %}Edit {{ plant.number }} · Talisia{% endblock %}
 {% block content %}
-<p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a>{% else %}<a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a>{% endif %}</p>
+<p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a>{% else %}<a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a>{% endif %}</p>
 <h1>Edit {{ plant.number }} <span class="muted" style="font-size:15px;font-weight:400">{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</span></h1>
-{# The plant list opens this page, so the way to the plant's other two pages is from here. #}
+{# This is the plant's page for anyone who may edit, so what else is done with a plant starts here. #}
+{# On a phone these get a line of their own and the height of a finger; see base.html. #}
 <p class="plant-head"><span class="plant-links">
-  <a href="{{ plant.get_absolute_url }}">Check, photos and history</a>
-  <span class="dot">·</span> <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
+  {% if perms.collection.add_plant %}<a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a> <span class="dot">·</span>{% endif %}
+  {% if several %}<a href="{% url 'transfer_plant' plant.pk %}">Transfer</a> <span class="dot">·</span>{% endif %}
+  {% if may_move %}<a href="{% url 'move_plant' plant.pk %}">Move to another accession</a> <span class="dot">·</span>{% endif %}
+  <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
 </span></p>
 
-<form method="post" id="edit-form">
+{# Above the boxes, so that Add photos is on a phone's first screen. #}
+{% include "collection/_photos.html" %}
+
+{# Marked when the boxes already hold something not saved: a name just looked up, a description just proofread, a mistake sent back. #}
+<form method="post" id="edit-form"{% if request.method == "POST" or new_name %} data-unsaved{% endif %}>
   {% csrf_token %}
   {# First in the form, so that Enter in any box saves and does not press Check name. #}
   <button tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Save</button>
@@ -115,9 +122,17 @@
   <datalist id="name-list"></datalist>
   <div class="actions savebar">
     <button class="act yes">{% if next %}Save and go back to the list{% else %}Save{% endif %}</button>
-    <a href="{% if next %}{{ next }}{% else %}{{ plant.get_absolute_url }}{% endif %}" style="padding:10px 8px">Cancel</a>
+    <a href="{% if next %}{{ next }}{% else %}{{ list.0 }}{% endif %}" style="padding:10px 8px">Cancel</a>
   </div>
 </form>
+
+{# What the boxes above do not hold: the rest of the record, the rest of the accession, and the history. #}
+<h2>Also recorded</h2>
+<dl class="facts">
+  {% include "collection/_more_facts.html" %}
+</dl>
+
+{% include "collection/_history.html" %}
 
 <p class="muted" style="margin-top:24px;font-size:13px">
   A move or a change of status made here is added to the plant's history.

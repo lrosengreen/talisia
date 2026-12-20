@@ -30,6 +30,13 @@ Not yet a version of its own.
   changed. Nothing is saved until you choose Save.
 - **The description box counts its characters as you type,** against the 500 or so that
   a card holds at full size, and grows to show the whole description.
+- **A plant has one page.** Edit now holds everything about a plant: *Add photos* and
+  its photos at the top, then the boxes, then what else is recorded, the other plants of
+  its accession and its history. A scanned label and a plant's number anywhere open it.
+  Adding photos asks first if something typed in the boxes is not saved yet.
+- **Removed: the *Check, photos and history* page, and the inventory check on it.** A
+  check is made from **Check**, on the list of a location. For a plant that has died or
+  stands somewhere else, change its status or its location on its page.
 - **Removed: *Label file for these*** on the Plants list. Label files are made on the
   Labels page. To print a plant's label again, choose *Needs a new label* on its page.
 

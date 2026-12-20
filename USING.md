@@ -212,17 +212,19 @@ later, type it in and the tick goes. For a plant whose source nobody knows, a so
 
 ## Checking plants
 
-**Check** in the top bar is for inventory. Scan a plant's QR code with a phone camera, or
-find it by number, and tap what you found; or open a location and tick off its plants one
-by one. A wrong tap is fixed by checking the plant again.
+**Check** in the top bar is for inventory. Open a location and tick off its plants one by
+one, with *Here* or *Not found*. A wrong tap is fixed by tapping the other. For a plant
+that has died or stands somewhere else, tap its number and change its status or its
+location on its page; both go into its history. A plant's own page has no check on it.
 
 Pressing the same button twice for a plant on the same day adds only one entry to its
-history. A different answer, or a note, is always recorded.
+history. A different answer is always recorded.
 
 ## To do
 
-A plant's page and its Edit page have a **To do** box: a line saying what wants doing for that plant, such as
-*remove pot weeds and trim dead branches*. Save it empty to take the job away.
+A plant's page has a **To do** box, under *This plant*: a line saying what wants doing for
+that plant, such as *remove pot weeds and trim dead branches*. Save it empty to take the
+job away.
 
 **To do** in the top bar lists every job, place by place. *Open the checklist* shows the
 same jobs on a page made for phones: tap a job when it is finished, and tap it again to
@@ -244,17 +246,29 @@ were shown, so copy first.
 
 ## Editing a plant
 
-A plant's number on the **Plants** list opens it for editing: its name, its acquisition and
-the plant itself on one screen. Saving returns to the list. *Check, photos and history* at
-the top leads to the plant's own page, which is also what a scanned label opens, and *Public
-page* shows what a visitor sees. *Edit* on the plant's own page leads back.
+A plant has one page, headed *Edit*, and everything about the plant is on it. A plant's
+number on the **Plants** list opens it, and so does a scanned label, for someone who is
+logged in. From top to bottom it has:
+
+- the links to *Add plants to this accession*, *Transfer*, *Move to another accession* and
+  the *Public page*, which shows what a visitor sees;
+- *Add photos*, and the plant's photos;
+- the boxes: its name, its acquisition and the plant itself, with *Save* always at the
+  foot of the screen;
+- *Also recorded*: what there is no box for, such as when it was last checked and whether
+  its label has been made, with *Needs a new label*;
+- the other plants of its accession, and its history.
+
+Opened from a list, *Save* returns to the list; otherwise the page stays. Adding photos
+loads the page afresh, so save what you have typed first; the page asks if you have not.
+Someone whose login may not edit plants sees the same things to read, with no boxes.
 
 To give a plant a different name, type it and choose Check name; the page then asks whether
 only this accession is meant or every plant of the old name. To work through what plants
-lack, choose it under *Missing…* on the Plants list: there a plant's number opens the form
-at the box for what is lacking. (For *No photo* it opens the plant's own page, where photos
-are added.) The list also says how many accessions and families its plants make up. The
-rarely needed fields are under *Edit records*, on the **Utilities** page.
+lack, choose it under *Missing…* on the Plants list: there a plant's number opens the page
+at the box for what is lacking, and for *No photo* at the top, where photos are added. The
+list also says how many accessions and families its plants make up. The rarely needed
+fields are under *Edit records*, on the **Utilities** page.
 
 ### What came from a source
 
@@ -277,7 +291,7 @@ plants keep theirs. The plants of the others take that number with the next free
 so they need new labels; their old numbers still find them, and their history says what
 happened. A date, source or other detail that the kept accession lacks is taken from the
 others, and notes are joined. Accessions with different names are not merged: correct the
-name first, with *Edit* on a plant's page.
+name first, on a plant's page.
 
 A merge cannot be undone, and since it removes records it is for a Manager, not a Worker.
 
@@ -295,7 +309,7 @@ from. Everything else about the plant stays: history, photos, location, value, Q
 
 A new accession starts as a copy of the old one, with its date, source, notes and
 description, under the next free number of the same year. Correct what differs
-afterwards, with *Edit* on the plant's page. To split one accession into several, move
+afterwards, on the plant's page. To split one accession into several, move
 each group in turn; the plant list, searched for the name, is the quickest way from one
 plant to the next.
 
@@ -369,7 +383,7 @@ plant of a name, untick *is public* on it under *Edit records*.
 **For now, a visitor can add a photo.** This is temporary, so that helpers can add photos
 without a login. The public page has *Add a photo of this plant*, which takes a picture
 from the phone's camera or library. Such a photo is saved like any other, shows on the
-plant's own page at once, and is private until someone who is logged in has looked at it.
+plant's page at once, and is private until someone who is logged in has looked at it.
 The plant list says how many are waiting and links to them: tick the box at the left of
 the good ones, choose *Make selected photos public* and press *Go*; then tick the others
 and choose *Delete selected photos*. Later they can all be found under *Edit records →
@@ -448,7 +462,7 @@ photo*); without one nothing is looked up.
 ## Locations
 
 Locations are added where they are needed: at the foot of the Check page, in Add
-plant, and under *It is somewhere else* on a plant's page. Type the name; `Greenhouse >
+plant, and in *Or a new location* on a plant's page. Type the name; `Greenhouse >
 Bench 3` makes Bench 3 inside Greenhouse, creating whichever of the two is missing. Renaming
 and removing locations is done under *Edit records → Locations*.
 
@@ -524,7 +538,7 @@ with a description and a plant in the collection has a card.
 A long description is set in smaller type so that it fits its card. About 500
 characters fit at full size, or about 640 where the name is one line with no
 conservation status under it. To print one card
-again, open the plant's page and follow *its card* beside the description; *show all*
+again, open the plant's page and follow *The card* under *Also recorded*; *show all*
 on the Cards page shows every card.
 
 Descriptions written outside Talisia, many at once, are put in with the command

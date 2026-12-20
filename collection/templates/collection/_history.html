@@ -1,0 +1,40 @@
+{# The other plants of a plant's accession, and what has been recorded as happening to the plant. #}
+{% if siblings %}
+<h2>Other plants in accession {{ accession.number }}</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Number</th><th>Old no.</th><th>Location</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for sibling in siblings %}
+    <tr>
+      <td class="plantno"><a href="{{ sibling.get_absolute_url }}">{{ sibling.number }}</a></td>
+      <td class="muted">{{ sibling.legacy_number }}</td>
+      <td>{{ sibling.location.path|default:"" }}</td>
+      <td><span class="tag {% if not sibling.in_collection %}gone{% endif %}">{{ sibling.get_status_display }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<h2 id="history">History</h2>
+{% if events %}
+<div class="scroll">
+<table>
+  <thead><tr><th>Date</th><th>What</th><th>Note</th><th>By</th></tr></thead>
+  <tbody>
+  {% for event in events %}
+    <tr>
+      <td class="num">{{ event.date }}</td>
+      <td>{{ event.get_kind_display }}{% if event.result %}: {{ event.get_result_display|lower }}{% endif %}</td>
+      <td>{{ event.note }}</td>
+      <td>{{ event.user|default:"" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Nothing recorded yet.</p>
+{% endif %}

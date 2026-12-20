@@ -1,0 +1,92 @@
+{# A plant's photos, under the button that adds more. On Edit, and on the page of someone who may not edit. #}
+{% if photos or perms.collection.add_photo %}
+<div id="photos">
+  {# The button comes before the pictures, so that it stays where it is however many there are. #}
+  {% if perms.collection.add_photo %}
+  <form class="actions" id="photo-form" method="post" action="{% url 'add_photos' plant.pk %}" enctype="multipart/form-data" style="margin:12px 0 8px">
+    {% csrf_token %}
+    {# Back to this page as it is, with its own way back to a list. #}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <span class="photo-button quiet" id="photo-button"><span id="photo-button-text">Add photos</span><input type="file" name="photos" id="photo-input" accept="image/*" multiple aria-label="Take or choose photos of this plant"></span>
+    <button class="act" id="photo-send">Add</button>
+  </form>
+  {% endif %}
+  {% if photos %}
+  <div class="photos" style="margin:8px 0 14px">
+    {% for photo in photos %}<a href="{{ photo.get_absolute_url }}"><img src="{% url 'photo_file' photo.pk 'small' %}" alt="{% if photo.caption %}{{ photo.caption }}{% else %}Photo from {{ photo.date }}{% endif %}" loading="lazy"></a>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% if perms.collection.add_photo %}
+<script>
+// Photos are sent as soon as they are chosen. Each is made smaller in the browser first, so
+// several upload quickly even on a weak signal; one that cannot be made smaller is sent as it is.
+(function () {
+  var form = document.getElementById("photo-form"), input = document.getElementById("photo-input");
+  var text = document.getElementById("photo-button-text"), button = document.getElementById("photo-button");
+  if (!form) return;
+  document.getElementById("photo-send").hidden = true;  // only needed without scripts
+  // On Edit the boxes are on the same page, and sending photos loads the page afresh. So
+  // the boxes are remembered as they arrived, and a change not yet saved is asked about.
+  var edit, arrived;
+  function boxes() {
+    return Array.prototype.map.call(edit.elements, function (box) {
+      return box.type === "checkbox" || box.type === "radio" ? box.checked : box.value;
+    }).join("\n");
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    edit = document.getElementById("edit-form");
+    if (edit) arrived = boxes();
+  });
+  function unsaved() {
+    return edit && (edit.hasAttribute("data-unsaved") || boxes() !== arrived);
+  }
+  function day(file) {  // the day the file is from, as far as the browser knows
+    var d = new Date(file.lastModified || Date.now());
+    function two(n) { return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+  }
+  function smaller(file) {
+    return createImageBitmap(file, {imageOrientation: "from-image"}).then(function (image) {
+      var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.85); });
+    }).then(function (blob) {
+      return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
+    }).catch(function () { return file; });
+  }
+  input.addEventListener("change", function () {
+    var chosen = Array.prototype.slice.call(input.files || []);
+    if (!chosen.length) return;
+    if (unsaved() && !confirm("What you changed in the boxes below is not saved yet, and adding photos now loses it. Add the photos anyway?")) {
+      input.value = "";  // so that the same pictures can be chosen again after saving
+      return;
+    }
+    text.textContent = chosen.length === 1 ? "Adding the photo…" : "Adding " + chosen.length + " photos…";
+    button.classList.add("busy");
+    chosen.forEach(function (file) {
+      var taken = document.createElement("input");
+      taken.type = "hidden"; taken.name = "taken"; taken.value = day(file);
+      form.appendChild(taken);
+    });
+    if (!window.createImageBitmap || !window.DataTransfer) return form.submit();
+    var ready = new DataTransfer();
+    chosen.reduce(function (before, file) {
+      return before.then(function () { return smaller(file); }).then(function (made) { ready.items.add(made); });
+    }, Promise.resolve()).then(function () { input.files = ready.files; }).catch(function () {}).then(function () {
+      form.submit();
+    });
+  });
+  // Coming back with the Back button: make the button usable again.
+  window.addEventListener("pageshow", function () {
+    text.textContent = "Add photos";
+    button.classList.remove("busy");
+    Array.prototype.slice.call(form.querySelectorAll("input[name=taken]")).forEach(function (old) { old.remove(); });
+  });
+})();
+</script>
+{% endif %}
