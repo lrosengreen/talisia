@@ -25,6 +25,8 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
   *Notes*. What is typed there goes on the To do list for the new plant, and for each of
   them when several are added at once. Before, the plant had to be added first and the
   job written on its page.
+- **On Edit, the name is as large as the number.** In the page's heading the plant's
+  name used to be a good deal smaller than its number, which looked odd on a laptop.
 
 ## 0.4 · 21 December 2026
 

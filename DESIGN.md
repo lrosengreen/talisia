@@ -2974,6 +2974,25 @@ links in `front.html`, `Location.is_public` and `on_public_view` in `models.py` 
 migration 0028, `LocationAdmin` in `admin.py`, and `tests.py` (`PublicIndexTests`,
 `PublicPageTests`, `PageTests`).
 
+### The name as large as the number on Edit (2026-12-21)
+
+Edit's heading is *Edit*, the plant's number and its name. The number was in the size
+of a page's heading, 22 pixels, and the name after it in 15, as an aside. The author
+found that the number looked huge beside the name, on a laptop at least, and asked for
+the two to be the same size.
+
+- **The name is now 22 pixels too,** on every width of screen. It keeps its lighter
+  weight and its grey, which were not complained of and still tell the name from the
+  number; the italics of a botanical name are as before.
+- **The number was not made smaller,** because every page's heading is 22 pixels.
+- **On a phone** a name of ordinary length takes the lines it took before. The longest
+  name in the collection that day, 52 characters, takes three lines where it took two,
+  which moves the page down by 32 pixels; *Add photos* is still on the first screen,
+  about halfway down, and nothing runs off the side at 375 points. So one size serves
+  every width, and there is no rule for laptops alone.
+- The page of someone who may not edit (`plant_detail.html`) is left: its heading is the
+  name itself, with the author small beside it.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
