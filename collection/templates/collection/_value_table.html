@@ -1,13 +1,14 @@
 {% load humanize %}
+{# On a phone the Valued column is left off (.wide), so that the value itself is on the screen. #}
 <div class="scroll">
 <table>
-  <thead><tr><th>{{ first }}</th><th class="num">Plants</th><th class="num">Valued</th><th class="num">Value</th></tr></thead>
+  <thead><tr><th>{{ first }}</th><th class="num">Plants</th><th class="num wide">Valued</th><th class="num">Value</th></tr></thead>
   <tbody>
   {% for row in rows %}
     <tr>
       <td>{{ row.label }}</td>
       <td class="num">{{ row.plants|intcomma }}</td>
-      <td class="num">{{ row.valued|intcomma }}</td>
+      <td class="num wide">{{ row.valued|intcomma }}</td>
       <td class="num">${{ row.total|floatformat:2|intcomma }}</td>
     </tr>
   {% endfor %}

@@ -1,0 +1,1 @@
+{% if name.conservation_source %}<a href="{{ name.conservation_source }}" target="_blank" rel="noopener">{{ name.conservation_authority|default:"source" }}</a>{% else %}{{ name.conservation_authority }}{% endif %}

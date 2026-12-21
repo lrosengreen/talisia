@@ -1,0 +1,8 @@
+{# A form that came back with mistakes says so at the top of the page, where "Saved" would have been. #}
+{# The boxes at fault can be screens further down on a phone, so each is named and leads to its box. #}
+{% if form.errors %}
+<ul class="msgs"><li class="error" role="alert">
+  <strong>{{ said }}</strong> Put right first:
+  {% for field in form.visible_fields %}{% for error in field.errors %}<div class="taprow" style="margin-top:4px"><a class="tap" href="#{{ field.id_for_label }}">{{ field.label }}</a>: {{ error }}</div>{% endfor %}{% endfor %}
+</li></ul>
+{% endif %}

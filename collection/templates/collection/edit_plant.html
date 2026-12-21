@@ -1,6 +1,7 @@
 {% extends "collection/base.html" %}
 {% block title %}Edit {{ plant.number }} · Talisia{% endblock %}
 {% block content %}
+{% include "collection/_not_saved.html" with said="Not saved." %}
 <p class="muted">{% if next %}<a href="{{ next }}">← Back to the list</a>{% else %}<a href="{{ list.0 }}">← {% if list.1 %}Back to the list{% else %}Plants{% endif %}</a>{% endif %}</p>
 <h1>Edit {{ plant.number }} <span class="muted" style="font-size:15px;font-weight:400">{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}</span></h1>
 {# This is the plant's page for anyone who may edit, so what else is done with a plant starts here. #}

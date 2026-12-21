@@ -326,6 +326,10 @@ Someone whose login may not edit plants sees the same things to read, with no bo
 Dates are typed month/day/year, and the slashes are put in as you type the digits. A
 date in the future, or before 2000, is asked about before it is saved.
 
+If a box holds something that cannot be saved, nothing is saved, and the page comes back
+with *Not saved* at its top. The line names the box and says what is wrong with it; tap
+the box's name there to go to it. Add plant does the same, with *Not added*.
+
 To give a plant a different name, type it and choose Check name; the page then asks whether
 only this accession is meant or every plant of the old name. To work through what plants
 lack, choose it under *Missing…* on the Plants list: there a plant's number opens the page
@@ -453,6 +457,7 @@ plant of a name, untick *is public* on it under *Edit records*. *California nati
 without a login. The public page has *Add a photo of this plant*, which takes a picture
 from the phone's camera or library. Such a photo is saved like any other, shows on the
 plant's page at once, and is private until someone who is logged in has looked at it.
+A plant that has died or left the collection does not ask for photos.
 The plant list says how many are waiting and links to them: tick the box at the left of
 the good ones, choose *Make selected photos public* and press *Go*; then tick the others
 and choose *Delete selected photos*. Later they can all be found under *Edit records →
@@ -629,9 +634,10 @@ Descriptions written outside Talisia, many at once, are put in with the command
 **Value** in the top bar is there only for a login that may see values, which a Manager
 may and a Worker may not. It gives the value of the living plants, how many of them have
 a value, and a link to those that have none. Below are the totals by subcollection, group,
-location and family, and the recorded value of plants no longer in the collection. A
-plant's value and what it rests on (*Purchase price* or *Assessed*) are set under *This
-plant* on its page.
+location and family, and the recorded value of plants no longer in the collection. On
+a phone the tables leave off how many of each row's plants have a value, so that the
+value itself fits the screen. A plant's value and what it rests on (*Purchase price* or
+*Assessed*) are set under *This plant* on its page.
 
 ## Utilities
 

@@ -17,13 +17,14 @@
   <noscript><button class="go">Set</button></noscript>
 </form>
 
+{# The number is typed large. On a phone the text of every box is set to 16 pixels (base.html), so this says it more firmly. #}
 {# The reminder in the empty box is smaller than what is typed, so that it fits. #}
-<style>#old::placeholder { font-size: 15px; }</style>
+<style>#old { font-size: 22px !important; } #old::placeholder { font-size: 15px; }</style>
 <form method="post" id="found" class="panel">{% csrf_token %}
   <label for="old" class="muted">Old number on the tag, or a name to add</label>
   <div class="actions" style="margin-top:4px">
     <input id="old" name="old" inputmode="numeric" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-      enterkeyhint="go" autofocus placeholder="201930 for 2019-30" style="flex:1 1 120px;min-width:0;font-size:22px">
+      enterkeyhint="go" autofocus placeholder="201930 for 2019-30" style="flex:1 1 120px;min-width:0">
     {# Changes the keys between numbers and letters. Shown by the script below, which it needs. #}
     <button type="button" class="act" id="keys" hidden aria-label="Letter keys" style="flex:0 0 auto">abc</button>
     <button class="act yes">Found</button>

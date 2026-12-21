@@ -146,6 +146,16 @@
     .plant-links a { padding: 11px 0; min-width: 44px; }
     /* iPhones zoom the page when a field with smaller text is tapped. */
     input, select, textarea { font-size: 16px !important; }
+    /* Less room between a table's columns, so that the lists fit a phone 375 wide and are
+       not slid sideways to reach the last column: the Not found button of a check list. */
+    th, td { padding-left: 6px; padding-right: 6px; }
+    td.rowacts button.act { padding: 8px 10px; }
+    /* A plant's number is what is tapped to open the plant, and was the height of its text,
+       18 pixels. The link now reaches the height of a finger around it, and nothing moves. */
+    td.plantno a, a.tap { display: inline-block; padding: 11px 6px; margin: -11px -6px; }
+    /* The lines of a list stand closer than the rows of a table. Each gets a little room,
+       so that what is reached around one number stops short of the number above it. */
+    .taprow { padding-top: 4px; padding-bottom: 4px; }
   }
   .entry > * { min-width: 0; }
   /* iPhones draw a date field wider than its box, and centre the date, unless told not to. */

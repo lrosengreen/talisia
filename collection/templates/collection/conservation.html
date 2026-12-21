@@ -16,6 +16,10 @@
     .rowlinks a, .rowlinks span, .rowlinks button.link { padding: 14px 0; }
     .rowlinks a { min-width: 44px; }
   }
+  /* Who lists a status has a column of its own, which a phone has no room for: there it
+     is a line under the status. */
+  .listed-by { display: none; font-size: 13px; margin-top: 2px; }
+  @media (max-width: 700px) { .listed-by { display: block; } }
 </style>
 <h1>Conservation</h1>
 <p class="muted">Plants in the collection with a special conservation status. Each one's public page says so:
@@ -26,7 +30,7 @@
 {% if listed %}
 <div class="scroll">
 <table>
-  <thead><tr><th>Name</th><th>Status</th><th>Listed by</th><th class="num">Plants</th><th class="wide">Looked up</th><th class="wide">Note</th></tr></thead>
+  <thead><tr><th>Name</th><th>Status</th><th class="wide">Listed by</th><th class="num">Plants</th><th class="wide">Looked up</th><th class="wide">Note</th></tr></thead>
   <tbody>
     {% for name in listed %}
     <tr>
@@ -39,8 +43,9 @@
           {% elif may_look_up and available and name.has_species %}<form method="post">{% csrf_token %}<input type="hidden" name="again" value="{{ name.pk }}"><button class="link" aria-label="Look up {{ name.full_name }} again">Look up again</button></form>{% endif %}
         </div>
         {% endif %}</td>
-      <td><span class="status-{{ name.conservation_level }}">{{ name.conservation_status }}</span></td>
-      <td>{% if name.conservation_source %}<a href="{{ name.conservation_source }}" target="_blank" rel="noopener">{{ name.conservation_authority|default:"source" }}</a>{% else %}{{ name.conservation_authority }}{% endif %}</td>
+      <td><span class="status-{{ name.conservation_level }}">{{ name.conservation_status }}</span>
+        <div class="listed-by">{% include "collection/_listed_by.html" %}</div></td>
+      <td class="wide">{% include "collection/_listed_by.html" %}</td>
       <td class="num">{{ name.plants|intcomma }}</td>
       <td class="wide muted" style="white-space:nowrap">{{ name.conservation_checked|date:"j M Y" }}</td>
       <td class="wide muted">{{ name.conservation_note }}</td>

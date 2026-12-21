@@ -66,9 +66,10 @@ SAID = {
 }
 
 
-def offer(request):
-    """What the public page needs to offer the form, or None when it is switched off."""
-    if not settings.VISITOR_PHOTOS:
+def offer(request, plant):
+    """What the public page needs to offer the form, or None when it does not: when it is
+    switched off, and for a plant that has died or left, which nobody can photograph."""
+    if not settings.VISITOR_PHOTOS or not plant.in_collection:
         return None
     outcome = request.GET.get("photo")
     return {"said": SAID.get(outcome, ""), "problem": outcome != "thanks", "looked_at_first": not SHOWN_AT_ONCE}
@@ -139,8 +140,8 @@ def add(request, code):
     from . import views  # here, not above: views itself uses this module
 
     plant = views._scanned(code)
-    # Only for a plant whose public page a visitor can see.
-    if not settings.VISITOR_PHOTOS or not views._on_public_view(plant):
+    # Only for a plant whose public page a visitor can see, and which is still there.
+    if not settings.VISITOR_PHOTOS or not views._on_public_view(plant) or not plant.in_collection:
         raise Http404
     outcome = _save(plant, request.FILES.getlist("photos"), request.POST.getlist("taken"))
     # Someone logged in is trying it from "Public page"; send them back to that.

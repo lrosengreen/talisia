@@ -1049,6 +1049,21 @@ class AddPlantTests(TestCase):
         data.update(changes)
         return data
 
+    def test_a_plant_that_is_not_added_says_so_at_the_top_and_leads_to_the_box(self):
+        page = self.client.post(
+            reverse("add_plant"), self.entry(name="welwitschia mirabilis", date_acquired="13/45/2020")
+        )
+        text = page.content.decode()
+        self.assertContains(page, "<strong>Not added.</strong>")
+        self.assertContains(page, '<a class="tap" href="#id_date_acquired">Date acquired</a>')
+        self.assertLess(text.index("Not added."), text.index("<h1>"))
+        self.assertFalse(Plant.objects.exists())
+        # The box for the name asks a phone not to correct it, as the name's own boxes do.
+        self.assertRegex(text, r'id="name-box"[^>]*autocorrect="off" spellcheck="false"')
+        self.assertRegex(text, r'<input[^>]*name="full_name"[^>]*autocorrect="off"')
+        # Nothing is said before anything has been sent.
+        self.assertNotContains(self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis"}), "Not added.")
+
     def test_the_name_folds_to_one_line_when_the_check_has_settled_it(self):
         folded, out = '<details class="panel foldable">', '<details class="panel foldable" open>'
         page = self.client.get(reverse("add_plant"), {"name": "welwitschia mirabilis"})
@@ -2614,6 +2629,16 @@ class ToDoTests(TestCase):
         self.write(self.outside, "stake it")
         self.write(self.nowhere, "find it a place")
 
+    def test_a_number_in_the_list_has_room_for_a_finger(self):
+        # On a phone a number is reached a little above and below its text (a.tap), and the
+        # lines of the list stand apart enough (.taprow) that this stops short of the number
+        # in the next line. Without the second, a tap on one number could open another plant.
+        self.fill()
+        page = self.client.get(reverse("todo_list"))
+        self.assertContains(page, '<li class="taprow" style="margin-bottom:4px"><a class="tap" href=', count=4)
+        self.assertContains(page, "a.tap { display: inline-block; padding: 11px 6px; margin: -11px -6px; }")
+        self.assertContains(page, ".taprow { padding-top: 4px; padding-bottom: 4px; }")
+
     def test_a_job_is_written_on_the_plants_page_as_one_line(self):
         self.client.force_login(self.worker)
         # The plant's page, for someone who may edit, is Edit; the box is there.
@@ -3457,6 +3482,35 @@ class EditPlantTests(TestCase):
         text = checked.content.decode()
         self.assertLess(text.index('id="renaming"'), text.index("<h2>This plant"))
 
+    def test_a_save_that_fails_says_so_at_the_top_and_leads_to_the_box(self):
+        # The page comes back at its top, and on a phone the box at fault is screens further
+        # down: without a line up here a failed save looked like a tap that did not take.
+        from datetime import date
+        page = self.save(date_acquired="13/45/2027")
+        text = page.content.decode()
+        self.assertContains(page, "<strong>Not saved.</strong>")
+        self.assertContains(
+            page, '<a class="tap" href="#id_date_acquired">Date acquired</a>: Type the date as month/day/year'
+        )
+        self.assertLess(text.index("Not saved."), text.index("<h1>"))
+        self.assertEqual(Accession.objects.get(pk=self.plant.accession_id).date_acquired, date(2027, 3, 4))
+        # A page with nothing wrong says nothing of it, and neither does a name being checked.
+        self.assertNotContains(self.client.get(self.url), "Not saved.")
+        checked = self.client.post(self.url, {**self.values(full_name="Monstera deliciosa"), "check_name": "1"})
+        self.assertNotContains(checked, "Not saved.")
+
+    def test_a_phone_is_asked_not_to_correct_a_scientific_name(self):
+        # Safari marked variegata as a mistake and offered variegate. The boxes for a
+        # scientific name say they are not English; the others are left to the phone.
+        text = self.client.get(self.url).content.decode()
+        for box in ("full_name", "author", "family", "label_name", "parentage"):
+            self.assertRegex(text, rf'<input[^>]*name="{box}"[^>]*autocorrect="off"[^>]*spellcheck="false"')
+        for box in ("common_name", "source", "todo"):
+            self.assertNotRegex(text, rf'<input[^>]*name="{box}"[^>]*autocorrect')
+        # So do the boxes a name is searched for in.
+        self.assertContains(self.client.get(reverse("plant_list")), 'aria-label="Search" autocorrect="off" spellcheck="false"')
+        self.assertContains(self.client.get(reverse("check")), 'inputmode="search" autocorrect="off" spellcheck="false"')
+
     def test_a_date_nobody_has_a_record_of_can_be_marked_so(self):
         """A blank date is one still to be filled in; the tick says there is nothing to fill in."""
         from datetime import date
@@ -4164,6 +4218,17 @@ class VisitorPhotoTests(TestCase):
             self.assertNotContains(page, "<form")
             self.assertEqual(self.send(camera_photo()).status_code, 404)
         self.assertEqual(Photo.objects.count(), 0)
+
+    def test_a_plant_that_is_gone_is_not_asked_for_photos(self):
+        Plant.objects.filter(pk=self.plant.pk).update(status="dead")
+        page = self.client.get(self.page)
+        self.assertContains(page, "no longer in the collection")
+        self.assertNotContains(page, "Add a photo of this plant")
+        # Nor is one taken from a page that was open before it died.
+        self.assertEqual(self.send(camera_photo()).status_code, 404)
+        self.assertFalse(Photo.objects.exists())
+        # The other plant of the accession is still there, and still asks.
+        self.assertContains(self.client.get(f"/p/{self.other.pk}"), "Add a photo of this plant")
 
     def test_someone_logged_in_trying_it_is_sent_back_to_the_public_page(self):
         self.client.force_login(self.worker)

@@ -8,7 +8,8 @@
 
 {# On a phone the menus fold away under Filters, and are out already when one is in use. #}
 <form class="filters{% if filtered %} open{% endif %}" id="plant-filters" method="get">
-  <input type="search" name="q" value="{{ params.q }}" placeholder="Name, family, number, old number…" aria-label="Search">
+  {# What is searched for is a scientific name or a number, so a phone is asked not to correct it. #}
+  <input type="search" name="q" value="{{ params.q }}" placeholder="Name, family, number, old number…" aria-label="Search" autocorrect="off" spellcheck="false">
   <button type="button" class="link fold" aria-expanded="true">Filters</button>
   <select name="status" aria-label="Status">
     <option value="">In collection</option>

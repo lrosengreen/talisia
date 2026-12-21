@@ -26,7 +26,7 @@
     <tr id="p-{{ plant.pk }}" {% if plant.done %}class="done"{% endif %}>
       <td>
         {% include "collection/_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}<br>
-        <a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% if plant.legacy_number %} <span class="muted">· old {{ plant.legacy_number }}</span>{% endif %}
+        <a class="tap" href="{{ plant.get_absolute_url }}">{{ plant.number }}</a>{% if plant.legacy_number %} <span class="muted">· old {{ plant.legacy_number }}</span>{% endif %}
         {% if plant.last_check_result == "not_found" %}<span class="tag warn">not found</span>{% elif plant.done %}<span class="tag">✓ checked</span>{% endif %}
       </td>
       <td class="wide muted">{% if plant.last_checked %}{{ plant.last_checked }}: {{ plant.get_last_check_result_display|lower }}{% else %}never{% endif %}</td>

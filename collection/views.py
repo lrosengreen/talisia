@@ -368,7 +368,7 @@ def plant_by_qr(request, code):
         "accession": plant.accession,
         "taxon": plant.accession.taxon,
         "photos": list(plant.photos.filter(is_public=True)[:PUBLIC_PHOTOS]),  # newest first
-        "visitor_photos": visitor_photos.offer(request),  # TEMPORARY: see visitor_photos.py
+        "visitor_photos": visitor_photos.offer(request, plant),  # TEMPORARY: see visitor_photos.py
     })
 
 

@@ -1559,7 +1559,8 @@ smallest one that holds up under that:
   that nothing new is kept. Past that the page asks the visitor to try again tomorrow.
   The limits are not per person: the visitor's internet address is not recorded.
 - **Only where the public page is.** A hidden plant, or a code that belongs to none,
-  takes no photos. The form carries the usual token against being sent from another
+  takes no photos. Nor does a plant that has died or left the collection (2026-12-20):
+  its page says it is gone, and does not show the form. The form carries the usual token against being sent from another
   site, which sets one cookie on the public page that it did not set before.
 - **A visitor can add and nothing else:** cannot see what is waiting, cannot caption,
   replace or remove a photo, and still sees no link to the login or the working pages.
@@ -2742,6 +2743,79 @@ was changed.
   adds together places of the same name; a Worker can hide a plant from the public in
   the editing screens. The help text of an accession's year, "The year the plant entered
   the records", is also left: changing it would take a migration.
+
+### The pages tried on a phone (2026-12-20)
+
+Most of Talisia's jobs are done on a phone, standing at a plant. Until now each page had
+been tried on one as it was built. Before version 0.4 the author asked for all of them to
+be gone over together. Every page was measured at widths of 320, 375, 430 and 812 points,
+in light and dark, and the jobs were then done by touch in Safari on a simulated iPhone
+17 (402 points wide), as an administrator and as a Worker, on a copy of the data. Nothing
+was lost or broken anywhere. Sixteen things were reported, and the author chose six to
+put right.
+
+- **A save that fails says so at the top of the page.** After a save with a mistake in
+  it, Add plant and Edit came back at their top, and the only word of the mistake was
+  beside its box: nearly two screens down on Add plant, more than three on Edit. A good
+  save says *Saved* at the top, so a failed one looked like a tap that had not taken.
+  Now a line where *Saved* would be says *Not saved* (or *Not added*) and names each box
+  at fault with what is wrong with it. Each name leads to its box (`_not_saved.html`).
+  The words beside the box stay. The shorter forms (Transfer, Move, Add plants to this
+  accession) fit a screen and are as they were.
+- **A phone is asked not to correct a scientific name.** Safari took the boxes for
+  English: it marked *variegata* as a mistake and offered *variegate*. The name box on
+  Add plant, the search box on Plants, *Find*, and the boxes for the scientific name, the
+  author, the family, the name for labels and the parentage now say `autocorrect="off"`
+  and `spellcheck="false"`, as First inventory's box already did (`leave_latin_alone` in
+  `forms.py`). The phone still capitalises the first letter, which suits a genus. The
+  common name, the source and the notes are English and are left to the phone.
+- **The lists fit a phone 375 points wide.** Four tables were wider than the screen and
+  had to be slid sideways to reach their last column. On a phone a table's cells now
+  have 6 points at each side, not 10, and the two buttons of a check list are 4 points
+  narrower. That is enough for the Plants list, whose *Location* was cut off, and for a
+  check list, whose *Not found* was. Value leaves its *Valued* column off a phone, as
+  Plants leaves off *Family* and *Acquired*, so that the value itself is on the screen;
+  how many plants have a value in all is still at the head of the page. Conservation
+  shows who lists a status as a line under the status, in place of a column
+  (`_listed_by.html`). On the author's data all four fit from 375 points up. At 360
+  points, the width of many Android phones, the Plants list, a check list and
+  Conservation are still 7 to 11 points too wide, and slide as before; closing that gap
+  would take cells too tight to read. Nothing is changed at desk width.
+- **A plant's number has the height of a finger.** The number is what is tapped to open
+  a plant from the Plants list, a check list and To do, and the link was the height of
+  its text, 18 points. On a phone it now reaches 11 points above and below the text and
+  6 to each side, 44 points high in all. It is done with padding and a margin that takes
+  the same amount back, so in a table no row is taller and nothing has moved. A table row
+  with a one-line name is about 36 points high, so there the reach of one number meets
+  that of the next in the space between them. Making such rows taller was left: it would
+  show fewer plants on a screen.
+- **The lines of To do stand a little further apart on a phone.** They were 26 points
+  apart, closer than the rows of a table. With the longer reach, two one-line jobs in a
+  row had the lower number's reach lying over the foot of the number above, so that a
+  tap there opened the wrong plant. This was found while the change was being checked.
+  On a phone each line of that list, and of the *Not saved* message, now has 4 points
+  more above and below (`.taprow`), which keeps what is reached around one number clear
+  of the next. At 375, 402 and 430 points wide a tap anywhere on a number opens that
+  plant. What *Copy the list* copies is unchanged; it now leaves out class names as well
+  as styles.
+- **First inventory's number box is large on a phone.** It was meant to be 22 points and
+  was, at a desk. On a phone the rule that sets the text of every box to 16 points, so
+  that an iPhone does not zoom in, is marked important and won. The box's own size is
+  now marked important too.
+- **A plant that is gone does not ask visitors for a photo.** The public page of a plant
+  that has died or left said so, and then offered *Add a photo of this plant*. The form
+  is not shown for such a plant, and its address answers "not found".
+
+Reported and left, for the author to decide: after a suggested name is picked on Add
+plant, the first tap on *Check name* only closes Safari's list of suggestions; Safari
+offers *AutoFill Contact* above boxes whose name has "name" in it; a phone held sideways
+is wider than 700 points and gets the desk layout, whose boxes Safari zooms into; the
+pages for "forbidden" and "logged out" are Django's own; other links are small (paging,
+*Back*, *Undo*, the column headings, the tick boxes); the history table on Edit is
+narrow; four notices stack above the form after a label is photographed; Safari offers
+to translate the Plants list; the filters on Plants wait for *Search*; and Edit records
+is cramped. Not tried: a real phone and its camera, Android, larger text sizes, and a
+Manager's login.
 
 ### Not built yet
 

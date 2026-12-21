@@ -38,6 +38,22 @@ Not yet a version of its own.
   notes) is now above *The name* and *The acquisition*, so that after scanning a label,
   where a plant stands and how it is doing can be changed without scrolling past its
   name.
+- **A save that fails says so at the top.** When a box on Add plant or Edit holds
+  something that cannot be saved, the page now says *Not added* or *Not saved* at its
+  top, names the box and what is wrong, and leads to it. Before, the only sign was
+  beside the box, which on a phone could be three screens down.
+- **A phone no longer corrects scientific names.** The boxes where a name is typed or
+  searched for ask the phone not to autocorrect or spell-check them.
+- **Lists fit a smaller phone.** On a phone 375 points wide the Plants list, a check
+  list, Value and Conservation no longer have to be slid sideways. On a phone, Value
+  leaves off its *Valued* column, and Conservation shows who lists a status under the
+  status.
+- **A plant's number is easier to tap** on a phone, in the Plants list, a check list and
+  To do. The number takes a tap a little above or below it. The tables look as they did;
+  the lines of To do stand a little further apart.
+- **First inventory's number box is large on a phone,** as it already was at a desk.
+- **A plant that has died or left no longer asks visitors for a photo** on its public
+  page.
 - **Removed: the *Check, photos and history* page, and the inventory check on it.** A
   check is made from **Check**, on the list of a location. For a plant that has died or
   stands somewhere else, change its status or its location on its page.

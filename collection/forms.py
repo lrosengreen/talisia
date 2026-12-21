@@ -285,6 +285,21 @@ def doubt_after(qualifier):
     return f" ({qualifier})" if qualifier else ""
 
 
+# The boxes that hold a scientific name, or a part of one.
+LATIN_BOXES = ("full_name", "author", "family", "label_name", "parentage")
+
+
+def leave_latin_alone(form):
+    """Ask a phone not to correct what is typed in the boxes for a scientific name.
+
+    Such a name is not English: Safari marked variegata as a mistake and offered variegate.
+    The first letter is still capitalised for the typist, which suits a genus.
+    """
+    for name in LATIN_BOXES:
+        if name in form.fields:
+            form.fields[name].widget.attrs.update(autocorrect="off", spellcheck="false")
+
+
 def ask_for_label_name(form, doubt=""):
     """Say beside the Name for labels box whether this name needs one.
 
@@ -400,6 +415,7 @@ class AddPlantForm(forms.Form):
         if not new_locations:  # only for people allowed to add locations
             del self.fields["new_location"]
         ask_for_label_name(self)
+        leave_latin_alone(self)
 
     def name_fields(self):
         return [self[name] for name in NAME_FIELDS]
@@ -622,6 +638,7 @@ class EditPlantForm(forms.Form):
         for name in unwanted:
             del self.fields[name]
         ask_for_label_name(self, doubt_after(plant.accession.id_qualifier))
+        leave_latin_alone(self)
         self.fields["todo"].help_text = " ".join(filter(None, [
             "A job for this plant, for the To do list.",
             plant.todo_done and f"Done {date_format(timezone.localtime(plant.todo_done), 'j F Y')}. "

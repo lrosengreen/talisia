@@ -1,10 +1,12 @@
 {% extends "collection/base.html" %}
 {% block title %}Add a plant · Talisia{% endblock %}
 {% block content %}
+{% include "collection/_not_saved.html" with said="Not added." %}
 <h1>Add a plant</h1>
 
+{# A scientific name is not English, so a phone is asked not to correct it. It keeps its capital, which a genus has. #}
 <form class="filters" method="get">
-  <input type="search" name="name" id="name-box" value="{{ name }}" list="name-list" autocomplete="off"
+  <input type="search" name="name" id="name-box" value="{{ name }}" list="name-list" autocomplete="off" autocorrect="off" spellcheck="false"
          placeholder="Scientific name, for example Hoya carnosa 'Krimson Queen'" aria-label="Scientific name" {% if not form %}autofocus{% endif %}>
   <datalist id="name-list"></datalist>
   <button class="go">Check name</button>

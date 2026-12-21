@@ -33,7 +33,7 @@
   <h2{% if forloop.first %} style="margin-top:0"{% endif %}>{{ group.place }}</h2>
   <ul style="margin:0;padding-left:20px">
   {% for plant in group.plants %}
-    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}" data-label="{{ plant.qr_url }}">{{ plant.number }}</a> ({% include "collection/_label_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}): {{ plant.todo }}</li>
+    <li class="taprow" style="margin-bottom:4px"><a class="tap" href="{{ plant.get_absolute_url }}" data-label="{{ plant.qr_url }}">{{ plant.number }}</a> ({% include "collection/_label_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}): {{ plant.todo }}</li>
   {% endfor %}
   </ul>
 {% endfor %}
@@ -50,7 +50,10 @@ document.getElementById("copy").addEventListener("click", function () {
     link.setAttribute("href", link.dataset.label);
     link.removeAttribute("data-label");
   });
-  list.querySelectorAll("[style]").forEach(function (part) { part.removeAttribute("style"); });
+  list.querySelectorAll("[style], [class]").forEach(function (part) {
+    part.removeAttribute("style");
+    part.removeAttribute("class");
+  });
   function done() { said.textContent = "Copied. Paste it into your document."; }
   function plainly() {
     // An older browser: the plain lines, through a box that can be selected.
@@ -86,7 +89,7 @@ document.getElementById("copy").addEventListener("click", function () {
 <div class="panel">
   <ul style="margin:0;padding-left:20px">
   {% for plant in finished %}
-    <li style="margin-bottom:4px"><a href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> ({% include "collection/_label_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}): <s>{{ plant.todo }}</s> <span class="muted">· {{ plant.todo_done|date:"j F, g:i a" }}{% if plant.location %} · {{ plant.location.path }}{% endif %}</span></li>
+    <li class="taprow" style="margin-bottom:4px"><a class="tap" href="{{ plant.get_absolute_url }}">{{ plant.number }}</a> ({% include "collection/_label_name.html" with taxon=plant.accession.taxon qualifier=plant.accession.id_qualifier %}): <s>{{ plant.todo }}</s> <span class="muted">· {{ plant.todo_done|date:"j F, g:i a" }}{% if plant.location %} · {{ plant.location.path }}{% endif %}</span></li>
   {% endfor %}
   </ul>
 </div>
