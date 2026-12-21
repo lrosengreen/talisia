@@ -35,7 +35,7 @@
 </div>
 
 {% if count %}
-<p class="muted">To print every card again, whether it has changed or not, <a href="{% url 'cards_print' %}?all">show all {{ count|intcomma }}</a>. One card can be shown from its plant's page, beside the description.</p>
+<p class="muted">To print every card again, whether it has changed or not, <a href="{% url 'cards_print' %}?all">show all {{ count|intcomma }}</a>. One card can be shown from its plant's page, under “Also recorded”.</p>
 {% endif %}
 <p class="muted">Only an accession with a plant still in the collection has a card. In a description, <code>*asterisks*</code> around a botanical name set it in italics, on the card and on the public page.</p>
 {% endblock %}

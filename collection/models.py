@@ -1,8 +1,10 @@
 """The Talisia data model. See DESIGN.md section 4.
 
     Family --< Taxon --< Accession --< Plant >-- Location
-                            |          |   \
-                         Source     Event   Subcollection
+                            |            |
+                         Source          +--< Event
+                                         +--< Photo
+                                         +--> Subcollection
 """
 
 import hashlib

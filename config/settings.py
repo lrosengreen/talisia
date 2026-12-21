@@ -98,8 +98,9 @@ if TODO_LINK and not re.fullmatch(r'[A-Za-z0-9_-]{16,}', TODO_LINK):
 # label files are only downloaded.
 LABEL_FILE_FOLDER = Path(os.environ['TALISIA_LABEL_FILE_FOLDER']) if os.environ.get('TALISIA_LABEL_FILE_FOLDER') else None
 
-# TALISIA_AI_SERVICE: which AI service reads label photos and looks up conservation
-# status: "anthropic" (Claude), which it is without this line, or "openai" (GPT). The key
+# TALISIA_AI_SERVICE: which AI service reads label photos, looks up conservation status
+# and proofreads descriptions: "anthropic" (Claude), which it is without this line, or
+# "openai" (GPT). The key
 # is a line of its own, ANTHROPIC_API_KEY or OPENAI_API_KEY. See collection/ai.py.
 AI_SERVICE = os.environ.get('TALISIA_AI_SERVICE', '').strip().lower() or 'anthropic'
 if AI_SERVICE not in ('anthropic', 'openai'):
@@ -107,7 +108,7 @@ if AI_SERVICE not in ('anthropic', 'openai'):
 if AI_SERVICE == 'openai' and importlib.util.find_spec('openai') is None:
     raise ImproperlyConfigured(
         'TALISIA_AI_SERVICE is openai, which needs a package that is not installed. '
-        'Install it with: .venv/bin/pip install openai'
+        'Install it with: .venv/bin/pip install "openai>=3,<4"'
     )
 
 # Conservation status is looked up by the AI service when a name is first added, which
@@ -233,8 +234,9 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# Photos of plants are kept beside the database, and shown only to people who are
-# logged in (see collection/photos.py), so there is no public address for them.
+# Photos of plants are kept beside the database and handed out by Talisia's own pages
+# (see collection/photos.py): a photo marked private only to people who are logged in,
+# any other on its plant's public page as well. So the folder has no address of its own.
 MEDIA_ROOT = DATA_DIR / 'photos'
 
 # Default primary key field type

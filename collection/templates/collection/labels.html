@@ -41,7 +41,7 @@
     <a href="{% url 'plant_list' %}?missing=label_name{% if part %}&amp;sub={{ part.pk }}{% endif %}">{{ too_long|pluralize:"it has a shorter name,they have shorter names" }} for labels</a>.</p>
   {% endif %}
   {% if undated %}
-  <p class="note">{{ undated|intcomma }} of them {{ undated|pluralize:"has,have" }} no date acquired, and a label printed now would have to be printed again once the date is filled in. {{ undated|pluralize:"It is,They are" }} left out of the file, and stay{{ undated|pluralize:"s," }} on this list, until
+  <p class="note">{{ undated|intcomma }} of them {{ undated|pluralize:"has,have" }} no date acquired. The year in a plant's number comes from that date, so a label printed now may have to be printed again once the date is filled in. {{ undated|pluralize:"It is,They are" }} left out of the file, and stay{{ undated|pluralize:"s," }} on this list, until
     <a href="{% url 'plant_list' %}?missing=date{% if part %}&amp;sub={{ part.pk }}{% endif %}">{{ undated|pluralize:"it has a date,they have dates" }}</a>. A plant marked as having no record of the date is not held back.</p>
   {% endif %}
   {% if unplaced %}<p class="note">{{ unplaced|intcomma }} of them {{ unplaced|pluralize:"has,have" }} no location recorded; choose "Everywhere"{% if rows %} or "No location recorded"{% endif %} to include {{ unplaced|pluralize:"it,them" }}.</p>{% endif %}

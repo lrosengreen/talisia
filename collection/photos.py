@@ -3,7 +3,8 @@
 An uploaded picture is turned upright, reduced to a sensible size and saved as a JPEG,
 with a small copy for lists. Saving it afresh also drops whatever the camera wrote into
 the file, including where the picture was taken. The files live in the data folder,
-under photos/, and are only handed to people who are logged in.
+under photos/, and are handed out by Talisia itself: a photo marked private only to
+people who are logged in, any other on its plant's public page as well.
 """
 
 import io

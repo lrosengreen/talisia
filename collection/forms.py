@@ -879,7 +879,7 @@ class MoveForm(forms.Form):
             self.fields["to"].help_text = (
                 f"A new accession starts as a copy of {accession.number}, with its date, source and notes, "
                 f"under the next free number of {accession.year}. What differs is corrected afterwards, "
-                "with Edit on the plant's page."
+                "on the plant's page."
             )
         else:
             del self.fields["others"]

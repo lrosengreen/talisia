@@ -2233,6 +2233,12 @@ class AddPlantConvenienceTests(TestCase):
         # Leaving it out once does not forget where the plants before it went.
         self.add(legacy_number="3")
         self.assertEqual(self.form().initial["location"], self.bench.pk)
+        # Whoever may edit lands on Edit, and the message names the panel there that
+        # holds the location.
+        self.client.force_login(user_with("editor", "add_plant", "change_plant"))
+        page = self.add(legacy_number="4")
+        self.assertContains(page, "set it under “This plant” below.")
+        self.assertContains(page, "<h2>This plant ")
 
     def test_photos_chosen_on_the_form_are_saved_with_the_plant(self):
         self.assertContains(self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}), 'id="plant-photos"')

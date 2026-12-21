@@ -867,8 +867,9 @@ def labels(request):
                 chosen = chosen.filter(location__isnull=True)  # the plants nobody has placed yet
             # The last check before a file is made. Two kinds of plant are left needing a
             # label, unless the person chose to let them through: one whose name is too
-            # long for a label, and one with no date acquired yet, whose label would have
-            # to be printed again once the date is filled in.
+            # long for a label, and one with no date acquired yet. The year in its number
+            # comes from that date, so while numbers may change its label may have to be
+            # printed again once the date is filled in. The label does not print the date.
             def left_out(why, unless):
                 return [] if request.POST.get(unless) else list(chosen.filter(why).values_list("pk", flat=True))
 
@@ -1307,7 +1308,7 @@ def add_plant(request):
             else:
                 messages.info(request, (
                     "No location was given. If you know where it is, "
-                    "set it under “It is somewhere else” below."
+                    "set it under “This plant” below."
                 ))
             return redirect(plants[0])
         name = request.POST.get("full_name", "")
