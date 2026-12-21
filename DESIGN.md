@@ -70,6 +70,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Subcollections | One collection can have parts with letters of their own (`LR`, `GH`). All parts share one run of numbers, so a plant passed from one to another changes only its letters (§10) |
 | Loans | Not recorded. Built at first and removed on 2026-12-04: too little use for the complexity |
 | Passwords | Repeated wrong passwords make that login, or that internet address, wait (§10) |
+| Email | None, by decision (2026-12-20). Talisia sends no mail and nothing for mail is added to it. A forgotten password is set anew by a manager (§10, *No email*) |
 | Provenance | No dedicated fields for now; wild-origin and collector detail goes in notes. To be revisited |
 | Groups | Ten: bryophyte, lycophyte, fern, conifer, cycad, ginkgophyte, gnetophyte, magnoliid, monocot, eudicot |
 
@@ -2513,6 +2514,23 @@ Left as it was, for whatever follows:
   check to make.
 - **The page is still called Edit.**
 
+### No email (2026-12-20)
+
+Nothing was built. *Password reset by email* had stood under *Not built yet* since the
+first logins. The author took it off, in these words: "I don't want to add any
+email-related deps to the project. Keep it small, simple, and secure."
+
+- **Talisia sends no mail, and is not meant to.** No setting names a mail server, no
+  package for mail is installed, and no page offers a reset by mail. Sending mail would
+  take either a mail server to run or an account with a mail service, with a key to keep
+  secret, and a link sent by mail would be one more way into a login.
+- **A forgotten password is set anew by a manager,** in *Edit records → Users*. When no
+  login works at all, the command `changepassword NAME` on the server does it
+  (`DEPLOY.md`).
+- **The email box on a login** is Django's own and can be left empty. Nothing reads it.
+- This is not to be put back on a list of things to build. If mail is ever wanted, it is
+  a new decision.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -2524,7 +2542,6 @@ Gathered from the notes above, roughly in the order they are likely to matter:
   made in the editing screens leaves only Django's own log.
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for plants only.
-- **Password reset by email.** The server sends no mail; a manager resets passwords.
 - **The map** (phase 4; no positions are recorded) and the **public catalogue** (phase 5;
   the plant page from a QR code is built). The Swift app and its API (phase 6) are set
   aside, not waiting to be built.

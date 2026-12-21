@@ -309,8 +309,8 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 - **Passwords still matter.** Repeated wrong passwords are made to wait (five for one login
   name, or twenty from one address, in 15 minutes), which makes guessing slow, not
   impossible. Use a long, unique password for every account.
-- **No email.** Talisia cannot send password-reset messages; a manager resets passwords in
-  *Edit records → Users*.
+- **No email, by choice.** Talisia sends no mail, so there are no password-reset messages;
+  a manager resets passwords in *Edit records → Users*.
 - **Logins can still be switched off.** Edit records refuses to delete the login you are
   using, or the last administrator, but unticking *Active* on a login is not checked.
 - **Off-site backups are manual**, as described in step 8.
