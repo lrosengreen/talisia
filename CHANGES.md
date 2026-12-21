@@ -34,6 +34,10 @@ Not yet a version of its own.
   its photos at the top, then the boxes, then what else is recorded, the other plants of
   its accession and its history. A scanned label and a plant's number anywhere open it.
   Adding photos asks first if something typed in the boxes is not saved yet.
+- **On Edit, the plant's own boxes come first.** *This plant* (location, status, To do,
+  notes) is now above *The name* and *The acquisition*, so that after scanning a label,
+  where a plant stands and how it is doing can be changed without scrolling past its
+  name.
 - **Removed: the *Check, photos and history* page, and the inventory check on it.** A
   check is made from **Check**, on the list of a location. For a plant that has died or
   stands somewhere else, change its status or its location on its page.

@@ -44,6 +44,17 @@
   {% endif %}
   {% include "collection/_name_found.html" %}
 
+  {# First of the boxes: what changes while standing at the plant (where it is, its status, a job, a note). #}
+  {# A scanned label opens this page, and the name and the acquisition seldom change after the first day. #}
+  <div class="panel">
+    <h2>This plant <span class="muted" style="font-weight:400">{{ plant.number }}</span></h2>
+    <div class="entry">
+      {% for field in form.plant_fields %}
+        {% if field.name == "notes" or field.name == "todo" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
   {% if form.name_fields %}
   <div class="panel">
     <h2>The name</h2>
@@ -107,15 +118,6 @@
     </div>
   </div>
   {% endif %}
-
-  <div class="panel">
-    <h2>This plant <span class="muted" style="font-weight:400">{{ plant.number }}</span></h2>
-    <div class="entry">
-      {% for field in form.plant_fields %}
-        {% if field.name == "notes" or field.name == "todo" %}{% include "collection/_field.html" with wide=True %}{% else %}{% include "collection/_field.html" %}{% endif %}
-      {% endfor %}
-    </div>
-  </div>
 
   <datalist id="family-list">{% for family in families %}<option value="{{ family }}">{% endfor %}</datalist>
   <datalist id="source-list">{% for source in sources %}<option value="{{ source }}">{% endfor %}</datalist>

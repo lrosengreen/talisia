@@ -2504,9 +2504,10 @@ was is listed at the end.
 
 Left as it was, for whatever follows:
 
-- **The order of the boxes.** *This plant* (location, status, To do, notes) is still the
+- **The order of the boxes.** *This plant* (location, status, To do, notes) was still the
   last of the three panels, about three screens down on a phone, now that a scanned
-  label opens this page. Moving it up was not asked for.
+  label opens this page. It was moved to the top later the same day; see *The plant's
+  own boxes first on Edit* below.
 - **The address that records a check** (`plant_check`) still takes *wrong location*, a
   new place, *dead* and a note, which no page sends now. So does `Plant.record_check`,
   which the first inventory uses.
@@ -2530,6 +2531,42 @@ email-related deps to the project. Keep it small, simple, and secure."
 - **The email box on a login** is Django's own and can be left empty. Nothing reads it.
 - This is not to be put back on a list of things to build. If mail is ever wanted, it is
   a new decision.
+
+### The plant's own boxes first on Edit (2026-12-20)
+
+The step after *One page for a plant*, and the first thing on its list of what was left.
+A scanned label now opens Edit, and the check that a plant's page used to have is gone.
+So the boxes under *This plant* (location, a new location, old number, status, value,
+value basis, To do, notes) are where a move, a death, a job or a note is recorded by
+someone standing at the plant. They were the last of the three panels, after the nine
+boxes of the name and the seven of the acquisition. The author was shown the order and
+what moving it would cost, and chose to move it.
+
+- **The order is now *This plant*, *The name*, *The acquisition*.** No box was added,
+  taken away or changed, and *Save* is where it was. Only `edit_plant.html` changed. On a
+  phone (375 by 812 points) *Location* is on the first screen, with or without photos;
+  *Status* is at the foot of the first screen for a plant with no photos and just under
+  it for a plant with a row of them; *To do* is a short scroll down. At desk width (1024
+  by 768) the whole panel fits on the first screen.
+- **Why.** Edit was laid out by record, from the name down to the single plant. That
+  suited a page opened to correct a record at a desk. What is under *This plant* is what
+  changes during a plant's life, and it changes at the plant; the name and the
+  acquisition are mostly settled on the day it is added.
+- **What it costs.** Someone who opens Edit to put a name right scrolls past eight more
+  boxes, about one screen on a phone. The *Missing…* lists are not affected: they open
+  Edit at the box that is lacking, wherever it is.
+- **What a name check found stays above all the boxes:** *Saving changes the name*, and
+  what Kew says of the name, are where they were, at the head of the form. So they are
+  seen as before after *Check name*, and after *Save* with a name not yet checked. The
+  name's own boxes, which they say to check "below", are now under *This plant*, one
+  screen further from them on a phone. Putting them beside *The name* was considered and
+  left: after *Save* with a name not yet checked the page would come back with nothing
+  on its first screen to say that it had not been saved.
+- **Add plant is as it was.** It has no *This plant* panel; its order was settled on
+  2026-12-13, with how many and where first.
+
+Still left from *One page for a plant*: the parts of `plant_check` that no page sends,
+*Find* on the Check page, and the page's heading, *Edit*.
 
 ### Not built yet
 

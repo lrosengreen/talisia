@@ -253,8 +253,8 @@ logged in. From top to bottom it has:
 - the links to *Add plants to this accession*, *Transfer*, *Move to another accession* and
   the *Public page*, which shows what a visitor sees;
 - *Add photos*, and the plant's photos;
-- the boxes: its name, its acquisition and the plant itself, with *Save* always at the
-  foot of the screen;
+- the boxes, with *Save* always at the foot of the screen: first *This plant* (where it
+  is, its status, a job to do, notes), then *The name*, then *The acquisition*;
 - *Also recorded*: what there is no box for, such as when it was last checked and whether
   its label has been made, with *Needs a new label*;
 - the other plants of its accession, and its history.

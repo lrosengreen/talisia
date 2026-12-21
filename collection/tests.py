@@ -3439,6 +3439,18 @@ class EditPlantTests(TestCase):
     def save(self, **changes):
         return self.client.post(self.url, self.values(**changes), follow=True)
 
+    def test_the_boxes_of_the_plant_itself_come_first(self):
+        # A scanned label opens this page, and where the plant is and how it is doing are
+        # what is changed standing at it. What a name check found stays above all the boxes.
+        text = self.client.get(self.url).content.decode()
+        plant, name, acquisition = (text.index(f"<h2>{title}") for title in ("This plant", "The name", "The acquisition"))
+        self.assertLess(plant, name)
+        self.assertLess(name, acquisition)
+        self.assertLess(text.index('id="id_status"'), text.index('id="id_full_name"'))
+        checked = self.client.post(self.url, {**self.values(full_name="Monstera deliciosa"), "check_name": "1"})
+        text = checked.content.decode()
+        self.assertLess(text.index('id="renaming"'), text.index("<h2>This plant"))
+
     def test_a_date_nobody_has_a_record_of_can_be_marked_so(self):
         """A blank date is one still to be filled in; the tick says there is nothing to fill in."""
         from datetime import date
