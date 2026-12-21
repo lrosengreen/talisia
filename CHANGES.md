@@ -15,6 +15,9 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
 - **A plant's public page says where the plant is,** in a line *Location*, while the
   plant is alive. Places were not shown in public before, so name a place as you would
   to a stranger. The value, source, notes and history are still never shown.
+- **A place can be hidden from the public.** Untick *is public* on a location, under
+  *Edit records → Locations*, and every plant in it, or in a place inside it, is off the
+  public index and has no public page. People who are logged in see no difference.
 - **Log in has moved a little.** It is at the foot of the public index and, as before,
   on the front page. A bookmark to `/collection/` still works: logged out, it shows the
   index, with *Log in* at the foot.

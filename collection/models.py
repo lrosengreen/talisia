@@ -266,6 +266,10 @@ class Location(Record):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
     kind = models.CharField(max_length=20, choices=choices.LOCATION_KINDS, blank=True)
+    is_public = models.BooleanField(
+        default=True,
+        help_text="Untick to hide this place, and every plant in it or in a place inside it, from public pages.",
+    )
 
     class Meta:
         ordering = ["name"]
@@ -275,6 +279,18 @@ class Location(Record):
 
     def __str__(self):
         return self.path
+
+    @property
+    def on_public_view(self):
+        """Whether a visitor may be shown this place and the plants in it: not when it,
+        or any place it is inside, is hidden."""
+        node, seen = self, set()
+        while node is not None and node.pk not in seen:
+            if not node.is_public:
+                return False
+            seen.add(node.pk)
+            node = node.parent
+        return True
 
     @property
     def path(self):

@@ -285,8 +285,8 @@ class SourceAdmin(Merging, RecordAdmin):
 
 @admin.register(Location)
 class LocationAdmin(RecordAdmin):
-    list_display = ("path", "kind")
-    list_filter = (NotInUseFilter, "kind")
+    list_display = ("path", "kind", "is_public")
+    list_filter = (NotInUseFilter, "kind", "is_public")
     search_fields = ("name",)
     autocomplete_fields = ("parent",)
 

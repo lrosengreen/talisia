@@ -66,7 +66,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Statuses | alive, unknown, dead, donated, removed. No "missing" status: a plant looked for and not found is a check result. Unknown (added 2026-12-09) is a plant on the books that nobody has yet seen |
 | Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, pass them between subcollections, export labels; only managers delete, merge, move a plant to another accession, use Spring cleaning, clear the To do list and see values. Logins are made, and forgotten passwords set, by an administrator (§3). A spreadsheet is imported by a command on the server |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
-| Sensitive plants | Public by default; anyone who may edit can hide a plant, or a name with all its plants, in the editing screens. A hidden plant has no public page and is not on the public index |
+| Sensitive plants | Public by default; anyone who may edit can hide a plant, a name with all its plants, or (2026-12-21) a place with every plant in it, in the editing screens. A hidden plant has no public page and is not on the public index |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
 | Label content | The scientific name (the shorter name for labels where the full one is too long), the common name, the plant number and the QR code, as the author gave it on 2026-12-20. Where native and family are in the file and may be added to the label later; the file also carries date acquired, source, location and old number. One template for all plants |
 | Subcollections | One collection can have parts with letters of their own (`LR`, `GH`). All parts share one run of numbers, so a plant passed from one to another changes only its letters (§10) |
@@ -245,6 +245,8 @@ Grounds > Courtyard
 ```
 
 - `name`, `parent`, `kind` (site, building, greenhouse, room, bench, garden, bed, area)
+- `is_public` — on by default; off hides the place, and every plant in it or in a place
+  inside it, from public pages (§10, *The public index, and locations in public*)
 
 A location is made by typing its name where one is needed: `Greenhouse > Bench 3` makes
 Bench 3 inside Greenhouse, creating whichever is missing. Typing a name that exists already,
@@ -991,7 +993,8 @@ the plant and not the login screen.
   setting; a migration made them public. The public address of a picture works only for
   a public photo of a plant on public view, and browsers keep their copy for a day at
   most.
-- **Hiding.** Unticking *is public* on a plant, or on a name for every plant of that name,
+- **Hiding.** (Since 2026-12-21 a place can be hidden too, with every plant in it: *The
+  public index, and locations in public*.) Unticking *is public* on a plant, or on a name for every plant of that name,
   in the editing screens takes it off public view. A hidden plant and a code that belongs
   to no plant get the same page, which says only that there is nothing to show.
 - **A plant no longer in the collection** keeps its page, with a line saying so, because
@@ -1507,7 +1510,9 @@ particular plant, so nothing the document held is lost.
   cannot be shown by a slip in the template; a test checks it. The words of a job are
   shown as written, and the box they are typed in says who can read them.
 - **A plant hidden from the public** is listed, because its job still wants doing, but
-  without a link, since its public page says there is nothing to show.
+  without a link, since its public page says there is nothing to show. So is a plant in
+  a hidden place (2026-12-21), and the place is still named here: whoever does the job
+  has to find it.
 - **Done is a moment on the plant** (`todo_done`), the first time the job was ticked. Two
   people ticking one job leave it ticked. A tick for a job reworded or cleared since the
   page was opened does nothing, and the page says so. Rewording a job makes it one to do.
@@ -2894,10 +2899,24 @@ researchers, who need to know what the collection holds and where it is.
   the To do checklist on 2026-12-15. It is a judgement about this collection. One whose
   plants stand where anyone can walk, outdoor plants above all (§11, question 5), should
   think again before following it.
-- **No setting for it.** A switch to keep locations off the public pages was considered
-  and not built, as nobody yet needs one. Until there is one, hiding a plant is the only
-  way to keep where it is private. Every place is shown under the name it was given, so
-  the name of a place is now something a stranger reads.
+- **No setting for it.** A switch to keep every location off the public pages was
+  considered and not built, as nobody yet needs one. Every place on public view is shown
+  under the name it was given, so the name of a place is now something a stranger reads.
+- **A place can be hidden,** and with it every plant in it or in a place inside it. The
+  author asked for this the same day, for places that are not in the restricted area.
+  *is public* on a location, under *Edit records → Locations*, is the same box a plant
+  and a name already have, and unticking it means the same thing: those plants have no
+  public page, are not on the index, their photos are not handed out and they take none
+  from visitors. Hiding only the name of the place, and leaving its plants on view with
+  no place given, was not what was asked and would have been a second meaning of hidden.
+  A plant moved out of a hidden place comes back on view, and one moved in goes off it,
+  with nothing more to do; ticking many plants at once could not do that, which is why
+  the box is on the place. The To do checklist still names a hidden place, because it is
+  for the people who do the work there. The list of locations in Edit records has a
+  column for it and can be narrowed to the hidden ones.
+- **Not said to staff:** why a plant has no public page. *Public page* on a hidden
+  plant shows the same "nothing to show" as a visitor gets, whichever of the three boxes
+  hides it.
 - **Still never shown:** the value, the source, the notes, the history and photo
   captions. A test checks it.
 - **Kept out of search engines,** as a plant's page is. The index is for people who are
@@ -2929,9 +2948,11 @@ researchers, who need to know what the collection holds and where it is.
   index from the working pages (`?view=public` is the way) or from a plant's public page
   (the name *Talisia* there leads to the front page, which leads to it).
 
-The parts are `views.py` (`public_index`, `log_in`, `plant_list`), `public_index.html`,
-`_public_name.html`, the *Location* line in `public_plant.html`, the links in
-`front.html`, and `tests.py` (`PublicIndexTests`, `PublicPageTests`, `PageTests`).
+The parts are `views.py` (`public_index`, `log_in`, `plant_list`, `_on_public_view`),
+`public_index.html`, `_public_name.html`, the *Location* line in `public_plant.html`, the
+links in `front.html`, `Location.is_public` and `on_public_view` in `models.py` with
+migration 0028, `LocationAdmin` in `admin.py`, and `tests.py` (`PublicIndexTests`,
+`PublicPageTests`, `PageTests`).
 
 ### Not built yet
 

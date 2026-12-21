@@ -2844,6 +2844,14 @@ class ToDoChecklistTests(TestCase):
         self.assertNotContains(page, f"/p/{self.weedy.pk}")
         self.assertContains(page, f"/p/{self.thirsty.pk}")
 
+    def test_a_plant_in_a_hidden_place_is_listed_without_a_link(self):
+        # Its job still wants doing, and whoever does it has to be told where: the place is named.
+        Location.objects.filter(name="Greenhouse").update(is_public=False)
+        page = self.client.get(self.address)
+        self.assertContains(page, "remove pot weeds")
+        self.assertContains(page, "Bench 3")
+        self.assertNotContains(page, f"/p/{self.weedy.pk}")
+
     def test_rewording_a_job_makes_it_one_to_do_again(self):
         self.tick(self.weedy)
         self.client.force_login(self.worker)
@@ -4045,6 +4053,31 @@ class PublicPageTests(TestCase):
             self.assertEqual(self.client.get(written).content, hidden.content, written)
             self.assertEqual(self.client.get(written).status_code, 404)
 
+    def test_a_plant_in_a_hidden_place_shows_nothing(self):
+        # Since 2026-12-21 a place can be hidden, and with it every plant in it or in a
+        # place inside it. Such a plant is as a hidden plant is.
+        photo = self.photo("2023:07:09")
+        room = Location.objects.create(name="Room 2", is_public=False)
+        Location.objects.filter(name="Bench 9").update(parent=room)
+        hidden = self.client.get(self.address)
+        self.assertContains(hidden, "Nothing to show for this label", status_code=404)
+        for absent in ("Talisia princeps", "Bench 9", "Room 2"):
+            self.assertNotContains(hidden, absent, status_code=404)
+        self.assertEqual(hidden.content, self.client.get("/p/not-a-code").content)
+        self.assertEqual(self.client.get(self.file(photo)).status_code, 404)
+        # A plant of the same name that is somewhere else, or nowhere, is still on view.
+        self.assertEqual(self.client.get(f"/p/{self.other.pk}").status_code, 200)
+        # Someone logged in still gets the working page, and sees what a visitor sees.
+        self.client.force_login(self.worker)
+        self.assertRedirects(self.client.get(self.address), self.plant.get_absolute_url())
+        self.assertEqual(self.client.get(self.address, {"view": "public"}).status_code, 404)
+        self.client.logout()
+        # The place put back on view, its plants are too.
+        Location.objects.filter(name="Room 2").update(is_public=True)
+        shown = self.client.get(self.address)
+        self.assertContains(shown, "<dt>Location</dt><dd>Room 2 &gt; Bench 9</dd>", html=True)
+        self.assertEqual(self.client.get(self.file(photo)).status_code, 200)
+
     def test_someone_logged_in_goes_to_the_working_page_and_can_look_at_the_public_one(self):
         self.client.force_login(self.worker)
         self.assertRedirects(self.client.get(self.address), self.plant.get_absolute_url())
@@ -4229,6 +4262,60 @@ class PublicIndexTests(TestCase):
         self.assertContains(page, "There are no plants to show yet.")
         self.assertContains(page, "0 living plants · 0 names · 0 families")
 
+    def test_a_hidden_place_takes_its_plants_off_the_index(self):
+        # Room 2 holds four of the plants itself and a fifth on Bench 9, which is inside it.
+        Location.objects.filter(name="Room 2").update(is_public=False)
+        for address in ("/collection/", "/collection/?by=name"):
+            page = self.client.get(address)
+            self.assertContains(page, "2 living plants · 1 name · 1 family", msg_prefix=address)
+            for absent in ("Room 2", "Bench 9", "Amorphophallus", "Graptoveria", "aloe from the sale", "NO ID", str(self.first.pk)):
+                self.assertNotContains(page, absent, msg_prefix=address)
+            # The name is still there for its plants elsewhere.
+            self.assertContains(page, '<span class="count">2</span>', html=True, msg_prefix=address)
+            self.assertContains(page, f'href="/p/{self.second.pk}"', msg_prefix=address)
+        # Hiding the bench alone hides only what is on it.
+        Location.objects.filter(name="Room 2").update(is_public=True)
+        Location.objects.filter(name="Bench 9").update(is_public=False)
+        page = self.client.get("/collection/")
+        self.assertContains(page, "6 living plants · 5 names · 4 families")
+        self.assertNotContains(page, "Bench 9")
+        self.assertContains(page, '<span class="place">Room 2</span>', html=True)
+        # A place can be six deep. Hidden at the top, it is hidden all the way down, and
+        # the page is still made from one question to the database.
+        place = None
+        for name in ("Grounds", "Garden", "Bed 4", "North end", "Trellis", "Top wire"):
+            place = Location.objects.create(name=name, parent=place)
+        Plant.objects.filter(pk=self.second.pk).update(location=place)
+        with self.assertNumQueries(1):
+            page = self.client.get("/collection/")
+        self.assertContains(page, "Grounds &gt; Garden &gt; Bed 4 &gt; North end &gt; Trellis &gt; Top wire")
+        Location.objects.filter(name="Grounds").update(is_public=False)
+        with self.assertNumQueries(1):
+            page = self.client.get("/collection/")
+        self.assertContains(page, "5 living plants · 5 names · 4 families")
+        self.assertNotContains(page, "Top wire")
+
+    def test_a_place_is_hidden_and_shown_in_edit_records(self):
+        self.client.force_login(user_with("editor", "view_location", "change_location"))
+        address = reverse("admin:collection_location_change", args=[self.bench.pk])
+        page = self.client.get(address)
+        self.assertRegex(page.content.decode(), r'<input type="checkbox" name="is_public"[^>]* checked>')
+        self.assertContains(page, "Untick to hide this place, and every plant in it or in a place inside it, from public pages.")
+        # Unticked and saved: a box that is not ticked is simply not sent.
+        self.client.post(address, {"name": "Bench 9", "parent": self.bench.parent_id, "kind": ""})
+        self.assertFalse(Location.objects.get(pk=self.bench.pk).is_public)
+        self.assertFalse(Location.objects.get(pk=self.bench.pk).on_public_view)
+        self.assertTrue(Location.objects.get(name="Room 2").on_public_view)
+        # The list of places says which are hidden, and can be narrowed to them.
+        listing = self.client.get(reverse("admin:collection_location_changelist"), {"is_public__exact": "0"})
+        self.assertContains(listing, "Room 2 &gt; Bench 9")
+        self.assertNotContains(listing, "Patio")
+        self.client.logout()
+        self.assertNotContains(self.client.get("/collection/"), "Bench 9")
+        # A place made by typing its name where one is needed is on view, unless it is inside a hidden one.
+        self.assertTrue(Location.named("Shade house").is_public)
+        self.assertFalse(Location.named("Room 2 > Bench 9 > Tray 1").on_public_view)
+
     def test_it_never_shows_what_is_for_staff(self):
         for address in ("/collection/", "/collection/?by=name"):
             page = self.client.get(address)
@@ -4401,6 +4488,10 @@ class VisitorPhotoTests(TestCase):
         import uuid
         Plant.objects.filter(pk=self.other.pk).update(is_public=False)
         self.assertEqual(self.send(camera_photo(), plant=self.other).status_code, 404)
+        # Nor for a plant in a place that is hidden.
+        Plant.objects.filter(pk=self.plant.pk).update(location=Location.objects.create(name="At home", is_public=False))
+        self.assertEqual(self.send(camera_photo()).status_code, 404)
+        Plant.objects.filter(pk=self.plant.pk).update(location=None)
         self.assertEqual(self.client.post(f"/p/{uuid.uuid4()}/photos/add", {"photos": [camera_photo()]}).status_code, 404)
         self.assertEqual(self.client.get(f"{self.page}/photos/add").status_code, 405)
         self.assertEqual(Photo.objects.count(), 0)

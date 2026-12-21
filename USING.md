@@ -452,7 +452,8 @@ collection, and its place is not given. The page never
 shows the value, source, notes or history, and it has no login link. *Public
 page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
 photo and tick *Private*. To hide a plant, or every
-plant of a name, untick *is public* on it under *Edit records*. *California native* and
+plant of a name, untick *is public* on it under *Edit records*. To hide every plant in a
+place, untick *is public* on the place (see *Locations*). *California native* and
 *California endemic* are ticked on the name, under *Edit records → Taxa*.
 
 **For now, a visitor can add a photo.** This is temporary, so that helpers can add photos
@@ -510,8 +511,9 @@ the collection*.
 Only living plants are listed. One from an old spreadsheet that no check has found yet
 is not, and nor is one that has died or left. Places are shown here and on each
 plant's public page, so name a place as you would to a stranger. The value, source, notes
-and history are never shown. To keep a plant, or every plant of a name, off the index,
-untick *is public* on it under *Edit records*; that takes away its public page too.
+and history are never shown. To keep a plant, every plant of a name, or every plant in a place off the index, untick
+*is public* on the plant, the name or the place under *Edit records*; that takes away
+the public pages of those plants too.
 
 Logged in, the same address is the plant list. To see the index as a visitor does, add
 `?view=public` to it: `/collection/?view=public`. *Log in*, at the foot of the index, is
@@ -566,6 +568,13 @@ Locations are added where they are needed: at the foot of the Check page, in Add
 plant, and in *Or a new location* on a plant's page. Type the name; `Greenhouse >
 Bench 3` makes Bench 3 inside Greenhouse, creating whichever of the two is missing. Renaming
 and removing locations is done under *Edit records → Locations*.
+
+**To hide a place from the public,** open it under *Edit records → Locations* and untick
+*is public*. Every plant in it, and in any place inside it, is then left off the public
+index and has no public page: a visitor who scans its label is told there is nothing to
+show. A plant moved out of the place is on view again, and one moved into it is hidden.
+Nothing changes for someone who is logged in. The To do checklist still names the place,
+as the people doing the jobs need it. The list of locations shows which are hidden.
 
 ## Labels
 

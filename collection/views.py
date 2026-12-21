@@ -345,7 +345,7 @@ def _scanned(code):
     """The plant a QR code belongs to, or None."""
     try:
         return (
-            Plant.objects.select_related("accession__taxon__family")
+            Plant.objects.select_related("accession__taxon__family", "location__parent__parent")
             .filter(pk=uuid.UUID(code.strip())).first()
         )
     except ValueError:
@@ -353,8 +353,12 @@ def _scanned(code):
 
 
 def _on_public_view(plant):
-    """Whether a visitor may see this plant. A manager can hide a plant, or a whole name."""
-    return plant is not None and plant.is_public and plant.accession.taxon.is_public
+    """Whether a visitor may see this plant. Someone who may edit can hide a plant, every
+    plant of a name, or every plant in a place."""
+    return (
+        plant is not None and plant.is_public and plant.accession.taxon.is_public
+        and (plant.location is None or plant.location.on_public_view)
+    )
 
 
 def plant_by_qr(request, code):
@@ -406,16 +410,18 @@ def public_index(request):
     Every plant that is alive and on public view, under its name. The names are arranged
     by group and family, or from A to Z with ?by=name. A name opens to its plants, each
     with where it is and a link to its public page. Never shown: the value, the source,
-    the notes or the history.
+    the notes or the history, or a plant in a place that is hidden.
     """
     plants = (
         Plant.objects.filter(status__in=choices.IN_COLLECTION, is_public=True, accession__taxon__is_public=True)
-        .select_related("accession__taxon__family", "location__parent__parent")
+        # Every place a plant is inside, read with it: places go at most six deep.
+        .select_related("accession__taxon__family", "location__parent__parent__parent__parent__parent")
         .order_by(*BY_NUMBER)
     )
     names = {}  # each name once, with its plants in number order
     for plant in plants:
-        names.setdefault(plant.accession.taxon, []).append(plant)
+        if plant.location is None or plant.location.on_public_view:
+            names.setdefault(plant.accession.taxon, []).append(plant)
     entries = sorted(
         ({"taxon": taxon, "plants": found} for taxon, found in names.items()),
         key=lambda entry: _filed(entry["taxon"].full_name),
