@@ -5,6 +5,7 @@ from . import first_inventory, spring_cleaning, views
 # Served under /collection/ (see config/urls.py).
 urlpatterns = [
     path("", views.plant_list, name="plant_list"),
+    path("login/", views.log_in, name="log_in"),
     path("plants/<uuid:pk>/", views.plant_detail, name="plant_detail"),
     path("value/", views.value_report, name="value_report"),
     path("plants/<uuid:pk>/edit/", views.edit_plant, name="edit_plant"),

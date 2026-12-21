@@ -4,6 +4,21 @@ What changed in each version of Talisia, for someone who uses it. The newest is 
 How to use each thing is in [USING.md](USING.md), and the reasons behind it are in
 [DESIGN.md](DESIGN.md).
 
+## Since 0.4
+
+- **A public index of the plants.** Anyone who opens `/collection/` without logging in
+  now sees the living plants that are not hidden, where the login screen used to be.
+  *By family* arranges the names by group and family, and *A to Z* lists them under
+  their first letters. Tap a name for its plants, each with its number and where it is,
+  and tap a plant for its public page. The front page leads there with *Browse the
+  collection*. Logged in, the same address is the plant list, as before.
+- **A plant's public page says where the plant is,** in a line *Location*, while the
+  plant is alive. Places were not shown in public before, so name a place as you would
+  to a stranger. The value, source, notes and history are still never shown.
+- **Log in has moved a little.** It is at the foot of the public index and, as before,
+  on the front page. A bookmark to `/collection/` still works: logged out, it shows the
+  index, with *Log in* at the foot.
+
 ## 0.4 · 21 December 2026
 
 - **One top bar on every page.** Edit records now has the same bar as the other pages,

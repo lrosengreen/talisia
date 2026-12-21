@@ -229,7 +229,20 @@ class PageTests(TestCase):
         cls.manager.user_permissions.add(Permission.objects.get(codename="view_values"))
 
     def test_login_required(self):
-        self.assertEqual(self.client.get(reverse("plant_list")).status_code, 302)
+        # The working pages ask for a login. /collection/ itself shows someone who is not
+        # logged in the public index (PublicIndexTests), and the plant list to anyone who is.
+        for name in ("add_plant", "check", "labels", "cards", "todo_list", "conservation", "utilities", "value_report"):
+            address = reverse(name)
+            self.assertRedirects(
+                self.client.get(address), f"{reverse('admin:login')}?next={address}",
+                fetch_redirect_response=False, msg_prefix=name,
+            )
+        plant = Plant.objects.first()
+        for name in ("plant_detail", "edit_plant"):
+            self.assertEqual(self.client.get(reverse(name, args=[plant.pk])).status_code, 302, name)
+        self.assertTemplateUsed(self.client.get(reverse("plant_list")), "collection/public_index.html")
+        self.client.force_login(self.worker)
+        self.assertTemplateUsed(self.client.get(reverse("plant_list")), "collection/plant_list.html")
 
     def test_list_hides_plants_that_left(self):
         self.client.force_login(self.worker)
@@ -372,18 +385,21 @@ class PageTests(TestCase):
 
     def test_the_front_page_leads_to_the_code_and_to_logging_in(self):
         from collection import views
-        # Two links: from the version to the code on GitHub, and a small Log in.
+        # Three links: to the public index of the plants, from the version to the code on
+        # GitHub, and a small Log in.
         with mock.patch.object(views, "version", return_value="0.1"):
             response = self.client.get("/")
-        self.assertContains(response, "<a ", count=2)
+        self.assertContains(response, "<a ", count=3)
+        self.assertContains(response, '<a href="/collection/">Browse the collection</a>')
         self.assertContains(response, '<a href="https://github.com/lrosengreen/talisia">Version 0.1</a>')
-        # Log in leads to the plant list, which asks a visitor to log in first and then
-        # brings them back to it. Search engines are told not to follow it.
-        self.assertContains(response, '<a href="/collection/" rel="nofollow">Log in</a>')
-        self.assertRedirects(self.client.get("/collection/"), "/collection/admin/login/?next=/collection/")
-        # Where there is no version to show, Log in is the only link.
+        # Log in leads to an address that asks a visitor to log in and then goes on to the
+        # plant list. The plant list's own address cannot ask: it shows a visitor the public
+        # index. Search engines are told not to follow the link.
+        self.assertContains(response, '<a href="/collection/login/" rel="nofollow">Log in</a>')
+        self.assertRedirects(self.client.get("/collection/login/"), "/collection/admin/login/?next=/collection/login/")
+        # Where there is no version to show, the other two are the only links.
         with mock.patch.object(views, "version", return_value=""):
-            self.assertContains(self.client.get("/"), "<a ", count=1)
+            self.assertContains(self.client.get("/"), "<a ", count=2)
         # No note to whoever reads the template shows on the page.
         self.assertNotContains(response, "{#")
         # The same page for someone who is logged in: it never redirects, and its link
@@ -391,8 +407,9 @@ class PageTests(TestCase):
         self.client.force_login(self.worker)
         again = self.client.get("/")
         self.assertEqual(again.status_code, 200)
-        self.assertContains(again, '<a href="/collection/" rel="nofollow">Log in</a>')
-        self.assertEqual(self.client.get("/collection/").status_code, 200)
+        self.assertContains(again, '<a href="/collection/login/" rel="nofollow">Log in</a>')
+        self.assertRedirects(self.client.get("/collection/login/"), "/collection/")
+        self.assertTemplateUsed(self.client.get("/collection/"), "collection/plant_list.html")
 
     def test_the_name_at_the_top_leads_back_to_the_plant_list_when_logged_in(self):
         plant = Plant.objects.first()
@@ -3943,7 +3960,7 @@ class PublicPageTests(TestCase):
 
     def test_it_never_shows_what_is_for_staff(self):
         page = self.client.get(self.address)
-        for private in ("1234", "1,234", "private nursery", "Bench 9", "Scale on the stem", "Sprayed"):
+        for private in ("1234", "1,234", "private nursery", "Scale on the stem", "Sprayed"):
             self.assertNotContains(page, private)
         # Nor does it lead to the login screen or the working pages.
         self.assertNotContains(page, 'href="/collection')
@@ -3956,6 +3973,21 @@ class PublicPageTests(TestCase):
         self.assertNotContains(self.client.get(self.address), "no longer in the collection")
         Plant.objects.filter(pk=self.plant.pk).update(status="dead")
         self.assertContains(self.client.get(self.address), "no longer in the collection")
+
+    def test_it_says_where_the_plant_is_while_it_is_there_to_be_found(self):
+        # Since 2026-12-21. Every place it is inside is named, outermost first.
+        bench = Location.objects.get(name="Bench 9")
+        bench.parent = Location.objects.create(name="Room 2")
+        bench.save()
+        self.assertContains(self.client.get(self.address), "<dt>Location</dt><dd>Room 2 &gt; Bench 9</dd>", html=True)
+        # A plant with no place recorded has no such line, and nor has one that has died,
+        # left, or not yet been found.
+        self.assertNotContains(self.client.get(f"/p/{self.other.pk}"), "Location")
+        for status in ("dead", "donated", "removed", "unknown"):
+            Plant.objects.filter(pk=self.plant.pk).update(status=status)
+            page = self.client.get(self.address)
+            self.assertNotContains(page, "Bench 9", msg_prefix=status)
+            self.assertNotContains(page, "Location", msg_prefix=status)
 
     def test_public_photos_are_shown_newest_first_and_the_others_are_not(self):
         old = self.photo("2020:05:01")
@@ -4052,6 +4084,176 @@ class PublicPageTests(TestCase):
         photo = self.photo("2023:07:09", public=False)
         import_module("collection.migrations.0010_photos_public_by_default").make_public(apps, None)
         self.assertTrue(Photo.objects.get(pk=photo.pk).is_public)
+
+
+class PublicIndexTests(TestCase):
+    """The plants as someone who is not logged in sees them at /collection/ (2026-12-21)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        soapberries = Family.objects.create(name="Sapindaceae", group="eudicot")
+        arums = Family.objects.create(name="Araceae", group="monocot")
+        stonecrops = Family.objects.create(name="Crassulaceae", group="eudicot")
+        ungrouped = Family.objects.create(name="Oddaceae")
+        room = Location.objects.create(name="Room 2")
+        cls.bench = Location.objects.create(name="Bench 9", parent=room)
+        patio = Location.objects.create(name="Patio")
+        nursery = Source.objects.create(name="A private nursery")
+
+        def name(full_name, family=None, **more):
+            return Taxon.objects.create(full_name=full_name, botanical_name=more.pop("botanical", full_name), family=family, **more)
+
+        def plant(taxon, place=None, **more):
+            accession = Accession.objects.create(year=2024, taxon=taxon, source=nursery, id_qualifier=more.pop("qualifier", ""))
+            return Plant.objects.create(accession=accession, location=place, **more)
+
+        cls.talisia = name("Talisia princeps", soapberries, common_name="pitomba")
+        # One name acquired twice, and one of those acquisitions divided in two.
+        cls.first = plant(cls.talisia, cls.bench, value=Decimal("1234.56"), notes="Scale on the stem.")
+        cls.second = plant(cls.talisia, patio)
+        cls.division = Plant.objects.create(accession=cls.first.accession, location=patio)
+        cls.titan = plant(name("Amorphophallus titanum", arums, common_name="titan arum"), room, qualifier="cf.")
+        plant(name("× Graptoveria 'Debbie'", stonecrops, botanical="× Graptoveria", cultivar="'Debbie'"), room)
+        plant(name("aloe from the sale", ungrouped, botanical=""), room)
+        plant(name("NO ID", botanical=""), room)
+        # None of these is to be seen: hidden by name, hidden by plant, dead, given away, not yet found.
+        plant(name("Hiddenia secreta", soapberries, is_public=False), room)
+        plant(name("Concealia privata", soapberries), room, is_public=False)
+        for status in ("dead", "donated", "removed", "unknown"):
+            plant(name(f"Absentia {status}", arums), room, status=status)
+        cls.worker = user_with("worker")
+
+    def names(self, page):
+        """The names on the page, section by section, in the order they are shown."""
+        return [
+            (section["title"], [
+                entry["taxon"].full_name
+                for part in [*section.get("families", []), section] for entry in part.get("entries", [])
+            ])
+            for section in page.context["sections"]
+        ]
+
+    def test_a_visitor_is_shown_the_index_and_not_the_login_screen(self):
+        page = self.client.get("/collection/")
+        self.assertEqual(page.status_code, 200)
+        self.assertTemplateUsed(page, "collection/public_index.html")
+        self.assertContains(page, "<h1>The collection</h1>")
+        self.assertContains(page, "7 living plants · 5 names · 4 families")
+        # Kept out of search engines, like a plant's page.
+        self.assertContains(page, '<meta name="robots" content="noindex">', html=True)
+        # The way in for the people who work here, who have this address by heart. Nothing
+        # else on the page leads to the working pages.
+        self.assertContains(page, '<a href="/collection/login/" rel="nofollow">Log in</a>')
+        self.assertNotContains(page, 'href="/collection/plants/')
+        self.assertNotContains(page, "Add plant")
+
+    def test_by_family_the_names_are_under_their_group_and_family(self):
+        page = self.client.get("/collection/")
+        # The groups in their usual order; a family with no group after them, and the names
+        # with no family last. Within a family the names are in order.
+        self.assertEqual(self.names(page), [
+            ("Monocots", ["Amorphophallus titanum"]),
+            ("Eudicots", ["× Graptoveria 'Debbie'", "Talisia princeps"]),
+            ("Other families", ["aloe from the sale"]),
+            ("Family not recorded", ["NO ID"]),
+        ])
+        families = [family["name"] for section in page.context["sections"] for family in section.get("families", [])]
+        self.assertEqual(families, ["Araceae", "Crassulaceae", "Sapindaceae", "Oddaceae"])
+        # A family is a line that opens, with how many names it has; so is a name.
+        self.assertContains(page, '<span class="what">Sapindaceae</span><span class="count">1</span>', html=True)
+        self.assertContains(page, "<details", count=4 + 5)
+        # It is the page a visitor starts on, and the one marked as shown.
+        self.assertContains(page, '<a href="/collection/" aria-current="page">By family</a>', html=True)
+        self.assertContains(page, '<a href="/collection/?by=name">A to Z</a>', html=True)
+
+    def test_from_a_to_z_the_names_are_under_their_first_letter(self):
+        page = self.client.get("/collection/", {"by": "name"})
+        # A hybrid sign in front is passed over, and capitals make no difference.
+        self.assertEqual(self.names(page), [
+            ("A", ["aloe from the sale", "Amorphophallus titanum"]),
+            ("G", ["× Graptoveria 'Debbie'"]),
+            ("N", ["NO ID"]),
+            ("T", ["Talisia princeps"]),
+        ])
+        self.assertContains(page, '<a href="/collection/?by=name" aria-current="page">A to Z</a>', html=True)
+        self.assertNotContains(page, 'class="family"')
+        # Each letter is a heading, and the letters at the top lead to them.
+        for number, letter in enumerate("AGNT", start=1):
+            self.assertContains(page, f'<a href="#s{number}">{letter}</a>', html=True)
+            self.assertContains(page, f'<h2 id="s{number}">{letter}</h2>', html=True)
+        # A name with no letter in it is put last, under a sign of its own.
+        Taxon.objects.filter(full_name="NO ID").update(full_name="2024?")
+        self.assertEqual(self.names(self.client.get("/collection/", {"by": "name"}))[-1], ("#", ["2024?"]))
+
+    def test_a_name_is_there_once_and_opens_to_its_plants_and_where_they_are(self):
+        for address in ("/collection/", "/collection/?by=name"):
+            page = self.client.get(address)
+            # One line for the name, however many times it was acquired, with how many plants.
+            self.assertContains(page, "<i>Talisia princeps</i>", count=1, msg_prefix=address)
+            self.assertContains(
+                page, '<span class="what"><i>Talisia princeps</i><span class="common">pitomba</span></span><span class="count">3</span>',
+                html=True, msg_prefix=address,
+            )
+            # Each plant in number order: its number, every place it is inside, and the way
+            # to its own page. The whole line is the link.
+            numbers = [plant.number for plant in (self.first, self.division, self.second)]
+            self.assertEqual(numbers, ["2024-1/A", "2024-1/B", "2024-2/A"])
+            at = [page.content.decode().index(f">{number}<") for number in numbers]
+            self.assertEqual(at, sorted(at), address)
+            self.assertContains(
+                page,
+                f'<li><a href="/p/{self.first.pk}"><span><span class="number">2024-1/A</span></span>'
+                '<span class="place">Room 2 &gt; Bench 9</span></a></li>',
+                html=True, msg_prefix=address,
+            )
+            # A name with one plant has no count; a doubt about the name is beside the number.
+            self.assertContains(
+                page, '<span class="what"><i>Amorphophallus titanum</i><span class="common">titan arum</span></span>',
+                html=True, msg_prefix=address,
+            )
+            self.assertContains(page, '<span class="muted">(cf.)</span>', html=True, msg_prefix=address)
+
+    def test_only_living_plants_on_public_view_are_listed(self):
+        for address in ("/collection/", "/collection/?by=name"):
+            page = self.client.get(address)
+            for absent in ("Hiddenia", "Concealia", "Absentia"):
+                self.assertNotContains(page, absent, msg_prefix=address)
+        # A plant that is found, or put back on view, joins the list.
+        Plant.objects.filter(accession__taxon__full_name="Absentia unknown").update(status="alive")
+        Taxon.objects.filter(full_name="Hiddenia secreta").update(is_public=True)
+        page = self.client.get("/collection/")
+        self.assertContains(page, "9 living plants · 7 names · 4 families")
+        # With nothing to show, the page says so.
+        Plant.objects.update(status="unknown")
+        page = self.client.get("/collection/")
+        self.assertContains(page, "There are no plants to show yet.")
+        self.assertContains(page, "0 living plants · 0 names · 0 families")
+
+    def test_it_never_shows_what_is_for_staff(self):
+        for address in ("/collection/", "/collection/?by=name"):
+            page = self.client.get(address)
+            for private in ("1234", "1,234", "private nursery", "Scale on the stem"):
+                self.assertNotContains(page, private, msg_prefix=address)
+
+    def test_the_whole_page_is_made_from_one_question_to_the_database(self):
+        # However many plants and places there are. A place inside two others is the deepest read at once.
+        for address in ("/collection/", "/collection/?by=name"):
+            with self.assertNumQueries(1):
+                self.client.get(address)
+
+    def test_someone_logged_in_gets_the_plant_list_and_can_look_at_the_index(self):
+        self.client.force_login(self.worker)
+        self.assertTemplateUsed(self.client.get("/collection/"), "collection/plant_list.html")
+        page = self.client.get("/collection/", {"view": "public"})
+        self.assertTemplateUsed(page, "collection/public_index.html")
+        # They stay on the public pages: the other arrangement and each plant's page are the
+        # public ones too. There is nothing to log in to.
+        self.assertContains(page, '<a href="/collection/?by=name&amp;view=public">A to Z</a>', html=True)
+        self.assertContains(page, f'href="/p/{self.first.pk}?view=public"')
+        self.assertNotContains(page, "Log in")
+        self.assertContains(self.client.get("/collection/", {"by": "name", "view": "public"}), '<a href="/collection/?view=public">By family</a>', html=True)
+        # The name at the top leads back to work.
+        self.assertContains(page, '<a class="brand" href="/collection/">')
 
 
 class VisitorPhotoTests(TestCase):

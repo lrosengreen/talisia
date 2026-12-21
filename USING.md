@@ -16,8 +16,10 @@ All commands are run from the project's folder.
 
     .venv/bin/python manage.py runserver
 
-Then open <http://localhost:8000/collection/> for the plant list. The bare address shows
-the public front page, where a small *Log in* leads to the same place. Wherever you are
+Then open <http://localhost:8000/collection/login/> and log in, which leads to the plant
+list. Without a login, <http://localhost:8000/collection/> is the public index of the
+plants (see *The public index*), and the bare address is the public front page; each has
+a small *Log in*. Wherever you are
 once logged in, the name *Talisia* at the top of a page leads back to the plant list.
 Stop the server with Ctrl-C.
 
@@ -444,10 +446,10 @@ Deleting is for a Manager.
 Someone who scans a label without being logged in sees a public page
 for that plant: its name with the author, its common name, a special conservation status
 if it has one, its photos (the twelve newest), a description if you have written one,
-its family, where it is native, whether it is native or endemic to California, and its
-number. A plant that has died or left says that it is no longer in the collection. The
-page never
-shows the value, source, location, notes or history, and it has no login link. *Public
+its family, where it is native, whether it is native or endemic to California, its
+number, and where it is. A plant that has died or left says that it is no longer in the
+collection, and its place is not given. The page never
+shows the value, source, notes or history, and it has no login link. *Public
 page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
 photo and tick *Private*. To hide a plant, or every
 plant of a name, untick *is public* on it under *Edit records*. *California native* and
@@ -491,6 +493,29 @@ that a card holds at full size, and turns orange when the description is longer 
 
 Saving a description that has changed, whether you typed the change or the button made
 it, puts the accession's card back on the *Cards* list to be printed again.
+
+## The public index
+
+Anyone who opens `/collection/` without being logged in sees the public index: every
+living plant that is not hidden, under its name. The front page leads to it with *Browse
+the collection*.
+
+- ***By family*** arranges the names by group and family. Tap a family to open it.
+- ***A to Z*** lists every name under its first letter, with the letters at the top to
+  jump by.
+- **Tap a name** to see its plants, each with its number and where it is. A name acquired
+  more than once is still one line, with all its plants under it. Tap a plant to open its
+  public page.
+
+Only living plants are listed. One from an old spreadsheet that no check has found yet
+is not, and nor is one that has died or left. Places are shown here and on each
+plant's public page, so name a place as you would to a stranger. The value, source, notes
+and history are never shown. To keep a plant, or every plant of a name, off the index,
+untick *is public* on it under *Edit records*; that takes away its public page too.
+
+Logged in, the same address is the plant list. To see the index as a visitor does, add
+`?view=public` to it: `/collection/?view=public`. *Log in*, at the foot of the index, is
+the way from it to the plant list.
 
 ## Conservation status
 

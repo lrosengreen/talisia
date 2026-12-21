@@ -2,7 +2,7 @@
 {% load descriptions %}
 {% block title %}{{ taxon.full_name }} · Talisia{% endblock %}
 {% block content %}
-{# What the public sees of one plant. Never its value, source, location, notes or history. #}
+{# What the public sees of one plant. Never its value, source, notes or history. #}
 <h1>{% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if taxon.author %} <span class="author">{{ taxon.author }}</span>{% endif %}</h1>
 {% if taxon.common_name %}<p class="common">{{ taxon.common_name }}</p>{% endif %}
 {# Only a special status is shown: red for endangered, yellow for threatened, rare and the like. #}
@@ -28,6 +28,8 @@
   {% if taxon.california_endemic %}<dt>California</dt><dd>Endemic: it grows wild nowhere else</dd>
   {% elif taxon.california_native %}<dt>California</dt><dd>Native</dd>{% endif %}
   <dt>Plant number</dt><dd>{{ plant.number }}</dd>
+  {# Where it is, for a plant that is still there to be found. #}
+  {% if plant.in_collection and plant.location %}<dt>Location</dt><dd>{{ plant.location.path }}</dd>{% endif %}
 </dl>
 {% if not plant.in_collection %}<p class="muted">This plant is no longer in the collection.</p>{% endif %}
 

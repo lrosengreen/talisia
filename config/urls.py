@@ -9,6 +9,7 @@ handler404 = "collection.views.not_found"
 # Everything a person works in lives under /collection/. Three addresses stay at the top
 # level, for people without a login: the bare domain, the short link printed in QR codes,
 # and the To do checklist, whose address is a secret shared with those who do the work.
+# /collection/ itself shows someone not logged in the public index of the plants.
 urlpatterns = [
     # A public page with a picture. It never redirects, so a visitor to the bare domain
     # is not shown the login screen unasked; a small "Log in" on it is the way in.

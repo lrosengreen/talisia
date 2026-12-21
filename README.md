@@ -35,8 +35,10 @@ version 0.4: young, still changing, and shaped so far by what that one collectio
 - **Prints description cards.** A short paragraph about a plant, written for visitors, is
   printed on a card to stand beside it, and shown on its public page.
 - **Gives every plant a public page.** A visitor who scans a label sees the plant's name,
-  family, where it is native, its photos and a few words about it. Its value, source,
-  location and history stay private.
+  family, where it is native, its photos, a few words about it and where it is. Its
+  value, source and history stay private.
+- **Lists the collection for anyone.** Without a login, the living plants are listed by
+  family or from A to Z, each with where it is.
 - **Flags conservation status.** Whether a species is endangered, threatened or rare is
   shown on its public page. The status is found by an AI searching the web and can be
   wrong: read *Conservation status* in [USING.md](USING.md) before relying on it.
@@ -48,7 +50,7 @@ version 0.4: young, still changing, and shaped so far by what that one collectio
   can have parts that belong to different owners, each with letters of its own in its
   plants' numbers.
 
-Not built yet: a map of the outdoor plants and a public catalogue. The list is under
+Not built yet: a map of the outdoor plants, and a search of the public index. The list is under
 *Not built yet* in [DESIGN.md](DESIGN.md). There is no separate phone app, and none is
 planned for now: the pages are made for a phone first.
 
@@ -80,8 +82,10 @@ On a Mac, with Python 3.13, from a copy of this repository:
     .venv/bin/python manage.py createsuperuser
     .venv/bin/python manage.py runserver
 
-Then open <http://localhost:8000/collection/> and log in. The bare address,
-<http://localhost:8000/>, shows the public front page, with a small *Log in*.
+Then open <http://localhost:8000/collection/login/> and log in. The bare address,
+<http://localhost:8000/>, shows the public front page, and
+<http://localhost:8000/collection/> the public index of the plants; each has a small
+*Log in*.
 
 Checking names needs Kew's list, which is built once and downloads about 85 MB:
 

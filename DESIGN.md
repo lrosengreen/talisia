@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** checked against the code on 2026-12-20, ahead of version 0.4. Phases 1 to 3, photos and the public plant page are built and in daily use at talisia.org; see §10 for what exists and what does not, and `CHANGES.md` for what changed in each version. Working document; everything here is open to change.
+**Status:** checked against the code on 2026-12-20, ahead of version 0.4. Phases 1 to 3, photos and the public plant page are built and in daily use at talisia.org; a public index of the plants was added on 2026-12-21; see §10 for what exists and what does not, and `CHANGES.md` for what changed in each version. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -36,7 +36,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Who it is for | University greenhouse collections first, because that is what the author knows (2026-12-13). Other small collections can use it; choices are made for this kind |
 | Existing data | Lives in spreadsheets; first import is built around them |
 | Record structure | Accession → individual plants (see §4) |
-| Users | Staff and student workers with logins. The public reads without one: a plant's page from its label is built, a catalogue is for later |
+| Users | Staff and student workers with logins. The public reads without one: a plant's page from its label, and since 2026-12-21 an index of the living plants |
 | First-version jobs | Catalogue and search, inventory checks, labels with QR codes |
 | Plant identity | Every plant gets a permanent UUID plus a readable accession number |
 | New number format | `LR2026-42` for the accession, `LR2026-42/A`, `LR2026-42/B`, … for each plant: a prefix per collection, no leading zeros, a slash before the plant's letters |
@@ -47,11 +47,11 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Mapping | No coordinates are recorded, for plants or for locations. Capturing a plant's position from a phone was built on 2026-12-07 and taken out on 2026-12-11 (§10, *Positions*). There is no map |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | A plant page from its QR code, for anyone not logged in (§10), and the front page. A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary), and from 2026-12-15 those given its address can tick jobs off the To do checklist (§10) |
+| Public side | A plant page from its QR code, for anyone not logged in (§10), the front page, and since 2026-12-21 an index of the living plants at `/collection/`, by family or from A to Z, which says where each plant is (§10, *The public index, and locations in public*). Every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary), and from 2026-12-15 those given its address can tick jobs off the To do checklist (§10) |
 | Photos | Kept per plant, added from a phone or computer. A photo is shown on the plant's public page unless it is marked private; nowhere else is one shown to someone not logged in (§10) |
 | Phone app | None for the foreseeable future (2026-12-13). The web pages, laid out for phones first, are what a phone uses. A native Swift app was the plan before (§10) |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
-| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` and the shared To do checklist `/todo/<secret>/` stay at the top level; the bare domain is a public page with a picture, which never redirects, so a visitor is not led to the login screen unasked. Since 2026-12-12 it has a small *Log in*, which leads to the plant list and so to the login screen (§10, *A way in from the front page, and the name as the way back*) |
+| Addresses | The working pages live under `/collection/`, and `/collection/` itself is the plant list for someone logged in and the public index for anyone else (2026-12-21); the QR link `/p/<uuid>` and the shared To do checklist `/todo/<secret>/` stay at the top level; the bare domain is a public page with a picture, which never redirects, so a visitor is not led to the login screen unasked. Since 2026-12-12 it has a small *Log in* (§10, *A way in from the front page, and the name as the way back*), which since 2026-12-21 leads to `/collection/login/`: an address that asks for a login and goes on to the plant list |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
 | Batches | The import groups same-name, same-date, same-source rows into one accession, subject to review |
@@ -66,7 +66,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Statuses | alive, unknown, dead, donated, removed. No "missing" status: a plant looked for and not found is a check result. Unknown (added 2026-12-09) is a plant on the books that nobody has yet seen |
 | Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, pass them between subcollections, export labels; only managers delete, merge, move a plant to another accession, use Spring cleaning, clear the To do list and see values. Logins are made, and forgotten passwords set, by an administrator (§3). A spreadsheet is imported by a command on the server |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
-| Sensitive plants | Public by default; anyone who may edit can hide a plant, or a name with all its plants, in the editing screens |
+| Sensitive plants | Public by default; anyone who may edit can hide a plant, or a name with all its plants, in the editing screens. A hidden plant has no public page and is not on the public index |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
 | Label content | The scientific name (the shorter name for labels where the full one is too long), the common name, the plant number and the QR code, as the author gave it on 2026-12-20. Where native and family are in the file and may be added to the label later; the file also carries date acquired, source, location and old number. One template for all plants |
 | Subcollections | One collection can have parts with letters of their own (`LR`, `GH`). All parts share one run of numbers, so a plant passed from one to another changes only its letters (§10) |
@@ -83,7 +83,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Administrator (a login with Django's *Superuser status*) | Everything a manager can, and the logins: making them, setting a forgotten password, deleting them. The login made with `createsuperuser` is one |
 | Manager | Everything in the collection's records, including deleting, merging, Spring cleaning, clearing the To do list and seeing values. Not logins: a Manager cannot open *Edit records → Users* |
 | Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, pass them between subcollections, mark plants dead, export labels. Cannot delete, merge, clear the To do list or see values |
-| Public | A plant's page from its QR code, and the front page, with no login. A catalogue comes later |
+| Public | A plant's page from its QR code, the front page, and the index of the living plants with where each one is, with no login |
 
 Built with Django's own users and two groups, created by `manage.py setup_roles`, which
 gives each group rights over the collection's records only. Two rights of Talisia's own
@@ -203,7 +203,7 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `status` — alive, unknown, dead, donated, removed. Only alive counts as in the collection.
   Unknown is a plant recorded from an old spreadsheet and not yet seen; a check that
   finds it makes it alive
-- `is_public` — on by default; off takes away the plant's public page. Its job, if it
+- `is_public` — on by default; off takes away the plant's public page and its line on the public index. Its job, if it
   has one, is still listed on the shared To do checklist, without a link (§10, *To do*)
 - `label_exported_on` — the moment the label file holding its current label was made (a
   date and a time since 2026-12-14; §10, *A label file for each making*); blank means it
@@ -682,7 +682,7 @@ committing to it.
 | 2 | Name checking against Kew's World Checklist of Vascular Plants | Built. The link from a synonym to its accepted name is not |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
 | 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not built. Position capture was built and taken out again on 2026-12-11; adding plants from the phone is the ordinary Add plant screen |
-| 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
+| 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, and since 2026-12-21 a public index of the plants. A catalogue with search and pictures is not |
 | 6 | Swift iPhone app | Set aside on 2026-12-13 for the foreseeable future; see *Principles, who it is for, and no phone app* |
 
 Phases 1 to 3 are in use at talisia.org, where plants are entered through Add plant, and
@@ -901,7 +901,8 @@ than of one plant.
   since then a small *Log in* leads there (see *A way in from the front page* below).
   Its other link is from the version to the code on GitHub (2026-12-10), added when the
   repository was made public. The address is written in the template, since there is
-  one Talisia and one repository. Where git gives no version there is no link either.
+  one Talisia and one repository. Where git gives no version there is no link either. Since
+  2026-12-21 a third link, *Browse the collection*, leads to the public index.
   The leaf sits beside the name, as it does at the top of the other pages. What the
   picture shows is said in small words along the picture's bottom edge, as its caption.
   Under the tag line the page gives the version, the day of the latest change and
@@ -981,7 +982,8 @@ the plant and not the login screen.
   anything about the other plants of the accession. The page has no login link and does
   not lead to the working pages, like the front page. It asks search engines not to
   list it. (The front page has had a small *Log in* since 2026-12-12; a plant's public page
-  still has none.)
+  still has none. Since 2026-12-21 the page does say where a living plant is: *The public
+  index, and locations in public*.)
 - **Pictures.** A plant's photos are shown, at most twelve. The newest is shown large; the
   others are a row of small pictures under it, and tapping one shows it large in its
   place. A photo is public unless it is ticked as *Private* on its own page. Photos added
@@ -1497,7 +1499,8 @@ particular plant, so nothing the document held is lost.
   change plants. When the students have logins, only the shared address need go.
 - **What a stranger with the address could do** is read the list, and tick or untick jobs.
   They cannot write, reword or wipe one. Ticks are therefore not limited in number.
-- **Locations are shown, and a value never is.** Public pages do not say where a plant is.
+- **Locations are shown, and a value never is.** Public pages did not then say where a
+  plant is; since 2026-12-21 they do (*The public index, and locations in public*).
   This one has to, being arranged by place, and that was judged acceptable because the
   greenhouse is in a very secure place. The page is handed only the place, number, name,
   job and whether it is done, not the plant itself, so a value, source, note or history
@@ -1564,6 +1567,9 @@ smallest one that holds up under that:
   site, which sets one cookie on the public page that it did not set before.
 - **A visitor can add and nothing else:** cannot see what is waiting, cannot caption,
   replace or remove a photo, and still sees no link to the login or the working pages.
+- **Within reach of anyone since 2026-12-21.** The public index links to every living
+  plant's page, so the form no longer needs a label's address. Nothing here was changed
+  for that: each decision above was already made for a stranger.
 - **Switching it off.** `TALISIA_VISITOR_PHOTOS=off` in `talisia.env` and a restart
   takes the form off every public page and makes its address answer "not found".
   Without the line it is on, so that the update that brings it switches it on.
@@ -1741,7 +1747,9 @@ for its name.
 - **The front page has a small *Log in*,** under the version and the author's name, in
   the same small grey letters. It leads to the plant list, which sends anyone not logged
   in to the login screen and brings them back afterwards; someone already logged in
-  lands on the plant list at once.
+  lands on the plant list at once. (Since 2026-12-21 the link leads to
+  `/collection/login/`, which does the same; the plant list's own address now shows a
+  visitor the public index.)
 - **Why the login screen is no longer kept out of sight.** It had been reachable only by
   knowing the address, on the thought that this spared it attention. It spared little:
   the address follows from `/collection/`, the code is public, and scanners try such
@@ -2844,6 +2852,87 @@ statement.
   2026* in place of *Since 0.3*. Both were done just before the tag.
 - **Left as it was.** The paragraphs about the author are his own words.
 
+### The public index, and locations in public (2026-12-21)
+
+Until now someone without a login could see one plant at a time, by scanning its label.
+The author asked for a way to see them all, for two kinds of reader: the people who work
+in the greenhouse without a login of their own, who need to find a plant, and faculty and
+researchers, who need to know what the collection holds and where it is.
+
+- **At `/collection/`.** The address shows the plant list to someone who is logged in, as
+  before, and the index to anyone else, where it used to send them to the login screen.
+  Both are the collection's plants, for two kinds of reader, and it is the address people
+  already have. `?view=public` shows the index to someone logged in, as it shows a
+  plant's public page; the links on it then keep to the public pages.
+- **Two arrangements,** chosen at the top. *By family* has the groups in their usual
+  order, each family under its group and each name under its family. *A to Z* has every
+  name under its first letter, with the letters at the top to jump by. Capitals, and a
+  hybrid sign in front of a name, make no difference to where it is put.
+- **A name is one line, however many times it was acquired.** It opens to its plants in
+  number order, each with its number and where it is, and each line leads to that
+  plant's public page. A name with more than one plant says how many. Several accessions
+  of one species are therefore several lines under its name, and nothing more. A public
+  page for each name, gathering the photos and descriptions of all its plants, was
+  considered and not built: the plants' own pages exist already, and this way needs no
+  new kind of page.
+- **Families are folded shut** in *By family*, each with its number of names, so that the
+  page is a list of families a thumb can get through and not a thousand lines. Names are
+  folded too. Both are the browser's own folding lines (`details`), so the page has no
+  script.
+- **Which plants.** Those that are alive, not hidden, and of a name that is not hidden:
+  what the rest of Talisia counts as in the collection. A plant not yet found by the
+  first inventory is left out until a check finds it, so while that inventory goes on the
+  index is shorter than the books. Every name is listed as it is recorded, "NO ID" and a
+  genus with no species included; choosing among them would be one more rule to explain.
+  A family with no group comes after the groups, under *Other families*, and names with
+  no family come last, under *Family not recorded*.
+- **Locations are now shown in public,** on the index and on a plant's public page (a
+  line *Location* under the plant number, for a plant that is alive). This reverses the
+  rule of 2026-12-06 that a public page never says where a plant is. The author's reasons
+  are the two readers above, neither of whom can use the index without it, and that the
+  greenhouse is in a restricted area, not open to the public: the same judgement as for
+  the To do checklist on 2026-12-15. It is a judgement about this collection. One whose
+  plants stand where anyone can walk, outdoor plants above all (§11, question 5), should
+  think again before following it.
+- **No setting for it.** A switch to keep locations off the public pages was considered
+  and not built, as nobody yet needs one. Until there is one, hiding a plant is the only
+  way to keep where it is private. Every place is shown under the name it was given, so
+  the name of a place is now something a stranger reads.
+- **Still never shown:** the value, the source, the notes, the history and photo
+  captions. A test checks it.
+- **Kept out of search engines,** as a plant's page is. The index is for people who are
+  given its address or come by the front page; a list of what a collection holds, and
+  where, does not need to be found by searching.
+- **The way in for those who work here.** `/collection/` used to be it, since it asked
+  for a login. Now the index has a small *Log in* at its foot, and the front page's *Log
+  in* leads to the same address, `/collection/login/`, which asks anyone not logged in to
+  log in and then goes on to the plant list. The links do not go straight to the login
+  screen, because that screen sends someone who is already logged in to Edit records and
+  not to the plant list. The front page has a third link, *Browse the collection*, to
+  the index.
+- **Photos from visitors** (above, temporary) are now within reach of anyone who finds
+  the index, not only of someone with a label's address. Nothing was changed for it: such
+  a photo waits to be looked at, the limits on their number hold, and
+  `TALISIA_VISITOR_PHOTOS=off` takes the form away.
+- **Made for a phone** (`PRINCIPLES.md`). Every line that can be tapped is at least 44
+  pixels high: the two choices at the top, the letters (set out as a grid, a single
+  letter being too small a thing to hit), the lines that open, and the plants. A plant's
+  whole line is the link, not its number alone. The parts of a line that opens are laid
+  out in a `span` inside the `summary`, because older iPhones do not lay out a `summary`
+  itself. Tried at 320 and 375 pixels wide, in dark colours, and in the iPhone simulator,
+  where going back from a plant's page returns to the index with the same lines open.
+- **One page, made from one question to the database.** There is no paging, so the
+  browser's own Find reaches every name in *A to Z*. With some 1,250 plants listed the
+  page is about 400 KB, which the web server compresses to under 60 KB, and it takes
+  under a tenth of a second to make.
+- **Not done:** a search box; pictures on the index; a page for each name; a link to the
+  index from the working pages (`?view=public` is the way) or from a plant's public page
+  (the name *Talisia* there leads to the front page, which leads to it).
+
+The parts are `views.py` (`public_index`, `log_in`, `plant_list`), `public_index.html`,
+`_public_name.html`, the *Location* line in `public_plant.html`, the links in
+`front.html`, and `tests.py` (`PublicIndexTests`, `PublicPageTests`, `PageTests`).
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
@@ -2855,9 +2944,10 @@ Gathered from the notes above, roughly in the order they are likely to matter:
   made in the editing screens leaves only Django's own log.
 - **Import as a screen**, with column mapping, and **re-import that updates** existing
   plants instead of refusing (§8). CSV export exists for plants only.
-- **The map** (phase 4; no positions are recorded) and the **public catalogue** (phase 5;
-  the plant page from a QR code is built). The Swift app and its API (phase 6) are set
-  aside, not waiting to be built.
+- **The map** (phase 4; no positions are recorded). Of the **public catalogue** (phase 5)
+  the plant page from a QR code and the index of the plants are built; searching it,
+  pictures on it and a page for each name are not. The Swift app and its API (phase 6)
+  are set aside, not waiting to be built.
 - **The rest of the fresh look at the interface** (2026-12-13): the three changes it
   proposed that were not chosen, listed under that heading above.
 - **For photos:** a chosen picture to represent a plant in lists, and bulk import of

@@ -175,7 +175,19 @@ def filtered_plants(params, with_values=False):
 
 
 @login_required
+def log_in(request):
+    """The way in from the public pages. Someone not logged in is asked to log in first,
+    and everyone ends at the plant list. The plant list's own address cannot do the
+    asking, because it shows someone who is not logged in the public index."""
+    return redirect("plant_list")
+
+
 def plant_list(request):
+    """/collection/: the plants to work on, for someone logged in. Anyone else is shown the
+    public index, not the login screen; ?view=public shows it to someone who is logged in,
+    as it does on a plant's page."""
+    if not request.user.is_authenticated or request.GET.get("view") == "public":
+        return public_index(request)
     with_values = request.user.has_perm("collection.view_values")
     plants = filtered_plants(request.GET, with_values)
     if request.GET.get("format") == "csv":
@@ -349,9 +361,9 @@ def plant_by_qr(request, code):
     """The address printed in QR codes: /p/<uuid>.
 
     Someone who is logged in goes on to the plant's working page. Anyone else gets its
-    public page, which shows the name, where it is from and its pictures, and never the
-    value, the source, the location, the notes or the history. Adding ?view=public shows
-    the public page to someone who is logged in.
+    public page, which shows the name, where it is from, its pictures and where it is, and
+    never the value, the source, the notes or the history. Adding ?view=public shows the
+    public page to someone who is logged in.
     """
     plant = _scanned(code)
     if request.user.is_authenticated and request.GET.get("view") != "public":
@@ -380,6 +392,71 @@ def public_photo(request, code, pk, size):
     picture = get_object_or_404(Photo, pk=pk, plant=plant, is_public=True)
     # Kept for a day only, so that a photo taken off public view soon stops being shown.
     return _photo_response(picture, size, "public, max-age=86400")
+
+
+def _filed(name):
+    """A name as it is put in order: from its first letter, so that a hybrid sign or a
+    quotation mark in front does not send it to the end, and without regard to capitals."""
+    return next((name[at:] for at, character in enumerate(name) if character.isalpha()), "").casefold()
+
+
+def public_index(request):
+    """The collection for someone not logged in, at /collection/.
+
+    Every plant that is alive and on public view, under its name. The names are arranged
+    by group and family, or from A to Z with ?by=name. A name opens to its plants, each
+    with where it is and a link to its public page. Never shown: the value, the source,
+    the notes or the history.
+    """
+    plants = (
+        Plant.objects.filter(status__in=choices.IN_COLLECTION, is_public=True, accession__taxon__is_public=True)
+        .select_related("accession__taxon__family", "location__parent__parent")
+        .order_by(*BY_NUMBER)
+    )
+    names = {}  # each name once, with its plants in number order
+    for plant in plants:
+        names.setdefault(plant.accession.taxon, []).append(plant)
+    entries = sorted(
+        ({"taxon": taxon, "plants": found} for taxon, found in names.items()),
+        key=lambda entry: _filed(entry["taxon"].full_name),
+    )
+    families = {}  # each family with its names; None holds the names that have no family
+    for entry in entries:
+        families.setdefault(entry["taxon"].family, []).append(entry)
+    unplaced = families.pop(None, [])
+
+    by = "name" if request.GET.get("by") == "name" else "family"
+    if by == "name":
+        letters = {}
+        for entry in entries:
+            # "#" for a name with no letter in it, which is put last.
+            letters.setdefault(_filed(entry["taxon"].full_name)[:1].upper() or "#", []).append(entry)
+        sections = [
+            {"title": letter, "entries": found}
+            for letter, found in sorted(letters.items(), key=lambda item: (item[0] == "#", item[0]))
+        ]
+    else:
+        # The groups in their usual order, mosses first. A family that has been given no
+        # group comes after them, and the names with no family last of all.
+        groups = {key: [] for key, label in choices.GROUPS} | {"": []}
+        for family, found in sorted(families.items(), key=lambda item: item[0].name.casefold()):
+            groups[family.group].append({"name": family.name, "entries": found})
+        labels = dict(choices.GROUPS)
+        sections = [
+            {"title": labels[key] + "s" if key else "Other families", "families": found}
+            for key, found in groups.items() if found
+        ]
+        if unplaced:
+            sections.append({"title": "Family not recorded", "entries": unplaced})
+    return render(request, "collection/public_index.html", {
+        "by": by,
+        "sections": sections,
+        "plant_count": sum(len(entry["plants"]) for entry in entries),
+        "name_count": len(entries),
+        "family_count": len(families),
+        # Someone logged in who is looking at the public pages stays on them.
+        "looking": request.user.is_authenticated,
+    })
 
 
 # Which version this is, and from when. Both are asked of git once, when the front page is
@@ -419,9 +496,9 @@ def last_changed():
 
 
 def front(request):
-    """The bare domain: a picture, the name, and which version this is. It has two links:
-    from the version to the code on GitHub, and a small "Log in" to the plant list. The
-    page is the same for everyone and never redirects."""
+    """The bare domain: a picture, the name, and which version this is. It leads to the
+    public index of the plants, and has two small links: from the version to the code on
+    GitHub, and "Log in". The page is the same for everyone and never redirects."""
     return render(request, "collection/front.html", {
         "version": version(), "changed": last_changed(),
         "site": settings.PUBLIC_URL,  # the address the site is known by, for the page to give as its own

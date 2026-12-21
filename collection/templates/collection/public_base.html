@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Talisia{% endblock %}</title>
-{# Reached by scanning a label, not by searching: kept out of search engines. #}
+{# Reached by scanning a label or from the front page, not by searching: kept out of search engines. #}
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
-{# The pages a visitor sees without logging in. Unlike the front page, which has a #}
-{# small Log in, they say nothing about logging in and do not lead to the working pages. #}
+{# The pages a visitor sees without logging in. A plant's page says nothing about #}
+{# logging in; the front page and the index of plants each have a small Log in. #}
 <style>
   :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --line: #dfe3dc; --accent: #2f6b45; --pink: #b4557b; --danger: #b3261e; --watch: #8a6100; }
   @media (prefers-color-scheme: dark) {
@@ -41,6 +41,7 @@
   .thumbs a { display: block; border-radius: 6px; overflow: hidden; border: 2px solid transparent; }
   .thumbs a[aria-current] { border-color: var(--accent); }
   .thumbs img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+  {% block style %}{% endblock %}
 </style>
 </head>
 <body>

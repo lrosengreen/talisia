@@ -173,8 +173,10 @@ later update. Then:
 
     systemctl reload caddy
 
-Open <https://talisia.org/collection/> in a browser; that is the address to bookmark. The
-front page at <https://talisia.org> is public, and its small *Log in* leads there too. The
+Open <https://talisia.org/collection/login/> in a browser and log in. The address to
+bookmark is <https://talisia.org/collection/>: it is the plant list for someone logged
+in, and for anyone else the public index of the plants, with a small *Log in* at its
+foot. The front page at <https://talisia.org> is public too, and has the same *Log in*. The
 first visit can take up to a minute while Caddy obtains the certificate. If it does not work, look at `journalctl -u caddy -n 50`;
 the usual cause is that the DNS records do not point at the server yet.
 

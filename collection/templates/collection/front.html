@@ -19,7 +19,8 @@
 <meta property="og:image:alt" content="A young Talisia princeps tree in a forest, holding a flush of soft pink new leaves above its dark green older ones.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="{% static 'collection/leaf.svg' %}">
-{# The public front page. It never redirects. Its two links are the version, which leads to the code on GitHub, and a small Log in. #}
+{# The public front page. It never redirects. It leads to the public index of the plants, and has two small links: #}
+{# the version, which leads to the code on GitHub, and Log in. #}
 <style>
   :root { --bg: #fbfbf8; --text: #1d241f; --muted: #66706a; --accent: #2f6b45; --pink: #b4557b; }
   @media (prefers-color-scheme: dark) {
@@ -52,6 +53,9 @@
   .muted { color: var(--muted); font-size: 14px; }
   .about { font-size: 13px; }
   .about a { color: inherit; }
+  /* Tall enough for a thumb: it is the way most visitors on a phone go on. */
+  .browse { margin: 4px 0 -8px; }
+  .browse a { display: inline-block; padding: 12px 0; color: var(--accent); font-weight: 600; }
   @media (max-width: 700px) {
     main { grid-template-columns: 1fr; grid-template-rows: 58vh auto; }
     .words { align-self: start; padding: 24px; }
@@ -66,13 +70,15 @@
 <div class="words">
   <h1><img src="{% static 'collection/leaf.svg' %}" alt="">Talisia</h1>
   <p class="tagline">Every plant named, numbered and accounted for</p>
+  {# The way to the public index of the collection's plants. #}
+  <p class="browse"><a href="{% url 'plant_list' %}">Browse the collection</a></p>
   <div class="rule"></div>
   {# About the software. What the picture shows is said on the picture itself. #}
   {# The version leads to the code on GitHub. #}
   <p class="muted about">{% if version %}<a href="https://github.com/lrosengreen/talisia">Version {{ version }}</a>{% endif %}{% if version and changed %} · {% endif %}{% if changed %}{{ changed|date:"j F Y" }}{% endif %}{% if version or changed %}<br>{% endif %}Lars Rosengreen</p>
-  {# For the people who work in the collection. It leads to the plant list, which asks #}
-  {# anyone not logged in to log in first. Search engines are told not to follow it. #}
-  <p class="muted about"><a href="{% url 'plant_list' %}" rel="nofollow">Log in</a></p>
+  {# For the people who work in the collection. It leads to the plant list, by way of the #}
+  {# login screen for anyone not logged in. Search engines are told not to follow it. #}
+  <p class="muted about"><a href="{% url 'log_in' %}" rel="nofollow">Log in</a></p>
 </div>
 </main>
 </body>

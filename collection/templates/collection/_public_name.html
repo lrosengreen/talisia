@@ -1,0 +1,7 @@
+{# One name on the public index. It opens to its plants: each one's number, where it is, and the way to its page. #}
+<details class="name">
+  <summary><span class="line"><span class="what">{% include "collection/_name.html" with taxon=entry.taxon qualifier="" %}{% if entry.taxon.common_name %}<span class="common">{{ entry.taxon.common_name }}</span>{% endif %}</span>{% if entry.plants|length > 1 %}<span class="count">{{ entry.plants|length }}</span>{% endif %}</span></summary>
+  <ul class="plants">
+    {% for plant in entry.plants %}<li><a href="{% url 'plant_by_qr' plant.pk %}{% if looking %}?view=public{% endif %}"><span><span class="number">{{ plant.number }}</span>{% if plant.accession.id_qualifier %} <span class="muted">({{ plant.accession.id_qualifier }})</span>{% endif %}</span><span class="place">{{ plant.location.path }}</span></a></li>{% endfor %}
+  </ul>
+</details>

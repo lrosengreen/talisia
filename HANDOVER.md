@@ -20,7 +20,7 @@ papers or ask the people closest to them.
 
 Do whichever of these you can, and keep the result in two places.
 
-- **With a login to the website:** open <https://talisia.org/collection/> and log in.
+- **With a login to the website:** open <https://talisia.org/collection/login/> and log in.
   Choose *Utilities* at the top of the page (on a phone it is under *More*), then
   *Download all plants as CSV*. That is a spreadsheet of every plant, which opens
   in Excel or Numbers. It has no photos, and it has values only if your login may see them.
@@ -87,7 +87,7 @@ This needs no server and cannot harm anything: the copy is on that Mac alone.
 
        .venv/bin/python manage.py createsuperuser
 
-5. Start it, and open <http://localhost:8000/collection/> in a browser on the same Mac:
+5. Start it, and open <http://localhost:8000/collection/login/> in a browser on the same Mac:
 
        .venv/bin/python manage.py runserver
 

@@ -1,0 +1,66 @@
+{% extends "collection/public_base.html" %}
+{% block title %}The collection · Talisia{% endblock %}
+{% block style %}
+  /* Made for a thumb: every line that can be tapped is about 44 pixels high or more. */
+  .views { display: flex; gap: 8px; margin: 18px 0 12px; }
+  .views a { flex: 1; text-align: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
+  .views a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .jump { display: flex; flex-wrap: wrap; gap: 0 18px; }
+  .jump a { color: var(--accent); padding: 9px 0; }
+  .jump.letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 0; }
+  .jump.letters a { text-align: center; }
+  h2 { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 2px; }
+  details { border-bottom: 1px solid var(--line); }
+  /* The line that opens: what it is on the left, how many and an arrow on the right. The */
+  /* parts are laid out in a span of their own, as older iPhones do not lay out a summary. */
+  summary { display: block; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary .line { display: flex; align-items: baseline; gap: 10px; padding: 11px 0; }
+  summary .line::after { content: "›"; color: var(--muted); flex: none; width: 1ch; text-align: center; }
+  details[open] > summary .line::after { transform: rotate(90deg); }
+  summary .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  summary .common { display: block; font-size: 15px; color: var(--muted); }
+  summary .count { color: var(--muted); font-size: 15px; flex: none; }
+  .family > summary { font-weight: 600; }
+  .family > .names { padding-left: 16px; }
+  .family > .names > details:last-child { border-bottom: 0; }
+  /* A plant: the whole line is the link, so that it is easy to hit. */
+  .plants { list-style: none; margin: 0; padding: 0 0 8px 16px; }
+  .plants a { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 10px 0; color: var(--text); text-decoration: none; }
+  .plants .number { color: var(--accent); text-decoration: underline; white-space: nowrap; }
+  .plants .place { text-align: right; overflow-wrap: anywhere; }
+  .way-in { margin: 28px 0 0; font-size: 14px; }
+  .way-in a { display: inline-block; padding: 12px 12px 12px 0; color: inherit; }
+{% endblock %}
+{% block content %}
+{# What someone who is not logged in sees at /collection/: the living plants on public view, #}
+{# under their names, by family or from A to Z. A name opens to its plants and where each is. #}
+<h1>The collection</h1>
+<p class="muted">{{ plant_count }} living plant{{ plant_count|pluralize }} · {{ name_count }} name{{ name_count|pluralize }} · {{ family_count }} famil{{ family_count|pluralize:"y,ies" }}</p>
+
+<nav class="views" aria-label="How the plants are arranged">
+  <a href="{% url 'plant_list' %}{% if looking %}?view=public{% endif %}"{% if by == "family" %} aria-current="page"{% endif %}>By family</a>
+  <a href="{% url 'plant_list' %}?by=name{% if looking %}&amp;view=public{% endif %}"{% if by == "name" %} aria-current="page"{% endif %}>A to Z</a>
+</nav>
+{% if sections|length > 1 %}
+<nav class="jump{% if by == "name" %} letters{% endif %}" aria-label="Jump to">
+  {% for section in sections %}<a href="#s{{ forloop.counter }}">{{ section.title }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+{% for section in sections %}
+<h2 id="s{{ forloop.counter }}">{{ section.title }}</h2>
+{% for family in section.families %}
+<details class="family">
+  <summary><span class="line"><span class="what">{{ family.name }}</span><span class="count">{{ family.entries|length }}</span></span></summary>
+  <div class="names">{% for entry in family.entries %}{% include "collection/_public_name.html" %}{% endfor %}</div>
+</details>
+{% endfor %}
+{% for entry in section.entries %}{% include "collection/_public_name.html" %}{% endfor %}
+{% empty %}
+<p>There are no plants to show yet.</p>
+{% endfor %}
+
+{# For the people who work in the collection, who come to this address to log in. #}
+{% if not looking %}<p class="muted way-in"><a href="{% url 'log_in' %}" rel="nofollow">Log in</a></p>{% endif %}
+{% endblock %}
