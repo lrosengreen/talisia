@@ -53,7 +53,8 @@ to the company: they deal with accounts whose owner has died or cannot be reache
 ## 3. Get in
 
 - **To the website.** An administrator there can make you a login, under *Utilities →
-  Edit records → Users*. Tick *Superuser status* on it, so that you are an administrator too; a Manager
+  Edit records → Users*. Tick *Staff status* on it, without which it cannot log in at
+  all, and *Superuser status*, so that you are an administrator too; a Manager
   can do nearly everything else, but cannot make logins. If there is no administrator
   left, someone who can get into the server makes a new one with
 
@@ -93,16 +94,17 @@ This needs no server and cannot harm anything: the copy is on that Mac alone.
    Ctrl-C in the Terminal window stops it. To start it again later, type the first line of
    step 3 and then the line above.
 
-The photos are in the folder `photos` inside `talisia-main`, one folder for each plant,
-named by what the spreadsheet from part 1 has in its *UUID* column.
+The photos are in the folder `photos/plants` inside `talisia-main`, one folder for each
+plant, named by what the spreadsheet from part 1 has in its *UUID* column.
 
 ## 5. Put a backup on a server
 
 - **On the server that is there,** to undo a mistake or go back to an earlier day: see
   *Restoring a backup* in [DEPLOY.md](DEPLOY.md).
 - **On a new one,** because the old one is gone: follow [DEPLOY.md](DEPLOY.md) from the
-  top. At step 5 it says where the backup goes in. The last thing is to point the domain
-  name at the new server, after which the labels' QR codes work again.
+  top. At step 5 it says where the backup goes in. Point the domain name at the new
+  server before its step 7, which cannot get the site's certificate until the name has
+  arrived there. When step 7 is done, the labels' QR codes work again.
 
 ## 6. After that
 

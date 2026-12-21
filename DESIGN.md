@@ -1,6 +1,6 @@
 # Talisia — Design Document
 
-**Status:** draft 29, 2026-12-08. Phases 1 to 3 and photos are built and in daily use at talisia.org; see §10 for what exists and what does not. Working document; everything here is open to change.
+**Status:** checked against the code on 2026-12-20, ahead of version 0.4. Phases 1 to 3, photos and the public plant page are built and in daily use at talisia.org; see §10 for what exists and what does not, and `CHANGES.md` for what changed in each version. Working document; everything here is open to change.
 
 Sections 1 to 9 describe the design. Where the design and the built system differ, the section says so, and §10 lists it.
 
@@ -24,6 +24,8 @@ forward, small and nimble, security and privacy. The working goals below sit und
 3. **Local first.** Runs entirely on a Mac for development, with no outside service needed.
    The working copy is on one small server (§9); it would run the same on a laptop.
 4. **Data is portable.** Everything can be imported from and exported to CSV at any time.
+   So far: every plant downloads as one CSV, and a spreadsheet is imported by a command
+   (§8). History, photos and to-do jobs are in a backup, not in the CSV.
 5. **Not a large-garden system.** One collection per installation. No multi-institution support, no herbarium module, no
    exchange/index seminum workflows unless a real need appears.
 
@@ -34,7 +36,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Who it is for | University greenhouse collections first, because that is what the author knows (2026-12-13). Other small collections can use it; choices are made for this kind |
 | Existing data | Lives in spreadsheets; first import is built around them |
 | Record structure | Accession → individual plants (see §4) |
-| Users | Staff and student workers with logins; the public read-only, later |
+| Users | Staff and student workers with logins. The public reads without one: a plant's page from its label is built, a catalogue is for later |
 | First-version jobs | Catalogue and search, inventory checks, labels with QR codes |
 | Plant identity | Every plant gets a permanent UUID plus a readable accession number |
 | New number format | `LR2026-42` for the accession, `LR2026-42/A`, `LR2026-42/B`, … for each plant: a prefix per collection, no leading zeros, a slash before the plant's letters |
@@ -45,11 +47,11 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Mapping | No coordinates are recorded, for plants or for locations. Capturing a plant's position from a phone was built on 2026-12-07 and taken out on 2026-12-11 (§10, *Positions*). There is no map |
 | Greenhouse floor plan | Not planned; greenhouse plants are located by named room and bench |
 | Connectivity | Good everywhere, so no offline sync is required |
-| Public side | A plant page from its QR code, for anyone not logged in (§10). A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary), and from 2026-12-15 those given its address can tick jobs off the To do checklist (§10) |
-| Photos | Kept per plant, added from a phone or computer, shown to logged-in people only |
+| Public side | A plant page from its QR code, for anyone not logged in (§10), and the front page. A browsable catalogue is designed for and built later; every other page needs a login. For a few weeks from 2026-12-11 a visitor can also add a photo from a plant's page (§10, temporary), and from 2026-12-15 those given its address can tick jobs off the To do checklist (§10) |
+| Photos | Kept per plant, added from a phone or computer. A photo is shown on the plant's public page unless it is marked private; nowhere else is one shown to someone not logged in (§10) |
 | Phone app | None for the foreseeable future (2026-12-13). The web pages, laid out for phones first, are what a phone uses. A native Swift app was the plan before (§10) |
 | Hosting | A small Linode server at talisia.org, set up as in `DEPLOY.md`; development on a Mac |
-| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` and the shared To do checklist `/todo/<secret>/` stay at the top level; the bare domain is a public page with a picture, which does not link or redirect to the collection, so a visitor is never led to the login screen |
+| Addresses | The working pages live under `/collection/`; the QR link `/p/<uuid>` and the shared To do checklist `/todo/<secret>/` stay at the top level; the bare domain is a public page with a picture, which never redirects, so a visitor is not led to the login screen unasked. Since 2026-12-12 it has a small *Log in*, which leads to the plant list and so to the login screen (§10, *A way in from the front page, and the name as the way back*) |
 | Value | Optional, one current figure per plant (purchase price or assessed), no history; collection totals are a first-version report |
 | Dead plants | Kept on record, marked dead, hidden by default; never deleted except to remove mistakes |
 | Batches | The import groups same-name, same-date, same-source rows into one accession, subject to review |
@@ -57,20 +59,20 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Blank status | Blank in the spreadsheets means alive |
 | Greenhouse locations | `Loc` is a greenhouse room; finer positions within some rooms to be worked out later |
 | California natives | Recorded per taxon |
-| Collections | One collection per installation. No "which collection" field anywhere |
+| Collections | One collection per installation, so no "which collection" field. A collection can have parts with letters of their own (Subcollections, below) |
 | Renumbering | Every existing plant gets a new-format number at import; old labels keep working through legacy-number search |
 | Undated plants | Numbered with the year they enter Talisia; acquisition date stays blank |
-| Permanence of numbers | A number never changes, except while a collection is first being entered, when it follows a corrected acquisition year (§5) |
+| Permanence of numbers | A plant's number changes in four cases only: a transfer to another subcollection (the letters in front), merging accessions, moving a plant to another accession, and, while a collection is first being entered, a corrected acquisition year (§5). Each keeps the old number searchable, writes a line in the history and asks for a new label |
 | Statuses | alive, unknown, dead, donated, removed. No "missing" status: a plant looked for and not found is a check result. Unknown (added 2026-12-09) is a plant on the books that nobody has yet seen |
-| Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, export labels; only managers delete, import, manage users and see values |
+| Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, pass them between subcollections, export labels; only managers delete, merge, move a plant to another accession, use Spring cleaning, clear the To do list and see values. Logins are made, and forgotten passwords set, by an administrator (§3). A spreadsheet is imported by a command on the server |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
-| Sensitive plants | Public by default; a manager can hide individual plants or whole taxa |
+| Sensitive plants | Public by default; anyone who may edit can hide a plant, or a name with all its plants, in the editing screens |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
-| Label content | Scientific name, family, where native, plant number, date acquired, QR code; the file also carries common name, source, location and old number. One template for all plants |
+| Label content | The scientific name (the shorter name for labels where the full one is too long), the common name, the plant number and the QR code, as the author gave it on 2026-12-20. Where native and family are in the file and may be added to the label later; the file also carries date acquired, source, location and old number. One template for all plants |
 | Subcollections | One collection can have parts with letters of their own (`LR`, `GH`). All parts share one run of numbers, so a plant passed from one to another changes only its letters (§10) |
 | Loans | Not recorded. Built at first and removed on 2026-12-04: too little use for the complexity |
 | Passwords | Repeated wrong passwords make that login, or that internet address, wait (§10) |
-| Email | None, by decision (2026-12-20). Talisia sends no mail and nothing for mail is added to it. A forgotten password is set anew by a manager (§10, *No email*) |
+| Email | None, by decision (2026-12-20). Talisia sends no mail and nothing for mail is added to it. A forgotten password is set anew by an administrator (§10, *No email*) |
 | Provenance | No dedicated fields for now; wild-origin and collector detail goes in notes. To be revisited |
 | Groups | Ten: bryophyte, lycophyte, fern, conifer, cycad, ginkgophyte, gnetophyte, magnoliid, monocot, eudicot |
 
@@ -78,23 +80,29 @@ forward, small and nimble, security and privacy. The working goals below sit und
 
 | Role | Can do |
 |---|---|
-| Manager | Everything, including imports, user accounts, deleting records and seeing values |
-| Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, mark plants dead, export labels. Cannot delete, import, manage users or see values |
-| Public (later) | Read-only plant pages and catalogue, no login |
+| Administrator (a login with Django's *Superuser status*) | Everything a manager can, and the logins: making them, setting a forgotten password, deleting them. The login made with `createsuperuser` is one |
+| Manager | Everything in the collection's records, including deleting, merging, Spring cleaning, clearing the To do list and seeing values. Not logins: a Manager cannot open *Edit records → Users* |
+| Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, pass them between subcollections, mark plants dead, export labels. Cannot delete, merge, clear the To do list or see values |
+| Public | A plant's page from its QR code, and the front page, with no login. A catalogue comes later |
 
-Built with Django's own users and two groups, created by `manage.py setup_roles`. Finer permissions only when needed.
+Built with Django's own users and two groups, created by `manage.py setup_roles`, which
+gives each group rights over the collection's records only. Two rights of Talisia's own
+go with the Manager group: to see values, and to clear the To do list. A spreadsheet is
+imported by a command on the server, not by any role. Finer permissions only when needed.
 
 ## 4. Data model
 
-Eight small tables hold the collection. All use a UUID primary key so records can later be
-created on a phone and referenced from QR codes without renumbering. A ninth table, the list
+Nine small tables hold the collection. All use a UUID primary key so records can later be
+created on a phone and referenced from QR codes without renumbering, and each row records
+when it was made and last changed (`created`, `updated`). A tenth table, the list
 of wrong passwords (§10), has nothing to do with plants.
 
 ```
 Family ──< Taxon ──< Accession ──< Plant >── Location (nested)
                         │            │
                      Source          ├──< Event
-                                     └──< Photo
+                                     ├──< Photo
+                                     └──> Subcollection
 ```
 
 ### Family
@@ -120,15 +128,20 @@ One row per distinct name as it is used in the collection, so `Alocasia baginda`
 - `cultivar` — everything after the Latin part: a cultivar, grex or trade name such as
   `'Dragon Scale'`, or `sp. 'Gregori Hambali'`
 - `is_hybrid`
-- `family` (link), `author`, `rank`
+- `family` (link), `author`, `rank` (the field exists but nothing fills it yet)
 - `common_name`
+- `label_name` — a shorter name to print on labels, for a name too long to fit; blank
+  prints the name in full (§10, *Long names on labels*)
 - `is_public` — on by default; off hides every plant of this name from public pages
 - `native_range` — free text, e.g. "Venezuela, Guyana, Brazil"
-- `california_native` — yes / no / unknown
+- `california_native` — yes / no / unknown; `california_endemic` — native to California
+  and nowhere else; ticking it sets native as well
 - `conservation_status` — free text, short and in plain English, e.g. "Endangered",
   "Rare (1B.2)", with `conservation_authority` (who lists it, e.g. "IUCN Red List"), `conservation_source` (the page that says
   so), `conservation_note` (for staff) and `conservation_checked` (when it was looked up or
   set; blank means not yet). See §10
+- `conservation_claimed` — what an imported spreadsheet gave as the status; kept to
+  compare, never taken as the status or shown to the public (§10)
 - `care_notes` — culture advice that applies to every plant of this name
 - `powo_id` (Kew's identifier for the name), `name_status` (not yet checked, matched, genus
   matched with no species given, synonym, no match found, set by hand)
@@ -155,6 +168,10 @@ One acquisition: a plant or batch that arrived together from one source.
 - `extra` (JSON) — imported spreadsheet columns that have no field of their own; shown in
   the editing screens only when it holds something
 
+The year in a number is the year of the date acquired. A plant with no date is numbered
+in the year it is entered, so a garden tree entered in 2027 with no record of its
+planting is `2027-` and a serial, however old it is (§5).
+
 ### Source
 Who a plant came from: a nursery, garden, person, or the collection itself.
 
@@ -166,15 +183,15 @@ Who a plant came from: a nursery, garden, person, or the collection itself.
 A lookup table rather than free text so that a misspelling is fixed once. The sample has 112
 sources with variants such as "Top Tropicals" and "TopTropicals".
 
-The year is the year the plant entered the collection *records*, not necessarily the year it
-was planted. A garden tree accessioned in 2027 is `2027-` and a serial even if it is 60 years old.
-
 ### Plant
 One individual pot, tree or clump. This is the thing a label is attached to.
 
 - `id` — UUID, permanent, encoded in the QR code
 - `accession`, `suffix` — displayed together as `LR2026-42/A`; the suffix is stored as a
   position (1, 2, 3 …) and shown as a letter
+- `number` — the subcollection's letters, the accession's year and serial, a slash and
+  the plant's letters, e.g. `LR2026-42/A`; stored, so it can be searched; no two plants
+  share one
 - `subcollection` — the part of the collection the plant belongs to now (a name and its
   letters). Its letters start the plant's number, so a plant that has been passed to
   another part reads `GH2026-42/A` while its accession is still `LR2026-42`
@@ -186,16 +203,20 @@ One individual pot, tree or clump. This is the thing a label is attached to.
 - `status` — alive, unknown, dead, donated, removed. Only alive counts as in the collection.
   Unknown is a plant recorded from an old spreadsheet and not yet seen; a check that
   finds it makes it alive
-- `is_public` — on by default; off hides the plant from all public pages
+- `is_public` — on by default; off takes away the plant's public page. Its job, if it
+  has one, is still listed on the shared To do checklist, without a link (§10, *To do*)
 - `label_exported_on` — the moment the label file holding its current label was made (a
   date and a time since 2026-12-14; §10, *A label file for each making*); blank means it
   needs a label
 - `value` — optional; one current dollar figure for this plant, overwritten when reassessed;
-  staff-only, never shown publicly
+  seen only by those with the right to see values (managers), never shown publicly
 - `value_basis` — purchase price or assessed
 - `last_checked` — date of the most recent inventory check
 - `last_check_result` — what that check found (present, not found, dead, wrong location);
   kept on the plant so lists can be filtered by it without reading the history
+- `todo` — a job that wants doing for this plant, one line of at most 500 characters;
+  `todo_done` — when it was ticked off on the checklist, blank while it is still to do
+  (§10, *To do*)
 - `notes`, `extra` (JSON)
 
 **Dead plants (decided):** keep the record, marked dead, and hide it from every list, search
@@ -228,32 +249,63 @@ Grounds > Courtyard
 A location is made by typing its name where one is needed: `Greenhouse > Bench 3` makes
 Bench 3 inside Greenhouse, creating whichever is missing. Typing a name that exists already,
 in any capitals, uses the existing place. The kind is optional and set in the editing screens.
+Places go at most six deep, and a name has at most 100 characters.
+
+### Subcollection
+A part of the collection with letters of its own (§10, *Subcollections and transfers*).
+
+- `name` — what the part is called
+- `prefix` — its letters, up to eight, e.g. `LR`; no two parts share them. They cannot be
+  changed in the editing screens once the part has plants
+
+A collection all of a piece has one, made by itself from `TALISIA_NUMBER_PREFIX`. Pages
+offer a choice only when there are two or more.
 
 ### Event
 One dated thing that happened to a plant. A single generic table rather than one table per
 kind of event, so new kinds can be added without schema changes.
 
 - `plant`, `date`, `user`, `kind`, `result` (for checks), `note`
-- Kinds now: `check` (inventory check), `moved`, `relabelled`, `renumbered`, `died`, `note`,
-  `test`, `repotted`, `flowered`
+- Kinds now: `check` (inventory check), `moved`, `relabelled`, `renumbered`,
+  `transferred`, `died`, `note`, `test`, `repotted`, `flowered`
 - Possible later kinds: `propagated`, `pest`, `treatment`
 
-Talisia itself writes only `check` and `renumbered` events so far. The other kinds are
-entered by hand in the editing screens.
+Talisia itself writes `check`; `renumbered` (a number changed, also by merging accessions
+or moving a plant to another accession); `transferred` (passed to another subcollection);
+`moved` and `died` (a new location, or the status set to dead, on Edit); and `note` (any
+other change of status on Edit, or a second record of the plant folded into this one).
+`relabelled`, `test`, `repotted` and `flowered` are entered by hand in the editing
+screens.
 
 An inventory check is an Event of kind `check` with a result (present, not found, dead,
 wrong location). The same answer given twice for a plant on one day is recorded once.
 The history on a plant's page is this table. Since 2026-12-20 the pages offer only
 *present* and *not found*, on the list of a location; a death or a move is recorded from
-Edit, as a `died` or `moved` event (§10, *One page for a plant*).
+Edit, as a `died` or `moved` event (§10, *One page for a plant*). The First inventory,
+while it lasts, also records a plant found somewhere else.
 
 There is no "missing" status. A plant that is not found stays `alive` with a `not found`
 check on record; a list of plants whose latest check was `not found` lets a manager decide
 later whether each is dead, removed or simply misplaced.
 
 ### Photo
-`plant`, image file, a small copy of it, `date`, `caption`, `is_public`, who added it.
+`plant`, image file, a small copy of it, the image's `width` and `height`, `date`,
+`caption`, `is_public`, who added it.
 See "Photos and login protection as built" in §10.
+
+### Rules kept by the database
+
+What a rebuild would need to keep, beyond the fields above:
+
+- **No two the same:** a family's name; a name's `full_name`; a source's name; a
+  subcollection's letters; an accession's `number`, and its year and serial together; a
+  plant's `number`, and its accession and position together; a location's name among
+  those inside the same place.
+- **Deleting:** a family, name, source, location, subcollection or accession that is in
+  use cannot be deleted. Deleting a plant deletes its history and photos. Deleting a
+  parent plant, or a login, leaves the cutting or the history line, with the link blank.
+- **Order:** families, names, sources and locations by name; accessions and plants by
+  year, serial and position; history and photos newest first.
 
 ### Flexibility measures
 
@@ -278,23 +330,25 @@ support, so value is a first-class part of the model rather than an afterthought
   never mistaken for complete.
 - Dead and removed plants keep their value on record, which also allows a "value lost this
   year" figure.
-- Values are visible to staff only and never appear on public pages or labels.
+- Values are seen only by those with the right to see values (managers), and never appear
+  on public pages or labels.
 
 ## 5. Identifiers and labels
 
-Each plant has two identifiers with different jobs:
+Each plant has three identifiers with different jobs:
 
 | Identifier | Example | Used for |
 |---|---|---|
-| Accession number | `LR2026-42/A` | Humans: printed on the label, typed into search |
+| Plant number | `LR2026-42/A` | Humans: printed on the label, typed into search |
 | UUID | `0193a7c2-5d1e-…` | Machines: QR code, links; never typed |
 | Legacy number | `2019-042`, `1187` | Finding plants by their old label |
 
 **QR code content:** `https://talisia.org/p/<uuid>`. This address sits at the top level of
 the site, apart from the working pages under `/collection/`, so that it stays short and
-never has to change. A phone's camera opens it like any link. Someone who is logged in is
-taken to the plant's working page, which since 2026-12-20 is its Edit page; anyone else
-sees its public page (§10).
+never has to change. A phone's camera opens it like any link. Someone logged in who may
+edit plants is taken to the plant's working page, which since 2026-12-20 is its Edit
+page; a login that may not edit gets the same things to read; anyone not logged in sees
+the plant's public page (§10).
 
 **Why letters, and no zeros.** An accession number is a label, not a quantity, so it is
 written without padding: `2026-42`, not `2026-0042`. The plants within an accession take
@@ -307,7 +361,7 @@ the number as text, so `2026-9/A` comes before `2026-10/A`.
 **Why a prefix.** A bare `2024-12` is read as a date (December 2024) by spreadsheets, and
 only for serials 1 to 12, so the damage is easy to miss. A few letters in front end that,
 and say whose plant it is when collections meet. The prefix is one line in `talisia.env`
-(`TALISIA_NUMBER_PREFIX=LR`); nothing about any institution is in the code. Each accession
+(`TALISIA_NUMBER_PREFIX=LR`, up to eight letters); nothing about any institution is in the code. Each accession
 stores the prefix it was given, so a number survives a change of setting. Serials do not
 count separately for each prefix: a collection with several sets of letters shares one
 run of numbers (§10, subcollections). A prefix that spells a month
@@ -320,7 +374,10 @@ in a file name or a web address, where a slash would be awkward. Search accepts 
 typed without the prefix or without the slash.
 
 **Numbers do not change, except while a collection is being entered.** In normal use a
-number is permanent, and the editing screens lock its parts. During the first entry of a
+number is permanent, and the editing screens lock its parts. Three things still change a
+number, each on purpose: passing the plant to another subcollection changes the letters
+in front, and merging accessions or moving a plant to another accession (managers only)
+gives it the number of the accession it joins (§10). During the first entry of a
 collection, records are still being corrected, and a plant entered as acquired in 2026
 may turn out to date from 2024. While `TALISIA_NUMBERS_MAY_CHANGE=yes` is in
 `talisia.env`:
@@ -350,41 +407,49 @@ the collection uses one scheme from the first day. Rules:
 
 Pots keep their old labels until replaced. Searching for the old number always finds the plant.
 
-**Labels.** Labels are printed on a Brother label printer (about 1 inch wide, up to 6 inches
-long) using Brother's P-touch software, which merges a CSV into a label template and draws the
+**Labels.** Labels are printed on a Brother label printer, on tape about 1 inch wide (the
+label in use is four inches long: §10, *Long names on labels*), using Brother's P-touch
+software, which merges a CSV into a label template and draws the
 QR code itself from a text field. Talisia therefore only has to export the right CSV:
 
 | Column | Example | On the label |
 |---|---|---|
-| `scientific_name` | `Alocasia baginda 'Dragon Scale'` | The full name as one field |
-| `label_name` | `Alocasia baginda 'Dragon Scale'` | Yes: the name to print, a shorter one where the full name is too long (§10) |
+| `scientific_name` | `Alocasia baginda 'Dragon Scale'` | The full name as one field, with any doubt about the identification after it, e.g. `Coryanthes bruchmuelleri (?)` |
 | `botanical_name` | `Alocasia baginda` | Alternative: the part to italicise |
 | `cultivar` | `'Dragon Scale'` | Alternative: the part to leave upright |
 | `common_name` | `dragon scale alocasia` | Yes |
-| `native_range` | `Borneo` | Yes |
+| `native_range` | `Borneo` | Not now; may be added |
 | `plant_number` | `LR2027-1/B` | Yes |
 | `qr_url` | `https://talisia.org/p/0193a7c2-…` | Yes, turned into the QR code by P-touch |
-| `family` | `Araceae` | Yes |
-| `date_acquired` | `10/29/2020` | Yes; month/day/year, as on the labels already in use |
+| `family` | `Araceae` | Not now; may be added |
+| `date_acquired` | `10/29/2020` | Not now. Written month/day/year, as on the labels already in use when the file was designed |
 | `source` | `California Carnivores` | If wanted |
 | `location` | `Greenhouse > Bench 3` | No; for sorting the printed labels |
 | `old_number` | `663` | No; for finding the pot a new label belongs to |
+| `label_name` | `Alocasia baginda 'Dragon Scale'` | Yes: the name to print, a shorter one where the full name is too long (§10). Added later, so last |
 
 The first row of the file holds the column names. New columns are only ever added at the
 end, and none is renamed, so a template keeps working.
 
+The last column of the table is the label in use, as the author gave it on 2026-12-20:
+it prints the name (`label_name`), the common name, the plant number and the QR code.
+Where native and family may be added to it later.
+
 One template serves every plant. The full name is exported both whole and split, so the
 template can use either: the single field for simplicity, or the two parts if italics for the
-botanical name are wanted. The export can be run for selected plants, a whole room, or **all plants that
-need a label** (`label_exported_on` is blank). Since every plant is renumbered at import, that
+botanical name are wanted. A file is made on the Labels page for the **plants that need a
+label** (alive, and `label_exported_on` blank): all of them, those of one location, or
+those with no location; where there are subcollections, for one at a time. A plant whose
+name is too long for a label, or that has no date acquired yet, is left out unless a box
+is ticked (§10). Since every plant is renumbered at import, that
 list starts as the whole collection and shrinks as rooms are relabelled.
 
 The file is UTF-8 by default, and the Labels page can switch it to UTF-16, Windows Western
 or Mac Roman if P-touch shows accents or the × sign wrongly.
 
 Confirmed on 2026-12-04: P-touch Editor reads the UTF-8 file, with its header row, into a
-label layout. Still to confirm from a printed label: that the QR code scans at the size
-it prints on a 1-inch label.
+label layout. Confirmed by the author on 2026-12-20: the QR code on a printed label
+scans, and works well.
 
 ## 6. Taxonomy
 
@@ -456,7 +521,8 @@ the Mac itself, `localhost` works without one.
 *Built: every plant downloads as CSV from the Utilities page (until 2026-12-19 the plant
 list had the link, and the file followed its search and filters; see *One top bar, and a
 Utilities page* in §10), and
-`manage.py import_csv` imports a spreadsheet into an empty collection, with a dry run. The
+`manage.py import_csv` imports a spreadsheet into an empty collection, in place of the one
+there (`--replace`) or beside it (`--add`), with a dry run. The
 points below are the fuller design; §10 lists what is still missing.*
 
 - **Export:** any list view (plants, accessions, taxa, locations, events) downloads as CSV,
@@ -487,13 +553,13 @@ of rows with a value.
 | `DateAcquired` | 99.9% | Accession `date_acquired` | All `MM/DD/YYYY`, all valid; one blank |
 | `AcquiredFrom` | 98% | Source | 112 distinct, some spelling variants; `LR` means own propagation |
 | `Value` | 99% | Plant `value` | `$0.00`–`$349.95`; recorded per plant, even within a batch. Purchase price or assessed |
-| `Notes` | 23% | Split, see below | Mixes several kinds of information |
-| `Status` | 12% | Plant `status` and `location` | Mixes condition and place: `alive`, `alive (@Place)`, a bare place name, `donated`; blank on 605 rows, and blank means alive |
+| `Notes` | 23% | Plant `notes`, verbatim; see below | Mixes several kinds of information |
+| `Status` | 12% | Plant `status` and `location` | Mixes condition and place: `alive`, `alive (@Place)`, a bare place name, `donated`; blank on 605 rows, and blank means alive. A bare place name is not understood: the plant comes in alive with a warning, and the text is kept in `extra` |
 
 **Batches become accessions.** Rows with the same name, date and source are one acquisition.
 Grouping them turns 684 rows into 602 accessions; 121 plants sit in 39 multi-plant
-accessions, the largest with 15. The import proposes these groupings for review rather than
-applying them silently.
+accessions, the largest with 15. The dry run lists these groupings for review; a real run
+applies them, unless `--no-batches` turns them all down.
 
 **Propagation rule (decided).** A division or cutting is the same genetic individual, so it
 becomes a new plant under the *same* accession with `propagated_from` pointing at its parent.
@@ -507,10 +573,10 @@ directly. The rest need care:
 |---|---|---|---|
 | Cultivar in quotes | 133 | `Alocasia baginda 'Dragon Scale'` | Match the botanical part; keep the cultivar |
 | Hybrid | 46 | `Citrus x junos`, `Rhododendron laetum x zoelleri` | Flag as hybrid; match if the backbone has it |
-| Orchid grex / abbreviated genus | ~26 | `Blc. Tainan Gold` | No backbone match expected; mark `manual` |
+| Orchid grex / abbreviated genus | ~26 | `Blc. Tainan Gold` | No backbone match expected; `check_names` marks it *No match found*, and a person sets it to *Set by hand* |
 | Infraspecific | 6 | `Cattleya maxima var. coerulea` | Match including rank |
-| `sp.`, `cf.`, `aff.`, `(?)` | ~6 | `Coryanthes bruchmuelleri(?)` | Qualifier moves to Accession `id_qualifier` |
-| Trailing codes | ~15 | `NFS`, `PP`, `RG`, `X sib`, `type` | Moved to notes or `parentage` |
+| `sp.`, `cf.`, `aff.`, `(?)` | ~6 | `Coryanthes bruchmuelleri(?)` | `cf.`, `aff.` and `(?)` move to Accession `id_qualifier`. `sp.` stays in the name, as the start of its cultivar part (§4) |
+| Trailing codes | ~15 | `NFS`, `PP`, `RG`, `X sib`, `type` | Left in the name; tidied by hand |
 
 Cleanup done at import: curly quotes made straight, double-quoted cultivars normalised,
 trailing and non-breaking spaces removed (10 names), and `_` restored to `×` in names (36,
@@ -544,11 +610,11 @@ The import accepts these as well, with or without spaces in the headers (`Scient
 
 | Column | Goes to | Notes |
 |---|---|---|
-| `Loc` | Plant `location` | A greenhouse room code. Each code becomes a Location of kind `room`; finer positions inside a room come later as child locations |
+| `Loc` (or `Location`) | Plant `location` | A greenhouse room code. Each code becomes a Location of kind `room`, unless `--place CODE=LOCATION` says where that code's plants are; finer positions inside a room come later as child locations |
 | `Serial` | Dropped | A helper column that exists only so Excel can sort; Talisia sorts accession numbers itself |
 | `Accession` | Plant `legacy_number` | Plain serials and `2019-31` style numbers may be mixed in one column |
-| `Conservation Status` | Taxon `conservation_status` | |
-| `California` | Taxon `california_native` | Whether the plant is native to California |
+| `Conservation Status`, `Listed By` | Taxon `conservation_claimed` | Kept as what the file says, not taken as the status; the name is looked up like any other (§10) |
+| `California` | Taxon `california_native` | Whether the plant is native to California. The word `endemic` also sets `california_endemic` |
 | *(no `Status` column)* | Plant `status` | Every imported plant is `alive`, consistent with blank meaning alive |
 
 What this layout requires of the import:
@@ -559,7 +625,7 @@ What this layout requires of the import:
   year, and can sit in the same column as `2019-31` style numbers. Legacy numbers are
   therefore stored exactly as written and never interpreted; new-format numbers are assigned
   separately.
-- **Legacy numbers sort naturally.** `2019-31` sorts before `2019-142` and `999` before `1994`
+- **Legacy numbers sort naturally** (not built: no list sorts by old number). `2019-31` sorts before `2019-142` and `999` before `1994`
   by comparing the numeric parts, which is what a `Serial` column works around.
 - **Vocabulary drift.** Group may be `Eudicots` in one file and `Eudicot` in another. The
   import maps variants onto the one list held in the Family table.
@@ -567,11 +633,11 @@ What this layout requires of the import:
   Nothing in the model may be required beyond a name and a location.
 - **Names that need a person.** Informal names, misspellings and cultivars sitting in the
   common-name column will not match a backbone automatically. The matching step therefore
-  needs a **review queue**: unmatched names listed with the closest suggestions, resolved one
+  needs a **review queue** (not built as a screen: §6 says what there is instead): unmatched names listed with the closest suggestions, resolved one
   name at a time, with every plant of that name updated together.
 - **Batches without dates.** Rows with consecutive serials, the same name and the same
   location, but no date or source, are probably one acquisition. Batch detection uses this as
-  a second signal, and still only proposes groupings.
+  a second signal. The dry run lists these groupings too.
 
 Collection data files are working inputs, not part of the project, and are excluded from
 version control.
@@ -583,11 +649,11 @@ version control.
 | Language | Python 3.12 or newer | In use: 3.13 on the Mac, 3.14 on the server |
 | Framework | Django 5.2 (the current LTS release) | Models, migrations, logins and an admin interface out of the box |
 | Database | SQLite | One file, no server, ample for this scale; Django can move to PostgreSQL later without rewriting |
-| Staff interface | Django admin first, custom pages where the admin is awkward | Fastest path to usable data entry |
+| Staff interface | Talisia's own pages for the daily jobs; Django's admin, as *Edit records*, for everything else | The admin came first, as the fastest path to usable data entry; the pages followed where it was awkward |
 | Pages | Server-rendered Django templates, laid out for phones first | No separate front-end build; a few lines of script where they help |
 | Name lookup | A separate SQLite file built from Kew's checklist | Rebuilt at will; never mixed with the collection's own data |
 | Photos | Pillow; files in a folder beside the database | Reduced on arrival, so storage stays small |
-| Label reading | Anthropic's API, optional; OpenAI's can be chosen instead (2026-12-12) | The only outside service used at the moment of use; off unless a key is set |
+| AI service | Anthropic's API, optional; OpenAI's can be chosen instead (2026-12-12) | Reads label photos, looks up conservation status and proofreads descriptions. The only outside service used while Talisia runs; none of the three is offered unless a key is set |
 | Maps | Leaflet + OpenStreetMap (planned) | Free, no account, no GIS server |
 | Labels and QR codes | CSV export only | Brother P-touch software lays out the label and draws the QR code |
 | API | Not built | It was to come with the Swift app, which is set aside (2026-12-13) |
@@ -613,14 +679,14 @@ committing to it.
 |---|---|---|
 | 0 | This document; spreadsheet column mapping | Done |
 | 1 | Django project, core models, admin, import of the existing spreadsheet, search and lists, CSV export, value report | Built |
-| 2 | Name checking against Kew's World Checklist of Vascular Plants | Built, except a review of names already recorded |
+| 2 | Name checking against Kew's World Checklist of Vascular Plants | Built. The link from a synonym to its accepted name is not |
 | 3 | Label CSV export for P-touch, mobile plant page, inventory check workflow | Built |
 | 4 | Outdoor map, GPS capture and adding outdoor plants from the phone | Not built. Position capture was built and taken out again on 2026-12-11; adding plants from the phone is the ordinary Add plant screen |
 | 5 | Public plant pages and catalogue, photos, hosting at talisia.org | Photos and hosting done early; the public plant page is built, the catalogue is not |
 | 6 | Swift iPhone app | Set aside on 2026-12-13 for the foreseeable future; see *Principles, who it is for, and no phone app* |
 
-Phases 1 to 3 are in use at talisia.org, where the collection is being entered plant by
-plant through Add plant. The notes below record each piece as it was built; a summary of
+Phases 1 to 3 are in use at talisia.org, where plants are entered through Add plant, and
+a part brought in from a spreadsheet is being found by the First inventory. The notes below record each piece as it was built; a summary of
 what is still missing closes the section.
 
 ### Phase 1 as built (2026-12-02)
@@ -635,7 +701,8 @@ Differences from the design above, to be picked up later:
   tables are still changing shape; add it before several people start editing.
 - **Re-import does not update.** Importing into a database that already holds plants is
   refused unless the collection is cleared first. Matching rows to existing plants comes
-  with the general import screen.
+  with the general import screen. (Since 2026-12-08 `--add` puts a second spreadsheet
+  beside the plants already there: *Subcollections and transfers*.)
 - **Import is a command, not a screen.** Column mapping is automatic from the known headers;
   there is no upload page or manual mapping yet.
 - **Batch review is the dry run.** The proposed groupings are listed by the dry run and
@@ -643,6 +710,7 @@ Differences from the design above, to be picked up later:
 - **Notes are not parsed.** They are imported verbatim, as designed. `received_as`,
   `parentage` and `propagated_from` exist but start empty.
 - **`rank` and `author`** exist on Taxon but are filled only by name checking (phase 2).
+  (As it turned out, name checking fills `author`, and nothing fills `rank`.)
 
 ### Phase 2 as built (2026-12-03)
 
@@ -664,10 +732,13 @@ Differences from the design above, to be picked up later:
   everything before saving.
   The photo is not stored. This is the one feature that depends on an outside service at
   the moment of use; it needs an API key in `talisia.env`, costs about a cent a label, and
-  is not offered when no key is set.
+  is not offered when no key is set. (No longer the one: the same service has looked up
+  conservation status since 2026-12-06 and proofread descriptions since 2026-12-20, and
+  since 2026-12-12 it can be OpenAI's GPT. See *A choice of AI service*.)
 
 Not built: the review screen for names already in the collection (§6), and the
-`accepted_taxon` link from a synonym to its accepted name.
+`accepted_taxon` link from a synonym to its accepted name. (The review came on 2026-12-08,
+as a command and two filters with no screen: §6. The link is still not built.)
 
 ### Phase 3 as built (2026-12-03)
 
@@ -682,24 +753,31 @@ matching can run at any time afterwards.
   checked since a chosen date. Opening one lists its plants with *Here* and *Not found*
   buttons on every row, and can show only those still to do.
 - **No undo button.** A wrong tap is corrected by checking again: a plant marked dead and
-  then marked *Here* is alive again, and both checks stay in its history.
+  then marked *Here* is alive again, and both checks stay in its history. (Since
+  2026-12-20 no page marks a plant dead in a check, and a location's list holds living
+  plants only. A plant recorded as dead is brought back with the Status box on Edit, or,
+  while it lasts, by the First inventory.)
 - **Following up.** The plant list can be filtered to plants not found at their last
   check, or never checked.
 - **Labels.** The Labels page makes a file for the plants that need a label, everywhere or
   in one location, and marks them as exported that day. Each day's export can be
   downloaded again or undone. Any filtered plant list can also be downloaded as a label
-  file without marking anything. (Since 2026-12-14 each making is a file of its own, not
-  each day: see *A label file for each making*.)
+  file without marking anything. (That was taken out on 2026-12-19: see *One top bar, and
+  a Utilities page*. Since 2026-12-14 each making is a file of its own, not each day: see
+  *A label file for each making*.)
 - **Permissions.** Recording a check needs permission to add events; labels need
   permission to change plants. The Worker group has both.
 - **Repeated presses.** The same answer for a plant on the same day, with no note, is
   recorded once; pressing *Here* three times leaves one entry in its history.
 - **New locations** are typed where they are needed: on the Check page, in Add plant, and
   when moving a plant during a check. `Greenhouse > Bench 3` creates a place inside
-  another. The Check page lists every location, with or without plants.
+  another. The Check page lists every location, with or without plants. (Since 2026-12-20
+  no plant is moved during a check; a new location is typed on Edit instead.)
 
 Not built: a deliberate *move* outside an inventory check still goes through the editing
-screens and leaves no event; the walk-through reloads the page after each tap.
+screens and leaves no event; the walk-through reloads the page after each tap. (Since
+2026-12-05 a new location saved on Edit writes a `moved` event: *Editing, the front page
+and colours as built*.)
 
 ### Add plant refinements as built (2026-12-04)
 
@@ -711,7 +789,7 @@ screens and leaves no event; the walk-through reloads the page after each tap.
 - **An old number for each plant.** Where several plants are added at once, old numbers
   are given with commas between and go to the plants in order.
 - **Names with no species.** A word that stands in for a species (`sp.`, `species`,
-  `spp.`, `hybrid`, `unknown`, `indet.`) ends the Latin part of a name, so `Medinilla sp.
+  `spec`, `spp.`, `hybrid`, `hybrids`, `unknown`, `unidentified`, `indet.`) ends the Latin part of a name, so `Medinilla sp.
   'Gregori Hambali'` has `Medinilla` as its Latin part and the rest after it. When only
   the genus is found in the checklist and the name says more than the genus, as also for
   `Hoya 'Mathilde'`, the family and group are filled in, the name's status is *Genus
@@ -721,7 +799,9 @@ screens and leaves no event; the walk-through reloads the page after each tap.
 - **The location carries over.** Add plant offers the location of the plant this person
   added last, for two hours, with a line saying where it came from. It is remembered in
   the login session, so it is per person and per device. Saving without a location shows
-  a reminder pointing to *It is somewhere else*.
+  a reminder pointing to *It is somewhere else*. (That panel was taken out on
+  2026-12-20, with the check on a plant's page: *One page for a plant*. The reminder now
+  points to *This plant* on Edit.)
 - **Photos in the form.** Pictures chosen in Add plant are reduced in the browser and
   saved with the plant when the form is saved; with several plants they go on the first.
 
@@ -735,10 +815,10 @@ gives a prefix to a collection that was entered before it had one.
 ### Photos and login protection as built (2026-12-04)
 
 Photos were planned for phase 5 and brought forward; public display of them still waits
-for the public pages.
+for the public pages. (It came two days later: *The public plant page*.)
 
 - **Adding.** *Add photos* on a plant's page takes pictures from the camera, the photo
-  library or files, several at a time. Each is made smaller in the browser, then on the
+  library or files, several at a time (at most twelve). Each is made smaller in the browser, then on the
   server turned upright, reduced to at most 2000 pixels on its longer side and saved as a
   JPEG of roughly half a megabyte, with a 480-pixel copy for the plant page.
 - **What is kept.** The date the picture was taken, read from the file or told by the
@@ -746,7 +826,9 @@ for the public pages.
   particular not where the picture was taken.
 - **Where.** Files are in the data folder under `photos/plants/<plant>/`, beside the
   database, and one row per photo is in the database. The nightly database copy does not
-  include the files; whatever backs up the server's disk does.
+  include the files; whatever backs up the server's disk does. (Since 2026-12-16 a backup
+  saved from the Mac holds the database and the photos in one file: *Saving a backup and
+  restoring it*.)
 - **Public unless marked private.** Pictures are handed out by Talisia itself. A plant's
   public page shows its photos (see *The public plant page* below); one ticked as private
   is given only to people who are logged in.
@@ -792,7 +874,9 @@ than of one plant.
 
 - **One screen to edit a plant.** A plant's details live in three records, and each had
   its own editing screen. *Edit* on a plant's page now shows all three together: the
-  name, the acquisition and the plant itself, with one Save. Each part says who else it
+  name, the acquisition and the plant itself, with one Save. (Since 2026-12-20 Edit is
+  the plant's one page, with the plant's own boxes first: *One page for a plant* and *The
+  plant's own boxes first on Edit*.) Each part says who else it
   belongs to ("shared by the 5 plants called…", "shared with LR2024-6/B"), because a
   change to a name or an acquisition is a change for every plant that has it.
   - *A changed name* is looked up before it is saved, in the same way as on Add plant, so
@@ -878,7 +962,8 @@ With the first pass through the collection done, the list lost what that pass ne
   plant's page), the number opens the plant's page as before. Someone who may not edit
   plants always gets the plant's page. This may change again as the collection is used.
   (It did: since 2026-12-17 the number opens the Edit page on every list but the one of
-  plants with no photo. See *The list opens the Edit page*, below.)
+  plants with no photo, and since 2026-12-20 on that one too. See *The list opens the
+  Edit page* and *One page for a plant*, below.)
 - **A summary.** Beside the number of plants the list gives the number of accessions
   and of families among them. Both follow the filters; a plant whose name has no
   family adds nothing to the count of families.
@@ -895,7 +980,8 @@ the plant and not the login screen.
 - **Never shown:** the value, the source, the location, notes, history, photo captions, or
   anything about the other plants of the accession. The page has no login link and does
   not lead to the working pages, like the front page. It asks search engines not to
-  list it.
+  list it. (The front page has had a small *Log in* since 2026-12-12; a plant's public page
+  still has none.)
 - **Pictures.** A plant's photos are shown, at most twelve. The newest is shown large; the
   others are a row of small pictures under it, and tapping one shows it large in its
   place. A photo is public unless it is ticked as *Private* on its own page. Photos added
@@ -912,7 +998,7 @@ the plant and not the login screen.
 ### Long names on labels (2026-12-06)
 
 The label is four inches long with one line for the name, and about 32 characters fit on
-it. (The first figure used was 27; at that length roughly one name in five in a collection
+it (35, as printing showed on 2026-12-10: see *From 32 to 35* below). (The first figure used was 27; at that length roughly one name in five in a collection
 with many cultivars was too long.)
 
 - **A rule was tried and dropped.** Leaving off the cultivar and then reducing the genus
@@ -974,12 +1060,16 @@ with many cultivars was too long.)
   most serious current listing: the IUCN Red List first, then the US Endangered Species
   Act, then a national or state list. CITES appendices are about trade and are not
   reported as a status. It answers with the status, the authority, the page that says so
-  and a sentence for staff.
+  and a sentence for staff. (By GPT instead where `TALISIA_AI_SERVICE` says so, since
+  2026-12-12.)
 - **Saved without review, corrected by hand.** The answer is saved as found and shown
   publicly; that was chosen over asking a person to confirm each one. So the source page
   and the note are kept beside it, and the status and authority can be changed on the Edit
   page. A status set by a person, or imported from a spreadsheet, counts as looked up and
-  is never replaced.
+  is never replaced. (Two later changes. Since 2026-12-08 a status in an imported
+  spreadsheet is kept only as what the file says, and the name is looked up. Since
+  2026-12-19 *Look up again* on the Conservation page replaces a status, one set by hand
+  included.)
 - **When.** Once per name: in the background when a name new to the collection is saved
   (a thread of the web server, so nobody waits; if it is interrupted the name simply
   stays unlooked-up), from the Conservation page a few at a time, or with the
@@ -1086,7 +1176,8 @@ between them often, in both directions. Each part needs letters of its own on it
   finds the plant. A mistaken transfer is undone by transferring the plant back.
 - **Everyone sees every part.** The plant list can be narrowed to one, its CSV says which
   part each plant is in, the value report has a table by subcollection, and Add plant
-  asks which part a new plant is for, starting from the one chosen last.
+  asks which part a new plant is for, starting from the one chosen last. (The CSV has
+  been downloaded from Utilities since 2026-12-19, always of every plant.)
 - **Labels are made a part at a time**, because each part has labels of its own colour.
   The Labels page is about one subcollection or about all of them, and remembers which;
   two parts' labels made on the same day are two files (and since 2026-12-14, so are two
@@ -1176,7 +1267,8 @@ screen, and zooming is not blocked. No screen reader was run.
 - **Left for later, by choice,** to keep Talisia simple: a description of its own for
   each photo (every photo's text is "Photo of" and the name); saying aloud which photo
   is showing when another is chosen; a bolder outline on whatever has the keyboard's
-  attention; and tying the front page's caption to its photo.
+  attention; and tying the front page's caption to its photo. (The last was done the
+  same day after all: the picture and its words are a figure and its caption.)
 
 ### The first inventory, by old number (2026-12-09, temporary)
 
@@ -1366,7 +1458,8 @@ repotting. At first the people who do them worked from a shared document, and Ta
 gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checklist*, below).
 
 - **One line on a plant.** *To do* on a plant's page, and since 2026-12-17 on its Edit
-  page, holds a job for that plant, as one line of text. It has no date and no owner; saving it empty takes it away. It is not part
+  page (the only place since 2026-12-20, when Edit became the plant's page), holds a job
+  for that plant, as one line of text. It has no date and no owner; saving it empty takes it away. It is not part
   of the plant's history.
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
   number within each place, as `number (name): job`. *Copy the list* puts it on the
@@ -1500,14 +1593,15 @@ apart, so such plants would have stayed on that list for good.
 - **A tick box on the accession**, *There is no record of the date*, under the date on
   Edit and in the editing screens. The date stays blank. A ticked plant is off the list
   of plants with no date acquired, its page says *no record of the date* where a blank
-  one says *date unknown*, and the first inventory no longer offers it an earlier
+  one says *date unknown* (since 2026-12-20 only on the page of someone who may not edit:
+  Edit shows the tick box itself), and the first inventory no longer offers it an earlier
   list's rows on account of its date.
 - **A date that turns up is the record:** saving a date clears the tick. Unticking with
   no date puts the plant back on the list.
 - **Turned down: a made-up date** such as the first day of 1900. It looks like a date
-  everywhere a date is shown, sorted or downloaded, the date acquired is never guessed
-  (see above), and while numbers may change a date in another year moves the plant's
-  number. **Also turned down: a word in the notes** that the list would look for, which
+  everywhere a date is shown, sorted or downloaded; the date acquired is never guessed
+  (see above); and while numbers may still change, a date in another year would move the
+  plant's number. **Also turned down: a word in the notes** that the list would look for, which
   breaks the first time it is worded differently, and **dates known only roughly**
   ("before 2014"), which is the fuller answer and far more to build; what is known
   roughly goes in the notes.
@@ -1551,6 +1645,15 @@ type. Beside the plant pages they looked like another site.
 A label prints the date acquired. A plant whose date is still to be filled in would get a
 label that has to be printed again when the date arrives, and during the inventory there
 are many such plants for a while.
+
+(On 2026-12-20 the author gave what the label in use prints: the name, the common name,
+the number and the QR code. The date acquired is not among them. The rule stays, by
+his decision the same day, and the reason is the number, which the label does print:
+the year in it comes from the date acquired, so while numbers may change (§5) a date
+filled in later can give the plant a new number, and its label would be printed twice,
+which is waste. The Labels page and `USING.md` now give that reason. The rule is to be
+looked at again once every plant is in Talisia, with a good date wherever one can be
+had.)
 
 - **Making a label file on the Labels page leaves these plants out,** and they stay on
   the list of plants needing a label until they have a date. The page says how many
@@ -1620,7 +1723,8 @@ for its name.
 
 - **A source's page in Edit records lists its accessions:** number, name, date acquired
   and plants. The accession's number opens it in Edit records, and a plant's number opens
-  the plant's own page, since that is where one usually wants to go next. A plant that
+  the plant's own page (Edit, since 2026-12-20), since that is where one usually wants to
+  go next. A plant that
   is not alive has its status after it in brackets, so that a source whose plants have
   all died does not look like a living one. The list is only to read: nothing is edited
   there.
@@ -1754,9 +1858,9 @@ the service can now be chosen.
   with `openai` chosen and no OpenAI key, neither feature is offered, even if an
   Anthropic key is there. One service does both jobs; choosing one per job was not
   wanted and would be a second setting.
-- **Where the code is.** `collection/ai.py` holds the calls, two per service (show it a
-  photo; have it search the web; and, since 2026-12-20, a third: have it answer in a few
-  lines, which proofreads a description), and turns each service's errors into one small
+- **Where the code is.** `collection/ai.py` holds the calls, three for each service: show
+  it a photo, have it search the web, and, since 2026-12-20, have it answer in a few
+  lines, which proofreads a description. It turns each service's errors into one small
   set of
   reasons (`key`, `permission`, `busy`, `slow`, `unreachable`, `other`, `nothing`).
   `label_reader.py` and `conservation.py` keep the instructions, the fields of the answer
@@ -1779,7 +1883,7 @@ the service can now be chosen.
 - **Google's Gemini: not built.** It was asked about as a possibility. Its API was
   replaced this year (the *Interactions* API), there was no key to try it with, and a
   service that has never once been run would be a guess. It would be one more entry in
-  `SERVICES` and two more functions in `ai.py`; its errors are named differently from the
+  `SERVICES` and two more functions in `ai.py` (three, since 2026-12-20); its errors are named differently from the
   other two, so they would need their own translation there.
 - **Tried against OpenAI itself** the same day, on a development Mac, outside the
   database: a made-up label was read correctly in about four seconds, and three lookups
@@ -1819,6 +1923,12 @@ for later.
 The look asked for under *Principles* above was taken the same day. Every page was opened
 at phone size in the iOS simulator and at desktop size, and for each core job the taps
 and the scrolling from the top bar to the job were counted.
+
+(Since 2026-12-20 those who may edit no longer see a plant's own page: Edit is the
+plant's one page, the check is made from a location's list only, and the plant's own
+boxes come first on Edit. That overtakes four things below: the check *by QR code*, *Edit
+keeps its own order*, the links on a plant's page and the plant's page reordered. See
+*One page for a plant* and *The plant's own boxes first on Edit*.)
 
 - **The core jobs,** as the author counts them: finding a plant, adding a plant, the
   inventory check (by QR code or by place), adding photos, making labels, editing a plant
@@ -2034,8 +2144,7 @@ The instructions for a first database, followed on a running server, could have 
   service: a full restore and undoing it, a nightly copy, an old backup, damaged files, a
   failure and an interruption halfway, an unreadable database and an empty new server.
   The owner then ran it on the server itself the same day, and it worked.
-- **Not built:** saving backups by a schedule (off-site backups stay by hand, as settled
-  on 2026-12-04), encrypting the file, and an automated test of the two scripts.
+- **Not built:** saving backups by a schedule (off-site backups stay by hand: `DEPLOY.md`), encrypting the file, and an automated test of the two scripts.
 
 ### If someone else has to take over (2026-12-16)
 
@@ -2066,7 +2175,9 @@ and restore them. With his access they could; starting from nothing they could n
 ### The list opens the Edit page (2026-12-17)
 
 (Three days later the plant's own page was folded into Edit, which changes the two
-exceptions and the links below: see *One page for a plant*.)
+exceptions, the links, the To do box on the plant's page and *what is as before*, all
+below: for anyone who may edit, every one of them now opens Edit, and the only To do box
+is the one there. See *One page for a plant*.)
 
 The plant list is the application's main page, and what is mostly wanted of a plant found
 there is to read or change what is recorded about it. Its number opened the plant's own
@@ -2160,7 +2271,7 @@ left on 2026-12-12 (*One look for every page*) for two reasons, and both are now
   spreadsheet filters as well. The address still follows a search or filter if
   `format=csv` is added to it by hand, which is how it is built and how the tests read a
   file, not something the pages rely on.
-- **Label file for these is removed,** as too rarely used to keep on the page opened
+- ***Label file for these* is removed,** as too rarely used to keep on the page opened
   most. With it went `format=labels` on the plant list and the panel that stopped a file
   with names too long for a label. Label files are made on the Labels page only. A label
   is printed again by *Needs a new label* on the plant's page, or *Undo* beside a label
@@ -2282,7 +2393,8 @@ named so that only a specialist could read them: "Mexico NOM-059-SEMARNAT-2010",
 "Australia EPBC Act 1999", a 75-character name of a government department. One list also
 went under several names (four for Brazil's, three for Singapore's). The lookup had been
 asked for English and for "the short name of the list", and a law's number *is* its short
-name. The two are read by college students who are not studying biology, and by visitors,
+name. The status and the name of who lists it are read by college students who are not
+studying biology, and by visitors,
 so the lookup's instructions (`INSTRUCTIONS` and the field descriptions in
 `conservation.py`) now say who reads them and give a form to follow, not a quality to aim
 for.
@@ -2393,11 +2505,13 @@ had the writing taken out; the last point below says what it was.
   `collection/describer.py`, allow spelling, grammar, punctuation and a clumsy sentence,
   and forbid new facts, cuts, better wording and fact checking; asterisks and paragraphs
   stay. The code then checks it: an answer that differs from the original by more than
-  half its words, or by more than a fifth in length, is refused as a rewrite and the box
-  is left as it was.
+  half its words, or is longer or shorter by more than a fifth, counted in words (three
+  words either way are always allowed), is refused as a rewrite and the box is left as
+  it was.
 - **What changed is listed, and worked out by Talisia,** word by word from the two
   texts, not taken from the service's own account of what it did: *"it's" to "its"*.
-  With nothing changed the line says nothing needed correcting.
+  With nothing changed the line says nothing needed correcting; where only spaces or
+  line breaks differ, that only the spacing was changed.
 - **One call, with no searching,** as quick as reading a label, so the person waits
   seconds. Only the words in the box are sent, not the plant's name.
 - **The same key and the same choice of service** as reading a label; `ai.write` is the
@@ -2417,7 +2531,8 @@ had the writing taken out; the last point below says what it was.
   conservation status under the name, or a name of two lines, about 510; with both,
   about 440. So 500 prints at full size in all but the last case, where it prints at
   11.5 point. The 37 cards the collection had agree: descriptions ran to 588 characters,
-  half of them over 480, and all fit, 26 at 13 point and 11, each with a status, at 12.5.
+  half of them over 480, and all fit: 26 at 13 point, and the other 11, each of which has a
+  status, at 12.5 point.
 - **A saved change puts the card back on the Cards list,** which the author asked to have
   checked. Nothing had to be built. A card is due when what it says differs from what it
   said when it was marked as printed, and that is worked out from the description as it
@@ -2445,7 +2560,7 @@ had the writing taken out; the last point below says what it was.
 
 A plant had two working pages: its own page, with the inventory check, photos, a To do
 box, the facts and the history, and Edit, with the boxes. Since the list began opening
-Edit, the own page was reached from Edit by a link named for what was on it, *Check,
+Edit, the plant's own page was reached from Edit by a link named for what was on it, *Check,
 photos and history*. The author found it had always sat oddly: it dates from when
 checking plants one at a time mattered more, and checking is done from the Check page.
 He asked for what was on it to be put on Edit, without the inventory check. He called
@@ -2525,9 +2640,11 @@ email-related deps to the project. Keep it small, simple, and secure."
   package for mail is installed, and no page offers a reset by mail. Sending mail would
   take either a mail server to run or an account with a mail service, with a key to keep
   secret, and a link sent by mail would be one more way into a login.
-- **A forgotten password is set anew by a manager,** in *Edit records → Users*. When no
-  login works at all, the command `changepassword NAME` on the server does it
-  (`DEPLOY.md`).
+- **A forgotten password is set anew by an administrator,** in *Edit records → Users*.
+  A Manager cannot open *Users* (§3). Everyone can change their own password under
+  *Utilities → Change password*. When no login works at all, the command
+  `changepassword NAME` on the server does it (`DEPLOY.md`). (This entry first said *by a
+  manager*, which was wrong, and was corrected on the day it was written.)
 - **The email box on a login** is Django's own and can be left empty. Nothing reads it.
 - This is not to be put back on a list of things to build. If mail is ever wanted, it is
   a new decision.
@@ -2568,11 +2685,69 @@ what moving it would cost, and chose to move it.
 Still left from *One page for a plant*: the parts of `plant_check` that no page sends,
 *Find* on the Check page, and the page's heading, *Edit*.
 
+### The documents checked against the code (2026-12-20)
+
+Before version 0.4 the author asked for the documents to be gone through and made to say
+what Talisia is now. Each one was read against the code, statement by statement. No code
+was changed.
+
+- **What was wrong was mostly what had been true.** A page, a link or a rule had changed,
+  and a sentence written before the change still stood: the plant's own page, *Label
+  file for these*, the plant list's CSV, photos "shown to logged-in people only", a
+  front page that "does not link" to the collection.
+- **One mistake was new.** *No email*, written the same day, said a manager sets a
+  forgotten password. Only an administrator can: the Worker and Manager groups have
+  rights over the collection's records and none over logins. It is corrected here, in
+  §2, §3, `DEPLOY.md` and `USING.md`. The message of the commit that brought it in still
+  says *manager* and cannot be changed.
+- **In this document,** §1 to §9 were brought up to date in place, because they describe
+  the design as it stands: the roles (§3), the tables and their fields, with
+  Subcollection and the rules the database keeps (§4), what changes a number and how a
+  label file is made (§5), what the import does with a name, a note and a status (§8),
+  and the status line at the top. The entries of §10 are a record of what was decided
+  when, so they were left as written, and a sentence that no longer holds was given a
+  short pointer in brackets to the entry that overtook it.
+- **`USING.md`** gained what had been built and never described: finding a plant, the
+  count of checks, the first inventory, the value report and the fuller public page.
+  **`DEPLOY.md`** and **`HANDOVER.md`** were corrected where a step would have failed
+  or misled: a login needs *Staff status* to log in at all; a spreadsheet is copied to
+  `/tmp`, where Talisia's own account can read it; a server started empty needs
+  `setup_roles`; the domain name must point at a new server before its certificate can
+  be had; of two lines for one setting in `talisia.env` the first counts.
+- **Two things the documents could not settle were asked of the author,** who answered
+  the same day. The QR code on a printed label scans, "and it works well". And the label
+  in use prints the scientific name (the name for labels where the full one is too
+  long), the common name, the plant number and the QR code; where a plant is native and
+  its family may be added and are not there now. §2 and §5 say so now. One thing followed
+  from the second answer: the date acquired is not on the label, which was the reason
+  given for *Labels wait for a date acquired*. The author kept the rule, for the sake of
+  the number; a note there says why, and when it is to be looked at again.
+- **Found in the code along the way, and put right the same day** at the author's word
+  ("Fix them"), each a matter of words and none of behaviour:
+  - the message after Add plant with no location pointed to the panel *It is somewhere
+    else*, which is gone; it now points to *This plant*, and a test holds it there;
+  - the Cards page said a card's link is "beside the description"; it is under *Also
+    recorded*;
+  - moving a plant to a new accession said "with Edit on the plant's page", which is the
+    page itself now;
+  - `deploy/talisia.env.example` said a name may be 32 characters without the line (it
+    is 35), and named two jobs for the API key where there are three;
+  - the message for a missing OpenAI package gave the install command without the
+    versions `requirements.txt` asks for;
+  - the first inventory's part of two links in `_name_found.html` had no TEMPORARY mark;
+  - comments in `settings.py`, `photos.py`, `models.py`, `base.html`, `front.html` and
+    `public_base.html` described an earlier state.
+- **Found and left as it is, for the author to decide:** a location's filter, check list
+  and label file take the places directly inside it and none deeper; the value report
+  adds together places of the same name; a Worker can hide a plant from the public in
+  the editing screens. The help text of an accession's year, "The year the plant entered
+  the records", is also left: changing it would take a migration.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:
 
-- **The link from a synonym to its accepted name** (§6). The review of names already
+- **The link from a synonym to its accepted name** (§4, Taxon). The review of names already
   recorded is built, as a command and two filters.
 - **Change history** of edits to accessions and plants. A move or a change of status made
   on the Edit page is in the plant's history; other edits are not recorded, and an edit
@@ -2594,7 +2769,9 @@ Gathered from the notes above, roughly in the order they are likely to matter:
 2. **Dead plants in the old data.** Plants already deleted from the spreadsheets are gone;
    is there any older copy worth importing to recover them, or do we start from the living?
 3. **Institutional requirements.** Public pages run for an institution will likely need to
-   meet accessibility standards; its IT department may have rules on hosting and logins (SSO).
+   meet accessibility standards. The public pages were checked against WCAG 2.1 level AA on
+   2026-12-08 (§10), without a screen reader, and four points were left for later. Still
+   open: an IT department's rules on hosting and logins (SSO).
 4. **Photos.** Built for new pictures (§10). Still open: are existing photos to be imported
    in bulk, and how would each be matched to its plant?
 5. **Outdoor locations.** How should outdoor places be named and nested (garden beds, building

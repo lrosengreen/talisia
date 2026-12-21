@@ -21,7 +21,11 @@ the public front page, where a small *Log in* leads to the same place. Wherever 
 once logged in, the name *Talisia* at the top of a page leads back to the plant list.
 Stop the server with Ctrl-C.
 
-The first time, create your own login (a manager account that can do everything):
+On a phone the top bar shows *Plants*, *Add plant* and *Check*; the other pages open
+from *More*.
+
+The first time, create your own login (an administrator, which can do everything,
+including adding other people's logins):
 
     .venv/bin/python manage.py createsuperuser
 
@@ -42,7 +46,7 @@ When it looks right, run the same command without `--dry-run`.
 | `--subcollection GH` | The letters of the subcollection the plants belong to. It must exist already |
 | `--place "12=Greenhouse > Room 12"` | Where the plants with location code `12` in the file are. Repeat for each code |
 | `--no-batches` | One accession per row; no grouping |
-| `--year 2027` | Year used in the numbers of plants with no acquisition date. Without it, the year of the import. To change it afterwards, before labels are printed: `manage.py set_year 2027 --subcollection LR` |
+| `--year 2027` | Year used in the numbers of plants with no acquisition date and no year in their old number. Without it, the year of the import. To change it afterwards, before labels are printed: `manage.py set_year 2027 --subcollection LR` says what would change, and the same command with `--save` makes the change |
 
 Importing into a database that already holds plants is refused unless `--replace` or
 `--add` is given, because importing the same file twice would create duplicates. Updating
@@ -66,8 +70,9 @@ and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-
 
 If plants of that name are here already, the latest are listed under the name, each with
 its date, source and place. A new plant with the same name and the same date acquired or
-old number as one of them is not saved at once: Talisia shows the plant it may be. Open
-that one, or choose *Add it as another plant*.
+old number as one of them is not saved at once: Talisia shows the plant it may be. So is
+one added within a day of another of its name, when neither has a date or an old number.
+Open the plant shown, or choose *Add it as another plant*.
 
 ### More plants for an accession
 
@@ -158,8 +163,10 @@ first of the two lines. The pages say which service is in use.
 
 ## Checking names against Kew
 
-Add plant and Edit check a name as it is typed. That needs a lookup file that is built once, and again whenever you want Kew's
-latest names. It downloads about 85 MB from Kew and takes a minute or two:
+Add plant and Edit suggest names from Kew's list as you type, after three letters, and
+look a name up when you choose *Check name*. That needs a lookup file that is built once,
+and again whenever you want Kew's latest names. It downloads about 85 MB from Kew and
+takes a minute or two:
 
     .venv/bin/python manage.py build_names
 
@@ -175,16 +182,22 @@ know, and how many are in a different family from Kew's. Nothing is changed unti
 run with `--save`, which records each name's status and fills in what a name lacks and Kew
 has (author, Kew ID, native range, family). It never replaces what is recorded and never
 changes a name. The plants to look at afterwards are in the plant list, under
-*Missing… → Name is a synonym* and *Name not found at Kew*. A name you mean to keep as it
+*Missing… → Name is a synonym* and *Name not found at Kew*. A plant's number there opens
+its page at the name. Choose *Check name*: for a synonym the page offers *Use the
+accepted name*, and for a name Kew does not know it lists similar ones under *Did you
+mean*. Nothing changes until you choose Save. A name you mean to keep as it
 is leaves those lists when its *Name status* is set to *Set by hand* in *Edit records →
 Taxa*; `check_names` leaves such a name alone from then on.
 
 ## Photos of plants
 
 **Add photos** on a plant's page takes pictures from the phone's camera, its photo library
-or files, several at once. They are reduced to a sensible size, turned upright and listed on
-the plant's page; tap one to see it large and to give it a caption or correct its date.
-Where a picture was taken is not kept. Photos are only shown to people who are logged in.
+or files, up to twelve at once. They are reduced to a sensible size, turned upright and listed on
+the plant's page; tap one to see it large, to give it a caption or correct its date, or
+to mark it *Private*. A Manager can delete it there too. Where a picture was taken is not
+kept. A photo is also shown on the plant's public page, to anyone who scans its label,
+unless it is marked *Private* (see *The public page*). Nowhere else is a photo shown to
+someone who is not logged in.
 
 *Edit records → Photos* lists every photo, small, with its plant beside it, and fits a
 phone. To change several at once, tick the box at the left of each, choose **Make selected
@@ -195,14 +208,28 @@ The files are stored in a folder named `photos` beside the database. `backup_dat
 copies the database only, so back that folder up as well. For Talisia on a server,
 `deploy/pull_from_server.sh --save` saves both in one file; see *Backups* in `DEPLOY.md`.
 
+## Finding a plant
+
+**Plants** in the top bar lists the plants in the collection, fifty to a page. Search
+looks in the number, the name, the common name, the family and where the plant is
+native, and finds an old number typed whole. Several words narrow the search. The menus
+beside it narrow the list by status, subcollection, location, group, family and the
+result of the last check, and *Clear filters* shows everything again. A column's heading
+sorts the list by that column. A plant's number opens its page.
+
+The list starts with the living plants. To see those that have died or left, or that
+have not been found yet (*Unknown*), choose that status in the first menu, or *All,
+including dead*.
+
 ## Finding plants with something missing
 
 The **Plants** list has a *Missing…* filter: no location, no value, no date acquired, no
 source, no family, no common name, no native range, or no photo. It also finds the plants
 whose name is a synonym or was not found at Kew, once `check_names` has been run (see
-*Checking names against Kew*). It combines with the search box and the other filters.
-The value report links straight to the plants that have no value. On a phone this and the other filters are folded away under *Filters*,
-beside Search, until one of them is in use.
+*Checking names against Kew*), and those whose name is too long for a label. It combines
+with the search box and the other filters. The Value page links straight to the plants
+that have no value. On a phone this and the other filters are folded away under
+*Filters*, beside Search, until one of them is in use.
 
 Some plants have no date to find: there is no record of when they came and nobody to ask.
 For those, tick *There is no record of the date* under the date on the plant's Edit page.
@@ -220,6 +247,37 @@ location on its page; both go into its history. A plant's own page has no check 
 Pressing the same button twice for a plant on the same day adds only one entry to its
 history. A different answer is always recorded.
 
+The Check page counts the plants checked since a date, thirty days ago unless you set
+another with *Count checks made since*: set it to the day a round began. For each
+location it says how many plants are checked and how many were not found at their last
+check; that number, and *All plants not found at their last check* at the foot of the
+page, list them. In a location, *Show only plants still to check* hides the ones already
+done. *Find*, at the top, goes straight to a plant by its number, old number or name.
+Only living plants are on these lists.
+
+### The first inventory
+
+This is temporary, and will be taken out when the first pass through a collection is
+done. *First inventory: find plants by their old number*, on the Check page, is for the
+first walk through a collection that came from a spreadsheet, whose plants still carry
+tags with their old numbers.
+
+Before you start, the page offers to set every plant that has never been checked to
+*Unknown*: on the books, but not yet seen. Then choose where you are, type the old
+number from a plant's tag and choose *Found*. The plant is recorded as alive and present
+there, and put down as needing a new label. Digits are enough: `2019142` finds
+`2019-142`. *abc* brings up the letter keys, for a tag with letters in its number.
+*Undo* takes an entry back, and the plant just found has a box for a To do.
+
+A name typed in the box opens Add plant for it. Where an earlier list of old numbers has
+been put beside the database, a number or name on that list is offered with what the
+list says of it, and can be added as a new plant at one press, with *Take a photo* for a
+picture of it straight away.
+
+Labels are made only for plants that are alive, so they are made for the plants that
+were found. Plants still *Unknown* are off the Plants list until you choose that status
+there.
+
 ## To do
 
 A plant's page has a **To do** box, under *This plant*: a line saying what wants doing for
@@ -232,7 +290,7 @@ take that back. Finished jobs then appear under *Done* on the To do list, with w
 was ticked, and a manager wipes them with *Clear the … done*. They are not kept anywhere.
 
 **People without a login** can use the checklist too, from an address that the To do list
-shows to managers (it has to be set up first: see the table at the end of `DEPLOY.md`).
+shows to managers (it has to be set up first: see *Everyday commands* in `DEPLOY.md`).
 Anyone who has the address can read the jobs and where the plants are, and tick jobs off,
 so give it only to those who do the work. Values, sources, notes and history are never on
 it. The job itself is shown as you wrote it, so leave anything private out.
@@ -241,7 +299,7 @@ it. The job itself is shown as you wrote it, so leave anything private out.
 to paste. Each plant's number is a link there: it opens the plant's working page for
 someone logged in to Talisia, and its public page for anyone else. To have boxes to tick in
 Google Docs, select the pasted lines and choose *Format → Bullets & numbering → Checklist*.
-Once the list is in the document, a manager chooses *Clear these*, which wipes the jobs that
+Once the list is in the document, a manager chooses *Clear these …*, which wipes the jobs that
 were shown, so copy first.
 
 ## Editing a plant
@@ -254,14 +312,19 @@ logged in. From top to bottom it has:
   the *Public page*, which shows what a visitor sees;
 - *Add photos*, and the plant's photos;
 - the boxes, with *Save* always at the foot of the screen: first *This plant* (where it
-  is, its status, a job to do, notes), then *The name*, then *The acquisition*;
+  is, its old number, its status, its value if your login may see values, a job to do,
+  notes), then *The name*, then *The acquisition*;
 - *Also recorded*: what there is no box for, such as when it was last checked and whether
   its label has been made, with *Needs a new label*;
 - the other plants of its accession, and its history.
 
-Opened from a list, *Save* returns to the list; otherwise the page stays. Adding photos
+Opened from a list, the button reads *Save and go back to the list*, and does; otherwise
+*Save* stays on the page. Adding photos
 loads the page afresh, so save what you have typed first; the page asks if you have not.
 Someone whose login may not edit plants sees the same things to read, with no boxes.
+
+Dates are typed month/day/year, and the slashes are put in as you type the digits. A
+date in the future, or before 2000, is asked about before it is saved.
 
 To give a plant a different name, type it and choose Check name; the page then asks whether
 only this accession is meant or every plant of the old name. To work through what plants
@@ -319,12 +382,14 @@ Only accessions of the same name are offered, and like merging this is for a Man
 
 ### Deleting a plant entered by mistake
 
-Open the plant, choose *Edit*, and at the foot of the page choose **delete**. A page says
+Open the plant and, at the foot of the page, choose **delete** with its number (*delete
+LR2026-42/A*). A page says
 what is deleted with it, and lists the other plants of that name, before anything is done.
-The accession goes too if it has no other plant. This cannot be undone.
+The accession goes too if it has no other plant. This cannot be undone, and it is for a
+Manager.
 
 A plant that died, or was given away, is not deleted: set its *Status* to Dead, Donated or
-Removed on *Edit*. It leaves the lists, and its history is kept.
+Removed on its page. It leaves the lists, and its history is kept.
 
 ### Spring cleaning
 
@@ -373,12 +438,16 @@ Deleting is for a Manager.
 ## The public page
 
 Someone who scans a label without being logged in sees a public page
-for that plant: its name, a special conservation status if it has one, a description if
-you have written one, its family, where it is native, its number and its photos. It never
+for that plant: its name with the author, its common name, a special conservation status
+if it has one, its photos (the twelve newest), a description if you have written one,
+its family, where it is native, whether it is native or endemic to California, and its
+number. A plant that has died or left says that it is no longer in the collection. The
+page never
 shows the value, source, location, notes or history, and it has no login link. *Public
 page* on a plant's page shows what a visitor would see. To keep a photo off it, open the
 photo and tick *Private*. To hide a plant, or every
-plant of a name, untick *is public* on it under *Edit records*.
+plant of a name, untick *is public* on it under *Edit records*. *California native* and
+*California endemic* are ticked on the name, under *Edit records → Taxa*.
 
 **For now, a visitor can add a photo.** This is temporary, so that helpers can add photos
 without a login. The public page has *Add a photo of this plant*, which takes a picture
@@ -388,14 +457,14 @@ The plant list says how many are waiting and links to them: tick the box at the 
 the good ones, choose *Make selected photos public* and press *Go*; then tick the others
 and choose *Delete selected photos*. Later they can all be found under *Edit records →
 Photos*, added by *visitor*.
-At most ten are taken for one plant in a day and three hundred in all. To stop it, see
-`DEPLOY.md`.
+A visitor can send five at a time. At most ten are taken for one plant in a day and three
+hundred in all. To stop it, see `DEPLOY.md`.
 
 ### Description
 
 A short paragraph about the plant for visitors, written in the
-*Description* box under *The acquisition* on Edit or Add plant. It belongs to the
-accession, so every plant of the accession shows it on its public page.
+*Description* box under *The acquisition* on Edit, or *This acquisition* on Add plant. It
+belongs to the accession, so every plant of the accession shows it on its public page.
 
 Put `*asterisks*` around a botanical name to set it in italics: `*Vitis vinifera*`. A
 blank line starts a new paragraph. Nothing else is special.
@@ -412,8 +481,8 @@ Save to keep it; Cancel leaves the description as it was. A press takes a few se
 and costs about a cent. Without an API key the button is not there. Talisia does not
 write a description for you.
 
-The line under the box counts the characters as you type, against the 500 or so that a
-card holds at full size, and turns orange when the description is longer than that.
+On Edit, the line under the box counts the characters as you type, against the 500 or so
+that a card holds at full size, and turns orange when the description is longer than that.
 
 Saving a description that has changed, whether you typed the change or the button made
 it, puts the accession's card back on the *Cards* list to be printed again.
@@ -425,7 +494,8 @@ rare by asking Claude (or the AI service chosen instead), which searches the web
 Species Act, then national and state lists) and reports the most serious listing with the
 page it found it on. This happens by itself, in the background, when a name new to the
 collection is added, and the answer is saved as found. A special status is shown on the
-plant's public page with the authority that lists it: in red for anything endangered, in
+plant's public page with the authority that lists it: in red for anything endangered or
+extinct in the wild, or ranked 1A, 1B.1 or 1B.2 among California's rare plants; in
 yellow for threatened, vulnerable, rare and the like. *Least Concern* and similar are
 recorded but not shown. Hybrids and names without a species are not looked up.
 
@@ -434,12 +504,13 @@ not botanists: *Endangered · IUCN Red List*, *Rare (1B.2) · California Rare Pl
 *Threatened · Mexico endangered species law*. A list other than the best known is named by
 its place and what it is, and its official name is kept in the note on the name's record.
 A name is looked up once, so one looked up before this was asked for (19 December 2026)
-keeps the wording it got then, until it is corrected on Edit.
+keeps the wording it got then, until it is corrected on Edit or looked up again.
 
 The answer comes from an AI reading web pages and can be wrong. To correct one, change
 *Conservation status* and *Listed by* in *The name* on the plant's Edit page; what you set
-is not looked up over unless you ask. The **Conservation** page lists the collection's
-plants with a special status and where each came from. Under each name:
+is not looked up over unless you ask. The **Conservation** page lists the names in the
+collection that have a special status, with who lists each, a link to the page it was
+found on, and how many plants have the name. Under each name:
 
 - **Edit** opens the Edit page of a plant of that name, and saving comes back to the list.
 - **Look up again** has the status searched for afresh, in the background: about a
@@ -472,8 +543,12 @@ and removing locations is done under *Edit records → Locations*.
 Editor, connect that file as the database for a label template and place its columns on
 the label; give the `qr_url` column to a QR code object. The first row of the file holds
 the column names, and they never change, so a template keeps working. Besides the name,
-number and QR address, each row has the family, date acquired, source, location and old
-number.
+number and QR address, each row has the common name, where native, the family, the date
+acquired (as month/day/year), source, location and old number; `botanical_name` and
+`cultivar` are the name in two parts. A label need not use them all: the one made for
+this collection prints `label_name`, `common_name`, `plant_number` and the QR code. If
+accented letters or the × sign come out wrong
+in P-touch, try another *Text encoding*, at the foot of the Labels page.
 
 About 35 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
 for a **name for labels**: a shorter one that you choose, because what to leave out (the
@@ -487,17 +562,22 @@ Making a label file is the last check. A plant whose name would not fit is left 
 file and stays on the list of plants needing a label, unless you tick the box to include
 those too. *Missing… → Name too long for a label* on the Plants list finds the plants in
 question. To change the 35, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
-`manage.py fit_label_names` finds the names that now fit and no longer need a shorter one.
+`manage.py fit_label_names` lists the names that now fit and no longer need a shorter one.
+Run it again with `--save` and they print in full; their plants that already have a
+label go back among those needing one.
 
-A plant with no date acquired is held back in the same way on the **Labels** page: its
-label would have to be printed again once the date is filled in, so it is left out of the
+A plant with no date acquired is held back in the same way on the **Labels** page. The
+year in its number comes from that date, so while a collection is still being entered
+(`TALISIA_NUMBERS_MAY_CHANGE`, above) filling in the date can give the plant a new number,
+and its label would have to be printed a second time. So it is left out of the
 file and stays on the list until it has a date, unless you tick the box to include those
 too. *Missing… → No date acquired* on the Plants list finds them. A plant marked *There is
 no record of the date* is not held back, since its date is not going to change.
 
 **Labels** takes the plants that have never had a label, everywhere, in one location, or
-with no location yet, and remembers that they were exported. In a collection with subcollections the page is about one of them at a time,
-chosen at the top, so that each one's labels come out as a file of their own.
+with no location yet, and remembers that they were exported. In a collection with
+subcollections, *Labels for* at the top chooses one of them, so that its labels come out
+as a file of their own, or *All subcollections*.
 
 Each press of *Make a label file* makes a new file, holding only the plants of that
 press. Labels made later the same day are never added to a file made earlier, so merging
@@ -544,6 +624,15 @@ on the Cards page shows every card.
 Descriptions written outside Talisia, many at once, are put in with the command
 `import_descriptions`; see `DEPLOY.md`.
 
+## Value
+
+**Value** in the top bar is there only for a login that may see values, which a Manager
+may and a Worker may not. It gives the value of the living plants, how many of them have
+a value, and a link to those that have none. Below are the totals by subcollection, group,
+location and family, and the recorded value of plants no longer in the collection. A
+plant's value and what it rests on (*Purchase price* or *Assessed*) are set under *This
+plant* on its page.
+
 ## Utilities
 
 **Utilities**, last in the top bar, holds what is needed now and then. On a phone it is
@@ -566,7 +655,9 @@ under *More*.
     .venv/bin/python manage.py setup_roles
 
 creates two groups, **Worker** and **Manager**. Add people under *Edit records → Users*, tick
-*Staff status*, and put each person in one group. Workers can add and edit but cannot delete,
+*Staff status*, and put each person in one group. Only an administrator, such as the
+login made with `createsuperuser`, sees *Users*: a Manager cannot add a login or set a
+forgotten password. Workers can add and edit but cannot delete,
 and never see plant values. Run the command again after an update that adds a new kind of
 record (photos, for instance), so that the groups are allowed to use it; on a server the
 update script does that by itself.
@@ -587,21 +678,27 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/importer.py` | Spreadsheet import |
 | `collection/names.py` | Tidying and splitting scientific names |
 | `collection/checklist.py` | Looking names up in the Kew checklist |
+| `collection/review.py` | Checking every name already recorded against Kew, behind `check_names` |
 | `collection/family_groups.py` | Which group each plant family belongs to |
-| `collection/forms.py` | The Add plant form |
+| `collection/forms.py` | The forms of the plant pages: Add plant, Edit, Add plants to this accession, Transfer and Move |
 | `collection/label_reader.py` | Reading a photographed label |
-| `collection/ai.py` | The calls to the AI service that reads labels and looks up conservation status: Claude, or OpenAI's GPT |
+| `collection/conservation.py` | Looking up conservation status |
+| `collection/describer.py` | Proofreading a description |
+| `collection/ai.py` | The calls to the AI service that reads labels, looks up conservation status and proofreads descriptions: Claude, or OpenAI's GPT |
+| `collection/templatetags/descriptions.py` | Showing a description: its italics and paragraphs |
 | `collection/photos.py` | Saving photos of plants |
 | `collection/visitor_photos.py` | Temporary: a photo added from a plant's public page, with no login |
+| `collection/first_inventory.py` | Temporary: the first inventory, finding plants by their old number |
 | `photos/` | The photo files themselves. Never in git |
 | `deploy/pull_from_server.sh` | Brings the server's database and photos to this computer, as a backup to keep or for trying things out on real data. See `DEPLOY.md` |
 | `deploy/restore.sh` | Puts a backup back on the server. See `DEPLOY.md` |
 | `HANDOVER.md` | For whoever has to take over Talisia without knowing it |
+| `CHANGES.md` | What changed in each version, for someone who uses it |
 | `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the API key of the AI service. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
 | `collection/admin.py` | The editing screens |
-| `collection/views.py`, `collection/templates/` | The plant list, plant page and value report |
+| `collection/views.py`, `collection/templates/` | Every page but the editing screens and Spring cleaning: the plant list, a plant's page, Add plant, Check, Labels, Cards, Value, Conservation, To do |
 | `collection/templates/collection/_header.html`, `_header.css` | The top bar of every page, Edit records included, and its styles |
 | `collection/spring_cleaning.py` | Spring cleaning: what it looks for, and its pages |
 | `collection/merging.py` | The rules for merging sources and accessions, moving plants, and keeping one record of a plant recorded twice |

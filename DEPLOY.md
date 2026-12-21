@@ -19,7 +19,7 @@ and no administrator rights:
 |---|---|
 | `/srv/talisia/app` | The code, checked out from GitHub |
 | `/srv/talisia/app/talisia.env` | The server's settings (domain names, data folder) |
-| `/srv/talisia/data` | The database, the secret key, `backups/` and `photos/` |
+| `/srv/talisia/data` | The database, the secret key, the name lookup file (`names.sqlite3`, about 240 MB), `backups/` and `photos/` |
 
 ## Before you start
 
@@ -79,11 +79,17 @@ The copied file already holds the right address settings for `talisia.org`. Open
   example `LR`, before any plant is entered;
 - put `yes` after `TALISIA_NUMBERS_MAY_CHANGE` while the collection is first being
   entered (see "Plant numbers" in `USING.md`);
-- change `TALISIA_HOSTS`, only if you are using a different domain name.
+- change `TALISIA_HOSTS`, only if you are using a different domain name. The first name
+  in it is the one printed in the labels' QR codes.
+
+A setting is one line. If a name is in the file twice, the first line counts and the
+second is ignored without a word, so change the line that is there and do not add
+another.
 
 ## 5. The database
 
-**Either** bring the database over from your Mac, logins included. On the Mac, in the
+**Either** bring the database over from your Mac, logins included. Photos taken on the
+Mac do not come along: they are files in its `photos` folder. On the Mac, in the
 project folder:
 
     .venv/bin/python manage.py backup_database --to /tmp/talisia-copy
@@ -95,32 +101,34 @@ it into place:
     install -o talisia -g talisia -m 600 /home/ADMIN/talisia-upload.sqlite3 /srv/talisia/data/talisia.sqlite3
     rm /home/ADMIN/talisia-upload.sqlite3
 
-**Or** start empty, and create your login after the next command with
+**Or** start empty. After `migrate`, below, create your login with
 `sudo -u talisia .venv/bin/python manage.py createsuperuser`.
 
 **Or** put back a backup that has the photos too, as when a server was lost: see
 *Restoring a backup* below. A backup does not hold `talisia.env`, so fill that in first
 (step 4).
 
-Whichever it was, finish with these three, from `/srv/talisia/app`:
+Whichever it was, finish with these four, from `/srv/talisia/app`:
 
     sudo -u talisia .venv/bin/python manage.py migrate
+    sudo -u talisia .venv/bin/python manage.py setup_roles
     sudo -u talisia .venv/bin/python manage.py collectstatic --noinput
     sudo -u talisia .venv/bin/python manage.py check --deploy
 
-The last one should report no issues.
+The second makes the Worker and Manager groups (see "Logins for other people" in
+`USING.md`). The last one should report no issues.
 
 Then build the name lookup file, which lets Add plant check names and fill in details.
 It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute or two:
 
     sudo -u talisia .venv/bin/python manage.py build_names
 
-### Optional: reading labels from photos
+### Optional: an API key for the AI service
 
 Three things use an Anthropic API key (from <https://platform.claude.com>), if the server
 has one: Add plant can read a photographed plant label (about a cent each), the
 conservation status of each new name is looked up (a few cents each, once per name; see
-"The public page" in `USING.md`), and a button on Edit proofreads a plant's description
+"Conservation status" in `USING.md`), and a button on Edit proofreads a plant's description
 (about a cent a press). Open the settings file in an editor:
 
     sudo -u talisia nano /srv/talisia/app/talisia.env
@@ -130,7 +138,9 @@ add this line with your key, then save (Ctrl-O, Enter) and leave (Ctrl-X):
     ANTHROPIC_API_KEY=your-key-here
 
 (OpenAI's GPT can do these jobs instead of Anthropic's Claude; see *Reading a label from a
-photo* in `USING.md`.)
+photo* in `USING.md`. On the server, install its package first, with
+`sudo -u talisia /srv/talisia/app/.venv/bin/pip install "openai>=3,<4"`: with the two
+lines in `talisia.env` and no package, Talisia does not start.)
 
 Make the file readable only by Talisia, and restart Talisia if it is already running:
 
@@ -155,9 +165,12 @@ This should print `200`.
 
 ## 7. Put Caddy in front
 
-Edit the domain names in `deploy/Caddyfile` first if yours differ.
-
     cp deploy/Caddyfile /etc/caddy/Caddyfile
+
+If your domain names differ, change them in that copy, with `nano /etc/caddy/Caddyfile`,
+and leave `deploy/Caddyfile` as it is: a file changed inside the code's folder can stop a
+later update. Then:
+
     systemctl reload caddy
 
 Open <https://talisia.org/collection/> in a browser; that is the address to bookmark. The
@@ -180,8 +193,8 @@ Talisia with `sudo systemctl restart talisia`:
     TALISIA_LABEL_FILE_FOLDER=/srv/talisia-labels
 
 From then on, making a label file on the Labels page saves it there as
-`talisia-labels.csv`, replacing the one before. So does downloading one, or *Label file for
-these* on the Plants list: the file kept is always the one asked for last. On your own
+`talisia-labels.csv`, replacing the one before. So does downloading one again from the
+list on that page: the file kept is always the one asked for last. On your own
 computer, in the folder your P-touch layout reads from:
 
     scp ADMIN@SERVER_IP:/srv/talisia-labels/talisia-labels.csv .
@@ -193,7 +206,7 @@ The Labels page shows this command and when the file was saved.
     cp deploy/talisia.cron /etc/cron.d/talisia
 
 A copy of the database is saved to `/srv/talisia/data/backups` every night and the last 30
-are kept. The update script saves a copy of its own before it changes anything, in
+are kept. The update script saves a copy of its own before it changes the database, in
 `backups/before-updates`, and keeps the last 10 of those; they are apart from the nightly
 copies so that a week of many updates cannot push the nightly ones out. All these copies
 are on the same disk as the database, so they protect against mistakes, not against
@@ -211,8 +224,8 @@ file holds everyone's login and the plants' values, so keep it somewhere private
 also `READ-ME-FIRST.txt`, for someone who finds the file and has never heard of Talisia; it
 points to [HANDOVER.md](HANDOVER.md).
 
-It does not hold `talisia.env`, which has the API key in it. Keep a copy of those settings
-somewhere safe of their own, such as a password manager.
+It does not hold `talisia.env`, which has the API key in it. Keep a copy of that file's
+settings somewhere safe as well, such as a password manager.
 
 ## Restoring a backup
 
@@ -245,6 +258,9 @@ and then, with the name of one of them:
 
     sudo sh /srv/talisia/app/deploy/restore.sh /srv/talisia/data/backups/NAME.sqlite3
 
+A copy made before an update is one folder further in:
+`/srv/talisia/data/backups/before-updates/NAME.sqlite3`.
+
 ## Updating the server later
 
 After pushing changes to GitHub from the Mac, on the server:
@@ -252,7 +268,12 @@ After pushing changes to GitHub from the Mac, on the server:
     sudo sh /srv/talisia/app/deploy/update.sh
 
 It fetches the code, backs up the database, applies any database changes, refreshes the
-Worker and Manager groups and restarts Talisia.
+Worker and Manager groups and restarts Talisia. A batch of conservation lookups that is
+running stops at the restart; start it again on the Conservation page.
+
+The version on the front page comes from the latest version tag. So for a new version,
+push its tag from the Mac as well, for example `git push origin v0.4`, before running
+the update.
 
 Refreshing the groups (`setup_roles`) is what lets their members use a kind of record
 that an update added. It sets both groups back to their standard permissions each time,
@@ -267,7 +288,8 @@ project folder there:
 
     sh deploy/pull_from_server.sh ADMIN@SERVER_IP
 
-It asks once for your password on the server, replaces the Mac's database with the
+It asks whether to go on, and once for your password on the server. Then it replaces the
+Mac's database with the
 server's (saving the Mac's own in `backups/` first) and adds the photos. Nothing on the
 server is changed. Afterwards you log in on the Mac with your name and password from the
 server.
@@ -283,14 +305,14 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | See recent errors | `sudo journalctl -u talisia -n 50` |
 | Restart Talisia | `sudo systemctl restart talisia` |
 | Run a Talisia command | `sudo -u talisia /srv/talisia/app/.venv/bin/python /srv/talisia/app/manage.py COMMAND` |
-| Import a spreadsheet | Copy the CSV to the server with `scp`, then run `import_csv` as above |
-| Add a second spreadsheet beside the plants already there | Add its subcollection under *Edit records → Subcollections*, back up, then run `import_csv FILE --add --subcollection LETTERS --dry-run` as above, and again without `--dry-run` when the report looks right |
+| Import a spreadsheet | Copy the CSV to the server's `/tmp`, where Talisia's own account can read it: `scp FILE.csv ADMIN@SERVER_IP:/tmp/`. Then run `import_csv /tmp/FILE.csv --dry-run` as above, and again without `--dry-run` when the report looks right |
+| Add a second spreadsheet beside the plants already there | Add its subcollection under *Edit records → Subcollections*, back up, copy the CSV to `/tmp` as above, then run `import_csv /tmp/FILE.csv --add --subcollection LETTERS --dry-run` as above, and again without `--dry-run` when the report looks right |
 | Back up right now | Run the command `backup_database` as above, or save a backup with the photos on your Mac: see *Backups* |
 | Go back to a backup | `sudo sh /srv/talisia/app/deploy/restore.sh BACKUP`: see *Restoring a backup* |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
 | Check every name in the collection against Kew | Run the command `check_names` as above. It only reports. Back up, then run `check_names --save` to record each name's status and fill in blank authors and the like; nothing recorded is replaced and no name is changed |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
-| Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 35 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia |
+| Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=36` (or another number; it is 35 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia. If the file already has such a line, change that one: of two, the first counts |
 | Let people without a login see the To do checklist and tick jobs off | Make an address for it, once: `sudo sh -c 'printf "\nTALISIA_TODO_LINK=%s\n" "$(openssl rand -hex 16)" >> /srv/talisia/app/talisia.env'`, then restart Talisia. The To do page shows managers the address to share |
 | Shut out everyone who has the To do checklist's address | Remove the `TALISIA_TODO_LINK` line from `/srv/talisia/app/talisia.env`, then restart Talisia. To share it again, make a new address as above |
 | Stop visitors adding photos from a plant's public page (temporary, see `collection/visitor_photos.py`) | Put `TALISIA_VISITOR_PHOTOS=off` in `/srv/talisia/app/talisia.env`, then restart Talisia |
@@ -299,18 +321,26 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Change a subcollection's letters before its labels are printed | Run the command `set_prefix NEW --was OLD` as above |
 | After raising the number of characters, let names that now fit print in full | Run the command `fit_label_names` as above. It says which number it is going by and lists the names that no longer need a name for labels. Back up, then run it again with `--save`: those names print in full, and their plants that already have a label go back among those needing one |
 | Give a year to imported plants that have none of their own, before their labels are printed | Run the command `set_year 2014 --subcollection LR` as above, with the year and letters wanted. It only reports. Back up, then run it again with `--save`. Only accessions with no date acquired, no year in the old number and none in the spreadsheet are renumbered |
-| Look up the conservation status of every name not looked up yet | Run the command `look_up_conservation` as above. It uses a few cents of API credit per species, waits 30 seconds between searches (`--pause 60` for a minute, `--pause 0` for none), and can be stopped with Ctrl-C and run again; `--limit 100` does a hundred. The Conservation page does the same, up to 100 at a time |
+| Look up the conservation status of every name not looked up yet | Run the command `look_up_conservation` as above. It uses a few cents of API credit per species, waits 30 seconds between searches (`--pause 60` for a minute, `--pause 0` for none), and can be stopped with Ctrl-C and run again; `--limit 100` does a hundred. Names that no plant now in the collection has are left out unless `--all` is added. The Conservation page does the same, up to 100 at a time |
 | Let someone in who is told to wait | *Edit records → Wrong passwords*: delete the rows for their login name |
 | Get back in when no login works | Set a new password from the server with the command `changepassword NAME` as above; `createsuperuser` makes a new administrator |
 | See who and what a backup holds | The copies in `backups/` are ordinary SQLite files; comparing two of them shows what changed between them |
 
 ## Not handled yet
 
-- **Passwords still matter.** Repeated wrong passwords are made to wait (five for one login
+- **Passwords still matter.** After repeated wrong passwords a login name, or an internet
+  address, has to wait (five for one login
   name, or twenty from one address, in 15 minutes), which makes guessing slow, not
   impossible. Use a long, unique password for every account.
-- **No email, by choice.** Talisia sends no mail, so there are no password-reset messages;
-  a manager resets passwords in *Edit records → Users*.
+- **No email, by choice.** Talisia sends no mail, so there are no password-reset messages.
+  An administrator sets a new password in *Edit records → Users*; a Manager cannot. Everyone
+  can change their own under *Utilities → Change password*.
+- **Pacific time is built in.** Dates on the pages, and in the names of the nightly
+  copies, are in Pacific time whatever the server's clock says (`TIME_ZONE` in
+  `config/settings.py`). Elsewhere, change that line.
+- **HTTPS-only is remembered for a day.** Browsers are told for one day at a time that the
+  site is HTTPS-only (`SECURE_HSTS_SECONDS` in `config/settings.py`). A year is usual once
+  HTTPS has been working for a while.
 - **Logins can still be switched off.** Edit records refuses to delete the login you are
   using, or the last administrator, but unticking *Active* on a login is not checked.
 - **Off-site backups are manual**, as described in step 8.

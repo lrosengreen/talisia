@@ -33,8 +33,11 @@ version 0.3: young, still changing, and shaped so far by what that one collectio
   family, where it is native, its photos and a few words about it. Its value, source,
   location and history stay private.
 - **Flags conservation status.** Whether a species is endangered, threatened or rare is
-  shown on its public page. See the caution below.
+  shown on its public page. The status is found by an AI searching the web and can be
+  wrong: read *Conservation status* in [USING.md](USING.md) before relying on it.
 - **Keeps photos** of each plant, taken from the phone.
+- **Keeps a list of jobs.** A plant can carry a line saying what wants doing. The jobs
+  are listed place by place and ticked off from a phone.
 - **Reports what the collection is worth**, to those allowed to see values.
 - **Is shared.** Several people can work in it, as workers or managers, and a collection
   can have parts that belong to different owners, each with letters of its own in its
