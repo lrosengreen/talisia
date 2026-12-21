@@ -1463,7 +1463,8 @@ repotting. At first the people who do them worked from a shared document, and Ta
 gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checklist*, below).
 
 - **One line on a plant.** *To do* on a plant's page, and since 2026-12-17 on its Edit
-  page (the only place since 2026-12-20, when Edit became the plant's page), holds a job
+  page (the only place since 2026-12-20, when Edit became the plant's page, until Add
+  plant got the box too on 2026-12-21: see below), holds a job
   for that plant, as one line of text. It has no date and no owner; saving it empty takes it away. It is not part
   of the plant's history.
 - **The To do list** (*To do* in the top bar) shows the jobs by place, and by plant
@@ -1486,6 +1487,24 @@ gathered the jobs. Since 2026-12-15 jobs are ticked off in Talisia (*The checkli
   Clearing needs a permission of its own, which managers
   have and workers do not, so workers can write jobs but not wipe the list.
 - While the first inventory lasts, the plant just found there has a box for its job.
+- **Written as the plant is added (2026-12-21).** Add plant has the same *To do* box.
+  A new plant often arrives with a job (repot it, stake it, find it a place), and that
+  job could only be written after the plant was added, on the Edit page that opens next:
+  a scroll to the box and a second Save. Now it is saved with the plant.
+  - *With several plants, each gets the job,* as each gets the notes, and the box says
+    so. Photos go on the first plant because a picture is of one plant; a job such as
+    repotting is wanted for every plant that arrived. Each is then ticked off by itself.
+  - *It stands between description and notes,* full width, so that To do and notes are
+    together as on Edit, and the boxes above them are where they were on 2026-12-13
+    (*A fresh look at the interface*). Putting it among the boxes filled in on the spot,
+    after the old number, was considered: a job is seen standing at the plant, but it
+    would have moved date acquired and acquired from, filled in for most plants, a line
+    further down for a box that most plants leave empty.
+  - *The box says who can read the job,* as the one on Edit does, when the checklist has
+    an address for people without a login. The two boxes are one field (`TodoField`) and
+    take their words from one place (`todo_help`), so they cannot come to differ.
+  - Anyone who may add a plant may write its job there. *Add plants to this accession*
+    has no such box: it was not asked for, and the plant's page opens after it.
 
 #### The checklist (2026-12-15)
 
@@ -1980,7 +1999,8 @@ keeps its own order*, the links on a plant's page and the plant's page reordered
   name, received as, value, value basis, description and notes. Before, how many and
   where came sixth and seventh, after two boxes that are seldom filled in standing at a
   plant. Subcollection stays first because it decides the number. No box was added or
-  taken away, and Edit keeps its own order, since it is laid out by record.
+  taken away, and Edit keeps its own order, since it is laid out by record. (Since
+  2026-12-21 a *To do* box stands between description and notes: *To do*, above.)
 
 - **The links on a plant's page have room for a finger.** *Edit*, *Add plants to this
   accession*, *Transfer* and *Public page* were a run of words with dots between, 18

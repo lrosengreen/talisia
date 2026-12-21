@@ -1148,6 +1148,39 @@ class AddPlantTests(TestCase):
         self.assertEqual((accession.source.name, accession.received_as), ("Rare Fruit Co.", "seed"))
         self.assertContains(self.client.get(plants[0].get_absolute_url()), "Plants of the World Online")
 
+    def test_a_job_to_do_can_be_written_as_the_plant_is_added(self):
+        # Before, the plant was added first and its job written on Edit afterwards.
+        page = self.client.get(reverse("add_plant"), {"name": "Talisia princeps"})
+        self.assertContains(page, 'name="todo"', count=1)
+        boxes = [box.name for box in page.context["form"].acquisition_fields()]
+        self.assertEqual(boxes[-3:], ["description", "todo", "notes"])  # beside the notes, as on Edit
+        # The box says who can read the job, when the checklist has an address for people with no login.
+        self.assertNotContains(page, "People without a login")
+        with override_settings(TODO_LINK="a-secret-for-the-tests"):
+            page = self.client.get(reverse("add_plant"), {"name": "Talisia princeps"})
+            self.assertContains(page, "People without a login can read this on the checklist.")
+        # It is kept as one line, on every plant added with it, and is still to be done.
+        self.client.post(reverse("add_plant"), self.entry(
+            name="Talisia princeps", count=2, location=str(self.bench.pk), todo="  repot,  and\tstake ",
+        ))
+        self.assertEqual(
+            list(Plant.objects.values_list("number", "todo", "todo_done")),
+            [(f"{self.year}-1/A", "repot, and stake", None), (f"{self.year}-1/B", "repot, and stake", None)],
+        )
+        self.client.force_login(user_with("worker", "change_plant"))
+        listed = self.client.get(reverse("todo_list")).context["groups"]
+        self.assertEqual(
+            [(group["place"], [plant.todo for plant in group["plants"]]) for group in listed],
+            [("Bench 1", ["repot, and stake"] * 2)],
+        )
+        # Left empty, the plant has no job. One too long is not cut short without a word.
+        self.client.force_login(self.adder)
+        self.client.post(reverse("add_plant"), self.entry(name="welwitschia mirabilis"))
+        self.assertEqual(Plant.objects.get(accession__taxon__full_name="Welwitschia mirabilis").todo, "")
+        page = self.client.post(reverse("add_plant"), self.entry(name="Monstera deliciosa", todo="x" * 501))
+        self.assertContains(page, '<a class="tap" href="#id_todo">To do</a>')
+        self.assertEqual(Plant.objects.count(), 3)
+
     def test_the_date_acquired_is_typed_as_on_the_labels(self):
         # A typed box and not the browser's calendar, which on a phone makes an old date
         # hard to reach and fills in today's date at a touch.

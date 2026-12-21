@@ -21,6 +21,10 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
 - **Log in has moved a little.** It is at the foot of the public index and, as before,
   on the front page. A bookmark to `/collection/` still works: logged out, it shows the
   index, with *Log in* at the foot.
+- **A job to do can be written as a plant is added.** Add plant has a *To do* box, above
+  *Notes*. What is typed there goes on the To do list for the new plant, and for each of
+  them when several are added at once. Before, the plant had to be added first and the
+  job written on its page.
 
 ## 0.4 · 21 December 2026
 

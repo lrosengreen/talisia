@@ -52,11 +52,12 @@ NAME_FIELDS = ("full_name", "author", "family", "group", "common_name", "native_
 CONSERVATION_FIELDS = ("conservation_status", "conservation_authority")
 # In the order of the Add plant page: first what is known standing at the plant with a
 # phone (whose it is, how many, where, the number on its old tag), then where it came
-# from, then what is seldom filled in on the spot.
+# from, then what is seldom filled in on the spot. A job to do comes beside the notes, as
+# on Edit.
 ACQUISITION_FIELDS = (
     "subcollection", "count", "location", "new_location", "legacy_number",
     "date_acquired", "source",
-    "id_qualifier", "received_as", "value", "value_basis", "description", "notes",
+    "id_qualifier", "received_as", "value", "value_basis", "description", "todo", "notes",
 )
 BLANK = [("", "—")]
 
@@ -228,6 +229,24 @@ class OldNumbersField(forms.CharField):
             "For several plants, give one each with commas between: 663, 664."
         ))
         super().__init__(**kwargs)
+
+
+class TodoField(forms.CharField):
+    """A job that wants doing for a plant, as one line. It goes on the To do list."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("label", "To do")
+        kwargs.setdefault("max_length", TODO_LENGTH)
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("widget", forms.TextInput(attrs={"autocomplete": "off"}))
+        super().__init__(**kwargs)
+
+
+def todo_help(*said):
+    """What stands under a To do box: what it is for, and who can read what is typed in it."""
+    return " ".join(filter(None, [
+        *said, settings.TODO_LINK and "People without a login can read this on the checklist.",
+    ]))
 
 
 def old_numbers(form, count):
@@ -402,12 +421,16 @@ class AddPlantForm(forms.Form):
             "code leads to, and printed on its card. *Asterisks* around a botanical name set it in italics."
         ),
     )
+    todo = TodoField()
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, with_values=False, new_locations=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["location"].label_from_instance = lambda place: place.path
         self.fields["subcollection"].label_from_instance = lambda part: part.label
+        self.fields["todo"].help_text = todo_help(
+            "A job that wants doing, for the To do list. With several plants, each gets it.",
+        )
         if Subcollection.objects.count() < 2:  # nothing to choose between
             del self.fields["subcollection"]
         if not with_values:
@@ -431,6 +454,9 @@ class AddPlantForm(forms.Form):
 
     def clean_family(self):
         return clean_text(self.cleaned_data["family"]).capitalize()
+
+    def clean_todo(self):
+        return one_line(self.cleaned_data["todo"])
 
     def clean(self):
         data = super().clean()
@@ -484,7 +510,7 @@ class AddPlantForm(forms.Form):
             Plant.objects.create(
                 accession=accession, subcollection=part, location=location, notes=data["notes"].strip(),
                 value=data.get("value"), value_basis=data.get("value_basis", ""),
-                legacy_number=self.old_numbers[position],
+                legacy_number=self.old_numbers[position], todo=data["todo"],
             )
             for position in range(data["count"])
         ]
@@ -607,9 +633,7 @@ class EditPlantForm(forms.Form):
     status = forms.ChoiceField(choices=choices.STATUSES)
     value = forms.DecimalField(label="Value ($)", max_digits=10, decimal_places=2, min_value=0, required=False)
     value_basis = forms.ChoiceField(choices=BLANK + choices.VALUE_BASES, required=False)
-    todo = forms.CharField(
-        label="To do", max_length=TODO_LENGTH, required=False, widget=forms.TextInput(attrs={"autocomplete": "off"}),
-    )
+    todo = TodoField()
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     NAME = (*NAME_FIELDS, *CONSERVATION_FIELDS)
@@ -639,12 +663,11 @@ class EditPlantForm(forms.Form):
             del self.fields[name]
         ask_for_label_name(self, doubt_after(plant.accession.id_qualifier))
         leave_latin_alone(self)
-        self.fields["todo"].help_text = " ".join(filter(None, [
+        self.fields["todo"].help_text = todo_help(
             "A job for this plant, for the To do list.",
             plant.todo_done and f"Done {date_format(timezone.localtime(plant.todo_done), 'j F Y')}. "
                                 "Writing another job here replaces it.",
-            settings.TODO_LINK and "People without a login can read this on the checklist.",
-        ]))
+        )
         if "conservation_authority" in self.fields:
             taxon = plant.accession.taxon
             if taxon.conservation_checked is None:

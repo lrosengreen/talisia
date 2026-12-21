@@ -70,6 +70,10 @@ name* is folded to one line, which says whether there is a common name; *Show th
 boxes* opens it. Saving creates whatever is needed: the family, the name, the source
 and the accession, with as many plants as you asked for (`LR2026-42/A`, `LR2026-42/B`, …).
 
+If the new plant wants something doing, such as repotting, write it in **To do**, above
+*Notes*. It goes on the To do list (see *To do*, below); with several plants, each gets
+the job.
+
 If plants of that name are here already, the latest are listed under the name, each with
 its date, source and place. A new plant with the same name and the same date acquired or
 old number as one of them is not saved at once: Talisia shows the plant it may be. So is
@@ -284,7 +288,7 @@ there.
 
 A plant's page has a **To do** box, under *This plant*: a line saying what wants doing for
 that plant, such as *remove pot weeds and trim dead branches*. Save it empty to take the
-job away.
+job away. Add plant has the same box, for a job seen as the plant is entered.
 
 **To do** in the top bar lists every job, place by place. *Open the checklist* shows the
 same jobs on a page made for phones: tap a job when it is finished, and tap it again to
