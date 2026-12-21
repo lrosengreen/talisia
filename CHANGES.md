@@ -4,9 +4,7 @@ What changed in each version of Talisia, for someone who uses it. The newest is 
 How to use each thing is in [USING.md](USING.md), and the reasons behind it are in
 [DESIGN.md](DESIGN.md).
 
-## Since 0.3
-
-Not yet a version of its own.
+## 0.4 · 21 December 2026
 
 - **One top bar on every page.** Edit records now has the same bar as the other pages,
   in place of its own line of *Welcome*, *View site*, *Change password* and *Log out*.

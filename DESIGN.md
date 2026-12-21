@@ -2817,6 +2817,33 @@ to translate the Plants list; the filters on Plants wait for *Search*; and Edit 
 is cramped. Not tried: a real phone and its camera, Android, larger text sizes, and a
 Manager's login.
 
+### The README brought up to date (2026-12-21)
+
+After trying the phone changes on his own phone, the author found the README a little
+behind and asked for it to be gone over. It was read against the code, statement by
+statement.
+
+- **What was behind.** It said that Talisia keeps everything in a single file; the
+  records are in one file, and the photos are files in a folder beside it. A label was
+  said to carry the name, the number and a QR code; the labels made for this collection
+  print the common name as well. Inventory was "ticking off what is there"; a check list
+  has *Here* and *Not found*. The list of what is not built was said to be at the end of
+  this document; it is under *Not built yet*, before the open questions. The table of
+  documents described USING.md and DEPLOY.md by what they held some weeks ago.
+- **What was missing.** Catching a plant added twice, Spring cleaning, and the download
+  of every plant as a CSV file are now under *What it does*. *Trying it* now says that
+  checking names needs Kew's list and how to build it: the steps given there leave a new
+  copy without one.
+- **Either AI service.** The README named Claude for the three optional features and
+  added that GPT "can be chosen for them instead". The author asked for it to say what
+  is so: Talisia works with either, given a key for the one chosen. It now names both
+  side by side, calls GPT the models behind ChatGPT, the name most readers know, and
+  points to where USING.md sets up each. Which one a copy uses without being told is a
+  detail for USING.md, not for the first page.
+- **The version.** The README says 0.4, and CHANGES.md is headed *0.4 · 21 December
+  2026* in place of *Since 0.3*. Both were done just before the tag.
+- **Left as it was.** The paragraphs about the author are his own words.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

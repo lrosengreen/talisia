@@ -7,11 +7,11 @@
 Talisia keeps the records of a living plant collection. It is made first for university
 greenhouse collections: a greenhouse of around a thousand plants, with more growing
 outdoors, looked after by one person or a few. It is used from a phone among the plants
-and from a computer at a desk, runs on one small server or a laptop, and keeps everything
-in a single file.
+and from a computer at a desk, runs on one small server or a laptop, and keeps its
+records in a single file, with the photos in a folder beside it.
 
 It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
-version 0.3: young, still changing, and shaped so far by what that one collection needs.
+version 0.4: young, still changing, and shaped so far by what that one collection needs.
 
 ## What it does
 
@@ -22,11 +22,16 @@ version 0.3: young, still changing, and shaped so far by what that one collectio
   which supplies the author, family and native range, and says when a name is a synonym
   or looks misspelt. Nothing is changed without a person deciding.
 - **Brings in spreadsheets.** A collection that lives in a spreadsheet is imported as it
-  is, old numbers and all, after a dry run that reports what the import would do.
-- **Takes inventory from a phone.** Walk through a location ticking off what is there.
-  Each check goes into the plant's history.
+  is, old numbers and all, after a dry run that reports what the import would do. Every
+  plant can be downloaded again as a spreadsheet file at any time.
+- **Takes inventory from a phone.** Walk through a location marking each plant *Here* or
+  *Not found*. Each check goes into the plant's history.
+- **Keeps the records clean.** A plant that seems to be here already is asked about
+  before it is added twice. *Spring cleaning* looks over the whole collection for plants
+  recorded twice, names and sources spelled nearly alike, and records left with no
+  plants.
 - **Makes labels.** A file for a Brother P-touch label printer, with the plant's name,
-  number and a QR code.
+  common name, number and a QR code that opens the plant's page.
 - **Prints description cards.** A short paragraph about a plant, written for visitors, is
   printed on a card to stand beside it, and shown on its public page.
 - **Gives every plant a public page.** A visitor who scans a label sees the plant's name,
@@ -43,17 +48,21 @@ version 0.3: young, still changing, and shaped so far by what that one collectio
   can have parts that belong to different owners, each with letters of its own in its
   plants' numbers.
 
-Not built yet: a map of the outdoor plants and a public catalogue. The list is at the end
-of [DESIGN.md](DESIGN.md). There is no separate phone app, and none is planned for now:
-the pages are made for a phone first.
+Not built yet: a map of the outdoor plants and a public catalogue. The list is under
+*Not built yet* in [DESIGN.md](DESIGN.md). There is no separate phone app, and none is
+planned for now: the pages are made for a phone first.
 
 ## How it is made
 
-Talisia is meant to stay simple. It is written in Python with Django, keeps its data in
-one SQLite file, and serves plain pages with no build step. It needs no outside service
-to run. Three optional features use Anthropic's Claude and need an API key: reading a
-nursery label from a photo, looking up conservation status, and proofreading a plant's
-description. OpenAI's GPT can be chosen for them instead.
+Talisia is meant to stay simple. It is written in Python with Django, keeps its records
+in one SQLite file, and serves plain pages with no build step. It needs no outside service
+to run.
+
+Three optional features use an AI service: reading a nursery label from a photo, looking
+up conservation status, and proofreading a plant's description. The service is either
+Anthropic's Claude or OpenAI's GPT, the models behind ChatGPT, and needs an API key for
+the one you choose. *Reading a label from a photo* in [USING.md](USING.md) says how to set
+up each.
 
 Talisia's author is Lars Rosengreen. This project is being 'vibe coded' with the help of Anthropic Claude.
 
@@ -74,13 +83,19 @@ On a Mac, with Python 3.13, from a copy of this repository:
 Then open <http://localhost:8000/collection/> and log in. The bare address,
 <http://localhost:8000/>, shows the public front page, with a small *Log in*.
 
+Checking names needs Kew's list, which is built once and downloads about 85 MB:
+
+    .venv/bin/python manage.py build_names
+
+Without it everything else works, and a name's details are typed by hand.
+
 ## Documents
 
 | | |
 |---|---|
-| [USING.md](USING.md) | How to use each part: importing, adding plants, checking names, inventory, labels, photos, logins |
+| [USING.md](USING.md) | How to use each part: importing, adding and editing plants, checking names, inventory, jobs to do, labels and cards, photos, the public page, logins |
 | [CHANGES.md](CHANGES.md) | What changed in each version, in a few lines each |
-| [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backups and updates |
+| [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backing it up, restoring a backup and updating it |
 | [HANDOVER.md](HANDOVER.md) | For someone who has to take over Talisia, or has found a backup of it |
 | [PRINCIPLES.md](PRINCIPLES.md) | The three principles behind the design: phone forward, small and nimble, security and privacy |
 | [DESIGN.md](DESIGN.md) | Why it is built the way it is, what has been built and when, and what has not |
