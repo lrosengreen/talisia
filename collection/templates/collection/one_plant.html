@@ -2,7 +2,7 @@
 {% block title %}One plant, recorded twice · Talisia{% endblock %}
 {% block content %}
 {# Asks which record of a plant entered more than once to keep. The rules are fold_plants in merging.py. #}
-<p class="muted"><a href="{% url 'spring_cleaning' %}">← Spring cleaning</a></p>
+<p class="muted"><a href="{{ back }}">← {% if came_from %}{{ came_from.number }}{% else %}Spring cleaning{% endif %}</a></p>
 <h1>One plant, recorded {% if several %}more than once{% else %}twice{% endif %}?</h1>
 <p>
   {% include "collection/_name.html" with taxon=taxon %}.
@@ -13,6 +13,7 @@
 <form method="post">
   {% csrf_token %}
   {% for plant in plants %}<input type="hidden" name="plant" value="{{ plant.pk }}">{% endfor %}
+  {% if came_from %}<input type="hidden" name="from" value="{{ came_from.pk }}">{% endif %}
   <div class="scroll">
   <table>
     <thead><tr>
@@ -54,10 +55,12 @@
   </div>
   <div class="actions">
     <button class="act danger">Keep one record</button>
-    <a href="{% url 'spring_cleaning' %}" style="padding:10px 8px">Cancel</a>
+    <a href="{{ back }}" style="padding:10px 8px">Cancel</a>
   </div>
 </form>
+{% if not came_from %}
 <p class="muted">
   If these are separate plants that arrived together, go back and choose that instead: both are then kept, in one accession.
 </p>
+{% endif %}
 {% endblock %}

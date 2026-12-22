@@ -826,13 +826,52 @@ class EditPlantForm(forms.Form):
         if plant.location != was_at:
             plant.events.create(date=today, user=user, kind="moved", note=moved_note(was_at, plant.location))
         if plant.status != was_status:
-            labels = dict(choices.STATUSES)
-            plant.events.create(
-                date=today, user=user, kind="died" if plant.status == "dead" else "note",
-                note=f"Status changed from {labels[was_status].lower()} to {labels[plant.status].lower()}.",
-            )
+            status_changed(plant, was_status, user)
         self.plant = plant
         return told
+
+
+def status_changed(plant, was, user=None, why=""):
+    """The line in a plant's history for a change of status, with the reason if one was given."""
+    labels = dict(choices.STATUSES)
+    said = f"Status changed from {labels[was].lower()} to {labels[plant.status].lower()}."
+    plant.events.create(
+        date=timezone.localdate(), user=user, kind="died" if plant.status == "dead" else "note",
+        note=f"{said} {why}".strip(),
+    )
+
+
+class RemoveForm(forms.Form):
+    """How a plant left the collection: it died, was given away or was thrown out. Its
+    record is kept, with the status that says which, and the reason goes in its history."""
+
+    # The statuses of a plant that has left, each with what it means.
+    LEFT = [
+        ("dead", "Dead: it died"),
+        ("donated", "Donated: it was given away"),
+        ("removed", "Removed: it was thrown out, or left some other way"),
+    ]
+    status = forms.ChoiceField(
+        label="What happened", choices=LEFT, widget=forms.RadioSelect,
+        error_messages={"required": "Choose what happened to the plant."},
+    )
+    note = forms.CharField(
+        required=False, max_length=300, widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Who it went to, or why. It is written in the plant's history.",
+    )
+
+    def __init__(self, *args, plant, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.plant = plant
+
+    @transaction.atomic
+    def save(self, user=None):
+        """Record that the plant has left. Returns the words for its new status."""
+        plant = self.plant
+        was, plant.status = plant.status, self.cleaned_data["status"]
+        plant.save()
+        status_changed(plant, was, user, clean_text(self.cleaned_data["note"]))
+        return plant.get_status_display().lower()
 
 
 class TransferForm(forms.Form):

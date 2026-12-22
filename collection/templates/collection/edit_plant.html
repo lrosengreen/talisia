@@ -10,7 +10,8 @@
   {% if perms.collection.add_plant %}<a href="{% url 'add_to_accession' plant.pk %}">Add plants to this accession</a> <span class="dot">·</span>{% endif %}
   {% if several %}<a href="{% url 'transfer_plant' plant.pk %}">Transfer</a> <span class="dot">·</span>{% endif %}
   {% if may_move %}<a href="{% url 'move_plant' plant.pk %}">Move to another accession</a> <span class="dot">·</span>{% endif %}
-  <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a>
+  <a href="{% url 'plant_by_qr' plant.pk %}?view=public">Public page</a> <span class="dot">·</span>
+  <a href="{% url 'remove_plant' plant.pk %}">Remove or merge</a>
 </span></p>
 
 {# Above the boxes, so that Add photos is on a phone's first screen. #}
@@ -139,7 +140,6 @@
 
 <p class="muted" style="margin-top:24px;font-size:13px">
   A move or a change of status made here is added to the plant's history.
-  {% if perms.collection.delete_plant and perms.collection.delete_accession %}If it was entered twice, or by mistake, <a href="{% url 'delete_plant' plant.pk %}">delete {{ plant.number }}</a>.{% endif %}
   {% if user.is_staff %}The rarely needed details are in <a href="{% url 'admin:collection_plant_change' plant.pk %}">Edit records</a>.{% endif %}
 </p>
 

@@ -36,8 +36,8 @@
   <a href="{{ plant.get_absolute_url }}" style="padding:10px 8px">Cancel</a>
 </form>
 <p class="muted">
-  Delete a plant only if it should never have been entered, such as one entered twice. One that died, or was given
-  away, is better kept: <a href="{% url 'edit_plant' plant.pk %}">Edit</a> can set its status to Dead, Donated or
-  Removed, which takes it off the lists and keeps its history.
+  Delete a plant only if it should never have been entered. One entered twice is better merged with its other
+  record, and one that died or was given away is better kept with its history. Both are done from
+  <a href="{% url 'remove_plant' plant.pk %}">Remove or merge</a>.
 </p>
 {% endblock %}

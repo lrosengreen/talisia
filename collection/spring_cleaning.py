@@ -266,7 +266,10 @@ def one_plant(request):
         )
     except (ValueError, TypeError, ValidationError):  # not the id of a plant
         plants = []
-    back = reverse("spring_cleaning")
+    # Opened from a plant's page (Remove or merge) it goes back there, and ends on the record kept.
+    asked_from = request.POST.get("from") or request.GET.get("from")
+    came_from = next((plant for plant in plants if str(plant.pk) == asked_from), None)
+    back = reverse("remove_plant", args=[came_from.pk]) if came_from else reverse("spring_cleaning")
     if len(plants) < 2 or len({plant.accession.taxon_id for plant in plants}) > 1:
         # Put right from another page meanwhile, or not an address this page gave out.
         messages.error(request, "Those records are no longer there to be compared.")
@@ -293,9 +296,10 @@ def one_plant(request):
             if emptied:
                 said += f" Removed with {'it' if len(emptied) == 1 else 'them'}: accession {', '.join(emptied)}."
             messages.success(request, said)
-            return redirect(back)
+            return redirect(keep if came_from else back)
     return render(request, "collection/one_plant.html", {
         "plants": plants, "taxon": plants[0].accession.taxon, "error": error, "several": len(plants) > 2,
+        "came_from": came_from, "back": back,
         "kept": request.POST.get("keep", ""), "same": request.POST.getlist("same"),
     })
 

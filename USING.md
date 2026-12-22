@@ -314,8 +314,8 @@ A plant has one page, headed *Edit*, and everything about the plant is on it. A 
 number on the **Plants** list opens it, and so does a scanned label, for someone who is
 logged in. From top to bottom it has:
 
-- the links to *Add plants to this accession*, *Transfer*, *Move to another accession* and
-  the *Public page*, which shows what a visitor sees;
+- the links to *Add plants to this accession*, *Transfer*, *Move to another accession*,
+  the *Public page*, which shows what a visitor sees, and *Remove or merge*;
 - *Add photos*, and the plant's photos;
 - the boxes, with *Save* always at the foot of the screen: first *This plant* (where it
   is, its old number, its status, its value if your login may see values, a job to do,
@@ -390,16 +390,31 @@ To undo a move, move the plant back: it gets its old number again. An accession 
 no plants is kept; if it is not wanted, remove it as below.
 Only accessions of the same name are offered, and like merging this is for a Manager.
 
-### Deleting a plant entered by mistake
+### A plant that has left, was recorded twice, or was entered by mistake
 
-Open the plant and, at the foot of the page, choose **delete** with its number (*delete
-LR2026-42/A*). A page says
-what is deleted with it, and lists the other plants of that name, before anything is done.
-The accession goes too if it has no other plant. This cannot be undone, and it is for a
-Manager.
+Open the plant and choose **Remove or merge**, the last of the links under its number.
+The page has three parts.
 
-A plant that died, or was given away, is not deleted: set its *Status* to Dead, Donated or
-Removed on its page. It leaves the lists, and its history is kept.
+**It has left the collection.** Choose what happened: *Dead* (it died), *Donated* (it was
+given away) or *Removed* (it was thrown out, or left some other way). Say in *Note* who it
+went to, or why, and press *Remove from the collection*. The plant leaves the lists and
+the counts. Its record, photos and history are kept, and the history says what happened,
+with your note. This is how a plant is de-accessioned, and anyone who may edit plants can
+do it. To bring a plant back, set *Status* to Alive on its page. The plant list shows the
+plants that left when you choose their status in its filter.
+
+**It is a second record of a plant.** The other plants of its name are listed. Beside the
+one that is this same plant, choose *The same plant as …*. A page asks which record to
+keep: the one whose label is on the plant. Where that record has a blank, the blank is
+filled from the other (old number, place, value, a job to do), and the other's photos,
+history and notes become its own. The other record is then removed, and its number still
+finds the plant. This cannot be undone, and it is for a Manager. If the two records have
+different names, correct the name on one of them first; they are then listed.
+
+**It should never have been entered.** *Delete* opens a page that says what is deleted with
+the plant, and lists the other plants of that name, before anything is done. The accession
+goes too if it has no other plant. This cannot be undone, and it is for a Manager. Do not
+delete a plant that was entered twice: merge it, as above, and nothing it says is lost.
 
 ### Spring cleaning
 
@@ -421,7 +436,8 @@ differs in bold. Look at the plants, then:
 - **Different plants:** do nothing. They are listed again next time.
 
 Plants not yet found (*Unknown*) are left out, since nobody can say yet whether they are
-second records.
+second records. Two records of one plant that are not listed here can still be put
+together, from the page of either: see *Remove or merge*, above.
 
 **Names and sources spelled nearly alike** differ by a letter or two, or only by capitals,
 spaces and punctuation. If a pair is one name, choose *Call them all …* for the right

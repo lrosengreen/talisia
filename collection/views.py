@@ -34,8 +34,8 @@ from . import (
     visitor_photos,
 )
 from .forms import (
-    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, TransferForm,
-    probably_here, suggestions, tidy_name, use_label,
+    CONSERVATION_FIELDS, NAME_FIELDS, AddPlantForm, AddToAccessionForm, EditPlantForm, MoveForm, RemoveForm,
+    TransferForm, probably_here, suggestions, tidy_name, use_label,
 )
 from .models import CARD_HOLDS, Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon
 from .names import parse_name
@@ -1661,11 +1661,45 @@ def move_plant(request, pk):
     })
 
 
+MAY_DELETE = ("collection.delete_plant", "collection.delete_accession")
+
+
 @login_required
-@permission_required(["collection.delete_plant", "collection.delete_accession"], raise_exception=True)
+@permission_required("collection.change_plant", raise_exception=True)
+def remove_plant(request, pk):
+    """The one place to go for a plant that should no longer be among the living plants.
+
+    One that died, was given away or was thrown out is recorded so here: its record is
+    kept, with the status that says which and the reason in its history. One that is a
+    second record of another plant is handed to the page that keeps one record of the
+    two, and one that should never have been entered to Delete; those two are offered to
+    whoever may do them.
+    """
+    plant = get_object_or_404(
+        Plant.objects.select_related("accession__taxon", "accession__source", "location__parent"), pk=pk
+    )
+    taxon = plant.accession.taxon
+    gone = plant.status in dict(RemoveForm.LEFT)  # it has left already
+    form = RemoveForm(request.POST or None, plant=plant)
+    if request.method == "POST" and not gone and form.is_valid():
+        now = form.save(request.user)
+        messages.success(request, f"{plant.number} is recorded as {now}, and is off the lists. Its record is kept.")
+        return redirect(plant)
+    may_merge = request.user.has_perms(spring_cleaning.NEEDED)
+    others = Plant.objects.filter(accession__taxon=taxon).exclude(pk=plant.pk)
+    return render(request, "collection/remove_plant.html", {
+        "plant": plant, "accession": plant.accession, "taxon": taxon, "form": form, "gone": gone,
+        "may_merge": may_merge, "may_delete": request.user.has_perms(MAY_DELETE),
+        "others": others.select_related("accession__source", "location__parent").order_by(*BY_NUMBER) if may_merge else [],
+    })
+
+
+@login_required
+@permission_required(MAY_DELETE, raise_exception=True)
 def delete_plant(request, pk):
-    """Delete a plant that should never have been entered, such as one entered twice, once
-    a page has said what goes with it. Its accession goes too if it has no other plant."""
+    """Delete a plant that should never have been entered, once a page has said what goes
+    with it. Its accession goes too if it has no other plant. (One entered twice is better
+    merged with its other record, which keeps what this one says: remove_plant leads there.)"""
     plant = get_object_or_404(
         Plant.objects.select_related("accession__taxon", "accession__source", "location__parent"), pk=pk
     )

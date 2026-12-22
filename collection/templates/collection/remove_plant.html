@@ -1,0 +1,71 @@
+{% extends "collection/base.html" %}
+{% block title %}Remove or merge {{ plant.number }} · Talisia{% endblock %}
+{% block content %}
+{# For a plant that should no longer be among the living plants: the three ways, and what each keeps. #}
+{# The first is done here. The other two are handed to the pages that already do them. #}
+<p class="muted"><a href="{{ plant.get_absolute_url }}">← {{ plant.number }}</a></p>
+<h1>Remove or merge {{ plant.number }}</h1>
+<p>
+  {% include "collection/_name.html" with taxon=taxon qualifier=accession.id_qualifier %}{% if accession.date_acquired %}, acquired {{ accession.date_acquired }}{% endif %}{% if accession.source %} from {{ accession.source }}{% endif %}{% if plant.location %}, in {{ plant.location.path }}{% endif %}{% if plant.legacy_number %}, old number {{ plant.legacy_number }}{% endif %}.
+</p>
+
+<div class="panel">
+  <h2>It has left the collection</h2>
+  {% if gone %}
+  <p style="margin-bottom:0">
+    {{ plant.number }} is recorded as <strong>{{ plant.get_status_display }}</strong>, and is off the lists.
+    To change that, or to bring the plant back, set <em>Status</em> on <a href="{% url 'edit_plant' plant.pk %}">its page</a>.
+  </p>
+  {% else %}
+  <p class="muted" style="margin-top:0">
+    Its record is kept, with its photos and history, and it leaves the lists and the counts.
+    To bring it back, set <em>Status</em> to Alive on its page.
+  </p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="entry">
+      <div class="full">
+        <label>{{ form.status.label }}</label>
+        {% for choice in form.status %}
+        {# The height of a finger, and a second line starts under the words, not under the button. #}
+        <label style="display:flex;gap:8px;align-items:baseline;color:inherit;font-size:inherit;margin:0;padding:10px 0"><input type="radio" name="{{ form.status.html_name }}" value="{{ choice.data.value }}" {% if choice.data.selected %}checked{% endif %} style="width:auto;flex:none" required> <span>{{ choice.choice_label }}</span></label>
+        {% endfor %}
+        {% for error in form.status.errors %}<div class="error">{{ error }}</div>{% endfor %}
+      </div>
+      {% include "collection/_field.html" with field=form.note wide=True %}
+    </div>
+    <div class="actions" style="margin-top:12px"><button class="act yes">Remove from the collection</button></div>
+  </form>
+  {% endif %}
+</div>
+
+{% if may_merge %}
+<div class="panel">
+  <h2>It is a second record of a plant</h2>
+  {% if others %}
+  <p class="muted" style="margin-top:0">
+    If one of the other plants called {{ taxon.full_name }} is this same plant, choose it. A page then asks which
+    record to keep. The photos, history, notes and job to do of the other become its own.
+  </p>
+  <ul>{% for other in others %}{% include "collection/_same_plant.html" with plant=other same_as=plant %}{% endfor %}</ul>
+  {% else %}
+  <p style="margin-top:0">No other plant is called {{ taxon.full_name }}.</p>
+  {% endif %}
+  <p class="muted" style="margin-bottom:0">A record under another name is not listed. Correct the name first, on the plant's page.</p>
+</div>
+{% endif %}
+
+{% if may_delete %}
+<div class="panel">
+  <h2>It should never have been entered</h2>
+  <p style="margin:0">
+    <a href="{% url 'delete_plant' plant.pk %}">Delete {{ plant.number }}</a>, with its photos and history.
+    A page says what goes with it, and asks first.
+  </p>
+</div>
+{% endif %}
+
+{% if not may_merge or not may_delete %}
+<p class="muted">Merging two records of one plant, and deleting a record entered by mistake, are for a Manager.</p>
+{% endif %}
+{% endblock %}

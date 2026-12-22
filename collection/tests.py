@@ -6330,9 +6330,11 @@ class DeletePlantTests(TestCase):
     def test_it_asks_first_and_says_what_goes_and_what_stays(self):
         self.twin.events.create(date=timezone.localdate(), kind="note", note="Seen.")
         Plant.objects.filter(pk=self.twin.pk).update(notes="By the door.", label_exported_on=moment(2026, 1, 5))
-        self.assertContains(self.client.get(reverse("edit_plant", args=[self.twin.pk])), self.url)
+        self.assertNotContains(self.client.get(reverse("edit_plant", args=[self.twin.pk])), self.url)
+        self.assertContains(self.client.get(reverse("remove_plant", args=[self.twin.pk])), self.url)
         page = self.client.get(self.url)
         for said in (f"Delete {self.twin.number}?", "This cannot be undone.", "1 line of its history", "its notes: By the door.",
+                     f'<a href="{reverse("remove_plant", args=[self.twin.pk])}">Remove or merge</a>',
                      f"accession {self.twin.accession.number}, which has no other plant", "Throw that label away",
                      f'<a href="{self.kept.get_absolute_url()}">{self.kept.number}</a>'):
             self.assertContains(page, said)
@@ -6355,10 +6357,154 @@ class DeletePlantTests(TestCase):
 
     def test_only_a_manager_may(self):
         self.client.force_login(self.worker)
-        self.assertNotContains(self.client.get(reverse("edit_plant", args=[self.twin.pk])), self.url)
+        self.assertNotContains(self.client.get(reverse("remove_plant", args=[self.twin.pk])), self.url)
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.post(self.url).status_code, 403)
         self.assertEqual(Plant.objects.count(), 2)
+
+
+class RemoveOrMergeTests(TestCase):
+    """Remove or merge, on a plant's page: the one place to go for a plant that should no
+    longer be among the living plants, because it left, is a second record or was a mistake."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.boss = User.objects.create_superuser("boss", password="x")
+        cls.worker = user_with("worker", "add_plant", "change_plant")
+        cls.orchid = Taxon.objects.create(full_name="Zootrophion dayanum", botanical_name="Zootrophion dayanum")
+        cls.fern = Taxon.objects.create(full_name="Platycerium ridleyi", botanical_name="Platycerium ridleyi")
+        # One orchid on the books twice, with no date or old number in common.
+        cls.mine = Plant.objects.create(
+            accession=Accession.objects.create(year=2023, taxon=cls.orchid, date_acquired=date(2023, 2, 8)),
+        )
+        cls.again = Plant.objects.create(accession=Accession.objects.create(year=2026, taxon=cls.orchid), todo="Remount")
+        cls.lone = Plant.objects.create(accession=Accession.objects.create(year=2018, taxon=cls.fern))
+
+    def setUp(self):
+        self.client.force_login(self.boss)
+        self.url = reverse("remove_plant", args=[self.mine.pk])
+
+    def test_a_plants_page_leads_there_for_anyone_who_may_edit(self):
+        link = f'<a href="{self.url}">Remove or merge</a>'
+        self.assertContains(self.client.get(reverse("edit_plant", args=[self.mine.pk])), link)
+        page = self.client.get(self.url)
+        for said in (f"Remove or merge {self.mine.number}", "It has left the collection", "Dead: it died",
+                     "Donated: it was given away", "Removed: it was thrown out, or left some other way",
+                     "It is a second record of a plant", "It should never have been entered"):
+            self.assertContains(page, said)
+        self.assertNotContains(page, "are for a Manager")
+        # A Worker records that a plant has left, and neither merges nor deletes.
+        self.client.force_login(self.worker)
+        self.assertContains(self.client.get(reverse("edit_plant", args=[self.mine.pk])), link)
+        page = self.client.get(self.url)
+        self.assertContains(page, "It has left the collection")
+        self.assertContains(page, "are for a Manager")
+        for hidden in ("It is a second record", "It should never have been entered", reverse("one_plant"),
+                       reverse("delete_plant", args=[self.mine.pk])):
+            self.assertNotContains(page, hidden)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.client.force_login(user_with("looker"))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"status": "dead"}).status_code, 403)
+        self.assertEqual(Plant.objects.get(pk=self.mine.pk).status, "alive")
+
+    def test_a_plant_that_left_keeps_its_record_and_its_history_says_why(self):
+        self.client.force_login(self.worker)
+        done = self.client.post(self.url, {"status": "donated", "note": "  Given to the  botany club. "}, follow=True)
+        self.assertRedirects(done, reverse("edit_plant", args=[self.mine.pk]))
+        self.assertContains(done, f"{self.mine.number} is recorded as donated, and is off the lists. Its record is kept.")
+        plant = Plant.objects.get(pk=self.mine.pk)
+        line = plant.events.get()
+        self.assertEqual((plant.status, line.kind, line.user, line.date), ("donated", "note", self.worker, timezone.localdate()))
+        self.assertEqual(line.note, "Status changed from alive to donated. Given to the botany club.")
+        # Off the list, and found again by asking for the plants that were donated.
+        self.assertNotContains(self.client.get(reverse("plant_list")), self.mine.number)
+        self.assertContains(self.client.get(reverse("plant_list"), {"status": "donated"}), self.mine.number)
+
+    def test_a_death_is_a_death_in_the_history_and_a_reason_need_not_be_given(self):
+        self.client.post(self.url, {"status": "dead"})
+        line = Plant.objects.get(pk=self.mine.pk).events.get()
+        self.assertEqual((line.kind, line.note), ("died", "Status changed from alive to dead."))
+        # A plant on the books that was never found can be recorded as gone too.
+        Plant.objects.filter(pk=self.lone.pk).update(status="unknown")
+        self.client.post(reverse("remove_plant", args=[self.lone.pk]), {"status": "removed", "note": "Not found in 2026."})
+        lone = Plant.objects.get(pk=self.lone.pk)
+        self.assertEqual((lone.status, lone.events.get().note), ("removed", "Status changed from unknown to removed. Not found in 2026."))
+
+    def test_nothing_is_recorded_until_it_is_said_what_happened(self):
+        for asked in ({}, {"note": "Gone."}, {"status": "alive"}, {"status": "unknown"}):
+            page = self.client.post(self.url, asked)
+            self.assertEqual(page.status_code, 200, asked)
+            self.assertFalse(page.context["form"].is_valid(), asked)
+        self.assertContains(self.client.post(self.url, {"note": "Gone."}), "Choose what happened to the plant.")
+        plant = Plant.objects.get(pk=self.mine.pk)
+        self.assertEqual((plant.status, plant.events.count()), ("alive", 0))
+
+    def test_a_plant_that_has_left_already_is_sent_to_its_status(self):
+        Plant.objects.filter(pk=self.mine.pk).update(status="donated")
+        page = self.client.get(self.url)
+        self.assertContains(page, "is recorded as <strong>Donated</strong>, and is off the lists.")
+        self.assertNotContains(page, "Dead: it died")
+        self.client.post(self.url, {"status": "dead"})
+        plant = Plant.objects.get(pk=self.mine.pk)
+        self.assertEqual((plant.status, plant.events.count()), ("donated", 0))
+        # It can still be a second record, or a mistake.
+        self.assertContains(page, "It is a second record of a plant")
+        self.assertContains(page, reverse("delete_plant", args=[self.mine.pk]))
+
+    def test_the_statuses_offered_are_those_of_a_plant_that_has_left(self):
+        from . import choices
+        from .forms import RemoveForm
+        offered = [status for status, _ in RemoveForm.LEFT]
+        self.assertEqual(offered, [status for status, _ in choices.STATUSES if status not in ("alive", "unknown")])
+        self.assertFalse(set(offered) & set(choices.IN_COLLECTION))
+
+    def test_two_records_of_one_plant_are_merged_from_the_page_of_either(self):
+        # Spring cleaning does not list them: no date acquired or old number in common.
+        self.assertEqual(spring_cleaning.recorded_twice(), [])
+        self.assertContains(self.client.get(reverse("spring_cleaning")), "<em>Remove or merge</em>")
+        asked = f'{reverse("one_plant")}?plant={self.mine.pk}&amp;plant={self.again.pk}&amp;from={self.mine.pk}'
+        page = self.client.get(self.url)
+        self.assertContains(page, f'<a href="{asked}"')
+        self.assertContains(page, f"The same plant as {self.mine.number}")
+        self.assertNotContains(page, self.lone.number)  # another name
+        # The page that asks which to keep goes back to the plant, and not to Spring cleaning.
+        asked = {"plant": [self.mine.pk, self.again.pk], "from": self.mine.pk}
+        page = self.client.get(reverse("one_plant"), asked)
+        self.assertContains(page, f'<a href="{self.url}">← {self.mine.number}</a>')
+        self.assertContains(page, f'<a href="{self.url}" style="padding:10px 8px">Cancel</a>')
+        self.assertContains(page, f'<input type="hidden" name="from" value="{self.mine.pk}">')
+        self.assertNotContains(page, "arrived together")
+        self.assertEqual(Plant.objects.count(), 3)
+        # Keeping the other record: the one this was started from is the one removed.
+        was = self.mine.number
+        done = self.client.post(reverse("one_plant"), {**asked, "keep": self.again.pk}, follow=True)
+        self.assertRedirects(done, reverse("edit_plant", args=[self.again.pk]), target_status_code=200, fetch_redirect_response=False)
+        self.assertContains(done, f"{was} was folded into {self.again.number}, which is kept.")
+        kept = Plant.objects.get(pk=self.again.pk)
+        self.assertFalse(Plant.objects.filter(pk=self.mine.pk).exists())
+        self.assertEqual((kept.todo, kept.former_numbers, kept.accession.date_acquired), ("Remount", was, date(2023, 2, 8)))
+
+    def test_the_job_to_do_of_the_record_removed_is_kept(self):
+        self.client.post(reverse("one_plant"), {"plant": [self.mine.pk, self.again.pk], "from": self.again.pk, "keep": self.mine.pk})
+        self.assertEqual(Plant.objects.get(pk=self.mine.pk).todo, "Remount")
+        self.assertContains(self.client.get(reverse("todo_list")), "Remount")
+
+    def test_a_plant_alone_of_its_name_has_no_other_record_to_be(self):
+        page = self.client.get(reverse("remove_plant", args=[self.lone.pk]))
+        self.assertContains(page, "No other plant is called Platycerium ridleyi.")
+        self.assertNotContains(page, reverse("one_plant"))
+
+    def test_keeping_one_record_from_spring_cleaning_still_returns_there(self):
+        page = self.client.get(reverse("one_plant"), {"plant": [self.mine.pk, self.again.pk]})
+        self.assertContains(page, f'<a href="{reverse("spring_cleaning")}">← Spring cleaning</a>')
+        self.assertContains(page, "arrived together")
+        # Nor does an address that names a plant which is not one of the two.
+        page = self.client.get(reverse("one_plant"), {"plant": [self.mine.pk, self.again.pk], "from": self.lone.pk})
+        self.assertContains(page, "← Spring cleaning")
+        done = self.client.post(reverse("one_plant"), {"plant": [self.mine.pk, self.again.pk], "keep": self.mine.pk})
+        self.assertRedirects(done, reverse("spring_cleaning"))
 
 
 class MoveToAnotherAccessionTests(TestCase):

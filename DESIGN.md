@@ -64,7 +64,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 | Undated plants | Numbered with the year they enter Talisia; acquisition date stays blank |
 | Permanence of numbers | A plant's number changes in four cases only: a transfer to another subcollection (the letters in front), merging accessions, moving a plant to another accession, and, while a collection is first being entered, a corrected acquisition year (§5). Each keeps the old number searchable, writes a line in the history and asks for a new label |
 | Statuses | alive, unknown, dead, donated, removed. No "missing" status: a plant looked for and not found is a check result. Unknown (added 2026-12-09) is a plant on the books that nobody has yet seen |
-| Worker permissions | Workers add and edit, add locations and photos, mark plants dead, move plants, pass them between subcollections, export labels; only managers delete, merge, move a plant to another accession, use Spring cleaning, clear the To do list and see values. Logins are made, and forgotten passwords set, by an administrator (§3). A spreadsheet is imported by a command on the server |
+| Worker permissions | Workers add and edit, add locations and photos, record that a plant died or left, move plants, pass them between subcollections, export labels; only managers delete, merge, move a plant to another accession, use Spring cleaning, clear the To do list and see values. Logins are made, and forgotten passwords set, by an administrator (§3). A spreadsheet is imported by a command on the server |
 | Labels | Printed on a Brother label printer via P-touch software from a CSV that Talisia exports; Talisia does not draw labels or QR codes |
 | Sensitive plants | Public by default; anyone who may edit can hide a plant, a name with all its plants, or (2026-12-21) a place with every plant in it, in the editing screens. A hidden plant has no public page and is not on the public index |
 | Outdoor plants | Garden and grounds plants may have no existing records; they are entered fresh, on site, from a phone |
@@ -82,7 +82,7 @@ forward, small and nimble, security and privacy. The working goals below sit und
 |---|---|
 | Administrator (a login with Django's *Superuser status*) | Everything a manager can, and the logins: making them, setting a forgotten password, deleting them. The login made with `createsuperuser` is one |
 | Manager | Everything in the collection's records, including deleting, merging, Spring cleaning, clearing the To do list and seeing values. Not logins: a Manager cannot open *Edit records → Users* |
-| Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, pass them between subcollections, mark plants dead, export labels. Cannot delete, merge, clear the To do list or see values |
+| Worker (staff, students) | Add and edit plants, add locations and photos, record inventory checks, move plants, pass them between subcollections, record that a plant died or left, export labels. Cannot delete, merge, clear the To do list or see values |
 | Public | A plant's page from its QR code, the front page, and the index of the living plants with where each one is, with no login |
 
 Built with Django's own users and two groups, created by `manage.py setup_roles`, which
@@ -1437,7 +1437,8 @@ part that had arrived, which is everything but the photo.
 - **Delete is at the foot of *Edit*,** and opens a page that asks first. Until now it was only
   in Edit records, and left the plant's accession behind with nothing in it. It is not among
   the links at the top of a plant's page, which are many already on a phone and are for
-  everyday use.
+  everyday use. (Since 2026-12-22 it is reached from *Remove or merge*, which is among
+  those links; see *Remove or merge, on a plant's page* below.)
 - **The page says what goes and what stays:** the photos, history, notes and job that are
   deleted with the plant, and the other plants of its name, so that of two the right one is
   deleted. If a label was made it says to throw it away, since a deleted number can be given
@@ -2365,6 +2366,9 @@ in bold.
   accession takes what it lacks from that one, and it is removed too. The rule is
   `fold_plants` in `merging.py`. Deleting the second record instead, which was already
   possible, would have thrown away the old number that only it had.
+  (Since 2026-12-22 the same page is reached from either plant's own page, for any two
+  records of one name, whether or not they are listed here; see *Remove or merge, on a
+  plant's page* below.)
 - **The cost of folding, said on the page:** a label made for the removed record no longer
   works, because the code on a label is the record's own address. Hence *keep the one
   whose label is on the plant*. Making the old code lead to the kept record would need a
@@ -2992,6 +2996,70 @@ the two to be the same size.
   every width, and there is no rule for laptops alone.
 - The page of someone who may not edit (`plant_detail.html`) is left: its heading is the
   name itself, with the author small beside it.
+
+### Remove or merge, on a plant's page (2026-12-22)
+
+In the first inventory of two collections the author wrote that there "does not seem to
+be a way to easily delete (or de-accession) plants", and that merging two records of one
+plant "was a little maddening". Both could be done. A plant that left was given the
+status Dead, Donated or Removed in the *Status* box; Delete was a line of small grey type
+under the history; and keeping one record of two was on *Spring cleaning*. None of the
+three was where he looked, which is the plant's own page. And the third was out of reach
+for a pair like his, one plant recorded once in each subcollection: *Spring cleaning*
+lists only plants of one name that share a date acquired or an old number, and none that
+is still *Unknown*. (His second record was not in the copy of the collection looked at,
+so which of those kept the pair off the list is not known.)
+
+- **One link, *Remove or merge*,** last of the links under the heading of *Edit*, for
+  anyone who may edit plants. It opens one page (`remove_plant` in `views.py`,
+  `remove_plant.html`) that says the three things that can be true of a plant which
+  should no longer be among the living ones, and what each keeps.
+- **It has left the collection.** *Dead: it died*, *Donated: it was given away*, or
+  *Removed: it was thrown out, or left some other way*, and a note: who it went to, or
+  why. The plant gets that status and a line in its history, *Status changed from alive
+  to donated.* followed by the note. It is the line Edit writes, so a plant leaves the
+  same way from either page (`status_changed` in `forms.py`). The record, photos and
+  history are kept, as decided in §4; this is de-accessioning, and the page calls it
+  removing from the collection. Undone with the *Status* box.
+- **Nothing new is stored.** No date of leaving, reason or recipient as fields of their
+  own: the history line has the day, who recorded it and the note. No new status either:
+  a plant that was thrown out is *Removed*, which the page now says in so many words.
+- **A plant that is *Unknown* can be recorded as gone,** since the inventory is where
+  it turns out that a plant on the old lists died years ago. One that has left already
+  is not asked about again; the page says what it is recorded as and points to *Status*.
+- **It is a second record of a plant.** The other plants of its name are listed, each
+  with *The same plant as …*, which opens the page that asks which record to keep
+  (*Spring cleaning*, above) with the two of them. That page and its rule (`fold_plants`)
+  are unchanged: the record kept takes the other's job to do, photos, history, notes
+  and old number. Opened this way it returns to the plant, and ends on the record kept.
+  Every plant of the name is listed, whatever its status: the name with the most had
+  21 plants in the copy looked at.
+- **A record under another name is not offered.** Folding refuses two names, as before,
+  and the page says to correct the name first.
+- **It should never have been entered.** A link to Delete, which is as it was. The line
+  at the foot of Edit is gone, and so is its advice to delete a plant entered twice:
+  deleting throws away what only the second record says, a job to do among it. Delete's
+  own page now sends such a plant here.
+- **Who may.** Recording that a plant has left is for anyone who may edit plants, as the
+  *Status* box always was. Merging and deleting are shown to those who have the rights
+  for them (Managers), and others are told so in a line.
+- **Among the links after all.** On 2026-12-16 Delete was kept out of those links as
+  rare, and because they are many on a phone. It is rare; but a week later the person
+  who had it put at the foot wrote that there seemed to be no easy way to delete a
+  plant. One link serves all three, so the cost is one link. On a phone it sits on the
+  second line of links for a Worker. For a Manager, who also has *Move to another
+  accession*, it takes a third line, 44 points, and *Add photos* is still on the first
+  screen, about halfway down.
+- ***Spring cleaning* says so,** in a sentence under *Plants that may be recorded
+  twice*: a pair it does not list is put together from the page of either.
+- **Left out:** removing several plants at once from a list; a way to merge records
+  under two names in one step; and making Spring cleaning's rule wider, which would
+  list more pairs that are simply two plants.
+
+**Checked** with made-up records on a copy of the collection, at desk width and at a
+phone's: two records with nothing in common but their name, merged from the page of one,
+kept the job to do and the old number of the record removed; a Worker's page offered
+only the first of the three, and recorded a plant as donated with its note.
 
 ### Not built yet
 

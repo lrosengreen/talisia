@@ -25,6 +25,15 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
   *Notes*. What is typed there goes on the To do list for the new plant, and for each of
   them when several are added at once. Before, the plant had to be added first and the
   job written on its page.
+- **Remove or merge, on a plant's page.** A new link under the plant's number opens one
+  page for a plant that should no longer be among the living ones. *It has left the
+  collection*: say whether it died, was given away or was thrown out, with a note of who
+  it went to or why; the plant leaves the lists, and its record and history are kept.
+  *It is a second record of a plant*: choose the other record from the plants of its
+  name and keep one of the two, which takes the other's job to do, photos, history and
+  notes. Before, two records could only be put together when *Spring cleaning* listed
+  them. *It should never have been entered*: Delete, which used to be in small type at
+  the foot of the page. Merging and deleting are for a Manager.
 - **On Edit, the name is as large as the number.** In the page's heading the plant's
   name used to be a good deal smaller than its number, which looked odd on a laptop.
 
