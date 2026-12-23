@@ -609,18 +609,18 @@ this collection prints `label_name`, `common_name`, `plant_number` and the QR co
 accented letters or the × sign come out wrong
 in P-touch, try another *Text encoding*, at the foot of the Labels page.
 
-About 35 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
+About 36 characters of a name fit on a label four inches long. For a longer name, Add plant and Edit ask
 for a **name for labels**: a shorter one that you choose, because what to leave out (the
 cultivar, the species, all but the initial of the genus) depends on the plant. The
 `label_name` column of the file holds it, or the whole name where none was needed, so
 that is the column to put on the label. `scientific_name` is always the whole name, which
 is also on the plant's public page. A doubt about the name, such as `(cf.)`, is printed
-after it and counts towards the 35.
+after it and counts towards the 36.
 
 Making a label file is the last check. A plant whose name would not fit is left out of the
 file and stays on the list of plants needing a label, unless you tick the box to include
 those too. *Missing… → Name too long for a label* on the Plants list finds the plants in
-question. To change the 35, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
+question. To change the 36, set `TALISIA_LABEL_NAME_LENGTH` in `talisia.env`. After raising it,
 `manage.py fit_label_names` lists the names that now fit and no longer need a shorter one.
 Run it again with `--save` and they print in full; their plants that already have a
 label go back among those needing one.

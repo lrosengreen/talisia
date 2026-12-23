@@ -1003,7 +1003,7 @@ the plant and not the login screen.
 ### Long names on labels (2026-12-06)
 
 The label is four inches long with one line for the name, and about 32 characters fit on
-it (35, as printing showed on 2026-12-10: see *From 32 to 35* below). (The first figure used was 27; at that length roughly one name in five in a collection
+it (35, as printing showed on 2026-12-10, and 36 from 2026-12-23: see *From 32 to 35* and *From 35 to 36* below). (The first figure used was 27; at that length roughly one name in five in a collection
 with many cultivars was too long.)
 
 - **A rule was tried and dropped.** Leaving off the cultivar and then reducing the genus
@@ -1039,8 +1039,8 @@ with many cultivars was too long.)
   list, where a plant's number opens Edit and saving returns to the list. The plant's own
   page says so too.
 - Nothing is cut by the system. The number of characters is `TALISIA_LABEL_NAME_LENGTH`,
-  35 unless set (32 until 2026-12-10). Only the name is checked; a long common name is
-  not.
+  36 unless set (32 until 2026-12-10, 35 until 2026-12-23). Only the name is checked; a
+  long common name is not.
 - **From 32 to 35** (2026-12-10). Printing showed that the label holds 35 characters of
   a name, and the built-in number was raised. Names of 33 to 35 characters had by then
   been given a shorter name for labels that they no longer needed. `manage.py
@@ -1054,6 +1054,11 @@ with many cultivars was too long.)
   `talisia.env`, and was on the server: an automatic step would have run against the
   old 32, done nothing, and never run again. The command says which number it is
   going by.
+- **From 35 to 36** (2026-12-23). Labels printed since showed that 36 characters fit
+  just as well, so the built-in number was raised by one. Nothing else changed: a
+  server whose `talisia.env` sets the number keeps its own until that line is changed
+  or removed, and `fit_label_names` finds the names of exactly 36 characters that were
+  given a shorter one in the meantime.
 
 ### Descriptions and conservation status (2026-12-06)
 

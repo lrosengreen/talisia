@@ -6095,7 +6095,7 @@ class FitLabelNamesTests(TestCase):
         self.fits = self.plant("Pinguicula laueana 'Crimson Flame'", "P. laueana 'Crimson Flame'")                # 34
         self.second = self.plant(self.fits.accession, labelled=False)
         self.gone = self.plant(self.fits.accession, status="dead")
-        self.exactly = self.plant("Nepenthes ventricosa 'Red Giant' XL", "N. ventricosa 'Red Giant'")             # 35
+        self.exactly = self.plant("Nepenthes ventricosa 'Red Giant' XXL", "N. ventricosa 'Red Giant'")            # 36
         self.long = self.plant("Tillandsia xerographica 'Silver Queen'", "T. xerographica 'Silver Queen'")       # 38
         self.doubted = self.plant("Pinguicula moranensis 'Huahuapan'", "P. moranensis 'Huahuapan'", doubt="cf.")  # 33 + 6
         self.plain = self.plant("Carica papaya var. cundinamarcensis", "")                                         # 35
@@ -6122,7 +6122,7 @@ class FitLabelNamesTests(TestCase):
         before = self.found()
         told = self.run_command()
         self.assertEqual(self.found(), before)
-        self.assertIn("35 characters of a name fit on a label.", told)
+        self.assertIn("36 characters of a name fit on a label.", told)
         self.assertIn("Pinguicula laueana 'Crimson Flame' (34), printed until now as P. laueana 'Crimson Flame': 1 label to make again", told)
         self.assertIn("2 names would print in full, and 2 plants would need a new label.", told)
         self.assertIn("2 names are still too long, and keep their name for labels.", told)
@@ -6135,7 +6135,7 @@ class FitLabelNamesTests(TestCase):
             self.fits.pk: ("", None),                                   # the whole name, on a new label
             self.second.pk: ("", None),                                 # had no label yet
             self.gone.pk: ("", self.made),                              # a dead plant gets no new label
-            self.exactly.pk: ("", None),                                # 35 fits
+            self.exactly.pk: ("", None),                                # 36 fits
             self.long.pk: ("T. xerographica 'Silver Queen'", self.made),
             self.doubted.pk: ("P. moranensis 'Huahuapan'", self.made),  # with (cf.) after it, it does not fit
             self.plain.pk: ("", self.made),                             # had no name for labels: nothing to do

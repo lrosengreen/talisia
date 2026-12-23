@@ -36,6 +36,10 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
   the foot of the page. Merging and deleting are for a Manager.
 - **On Edit, the name is as large as the number.** In the page's heading the plant's
   name used to be a good deal smaller than its number, which looked odd on a laptop.
+- **36 characters of a name now fit on a label,** up from 35. A name of exactly 36 is
+  no longer asked for a shorter one, and is no longer held back from a label file. If
+  `talisia.env` sets `TALISIA_LABEL_NAME_LENGTH`, that number still counts until the
+  line is changed or removed.
 
 ## 0.4 · 21 December 2026
 
