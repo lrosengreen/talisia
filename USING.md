@@ -195,6 +195,14 @@ mean*. Nothing changes until you choose Save. A name you mean to keep as it
 is leaves those lists when its *Name status* is set to *Set by hand* in *Edit records →
 Taxa*; `check_names` leaves such a name alone from then on.
 
+Kew's list knows an orchid hybrid only by its genus. For an orchid named by genus and
+grex (*Cattleya Lake Tahoe 'Blue Sky'*), the *Name* line under *Also recorded* on its page
+has *Look up in the orchid register*, which opens the Royal Horticultural Society's
+register in a new tab, searched for the grex. The search leaves the genus out, because
+the register files many a grex under a newer genus than the one on the label, so the list
+it shows can hold the same grex name in several genera. Talisia takes nothing from it:
+what you find there is yours to type in.
+
 ## Photos of plants
 
 **Add photos** on a plant's page takes pictures from the phone's camera, its photo library

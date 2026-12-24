@@ -40,6 +40,12 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
   no longer asked for a shorter one, and is no longer held back from a label file. If
   `talisia.env` sets `TALISIA_LABEL_NAME_LENGTH`, that number still counts until the
   line is changed or removed.
+- **An orchid hybrid links to the orchid register.** On the page of an orchid named by
+  its genus and grex, such as *Cattleya Lake Tahoe 'Blue Sky'*, the *Name* line under
+  *Also recorded* has *Look up in the orchid register*. It opens the Royal Horticultural
+  Society's register in a new tab, searched for the grex, where the registered spelling,
+  the parents and the genus it is filed under today can be read. Nothing is copied into
+  Talisia.
 
 ## 0.4 · 21 December 2026
 

@@ -33,6 +33,26 @@ def clean_name(value):
     return re.sub(r"(?<= )[x_](?= )", "×", name)
 
 
+def grex_of(cultivar):
+    """The grex in what follows an orchid's genus: the words before the clone in quotes.
+
+    >>> grex_of("Lake Tahoe 'Blue Sky'")
+    'Lake Tahoe'
+
+    A grex is often written in quotes itself (Cattleya 'Lake Tahoe'), so with nothing
+    before the quotes, what is in them is taken for it. "Mem." is spelled out, as the
+    orchid register spells it. What starts without a capital ("sp.", "hybrid") is no grex.
+    """
+    text = clean_text(cultivar.replace("×", " "))
+    if text.startswith("'"):
+        quoted = re.match(r"'(.+?)'(?= |$)", text)
+        text = quoted.group(1) if quoted else ""
+    else:
+        text = text.split(" '")[0]
+    text = re.sub(r"^Mem\.? ", "Memoria ", text)
+    return text if text[:1].isupper() else ""
+
+
 def clean_range(value):
     """A native range: a lone "_" is a range dash lost in export."""
     return re.sub(r"(?<= )_(?= )", "–", clean_text(value))

@@ -17,8 +17,10 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlencode
 
 from . import choices
+from .names import grex_of
 
 
 def this_year():
@@ -147,6 +149,10 @@ def split_listing(status, authority=""):
     return status, AUTHORITIES.get(authority.lower(), authority)
 
 
+# Where the RHS's International Orchid Register answers a search for a grex.
+ORCHID_REGISTER = "https://apps.rhs.org.uk/horticulturaldatabase/orchidregister/orchidresults.asp"
+
+
 class Taxon(Record):
     """One distinct name as used in the collection."""
 
@@ -239,6 +245,22 @@ class Taxon(Record):
         if not self.powo_id:
             return ""
         return f"https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:{self.powo_id}"
+
+    @property
+    def orchid_register_url(self):
+        """A search of the RHS's International Orchid Register for this name's grex.
+
+        Only for an orchid named by a genus and a grex. The search is for the grex alone,
+        spelled exactly: the register answers only to the genus it files a grex under
+        today, which is often not the one on the label (Blc., or Cattleya for what is
+        now Cattlianthe).
+        """
+        if not self.family_id or self.family.name != "Orchidaceae" or " " in self.botanical_name:
+            return ""
+        grex = grex_of(self.cultivar)
+        if not grex:
+            return ""
+        return f"{ORCHID_REGISTER}?{urlencode({'grex': grex, 'wild': 'on'})}"
 
     def __str__(self):
         return self.full_name

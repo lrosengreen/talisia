@@ -475,7 +475,9 @@ is accepted or a synonym of another, and a short statement of the native range.
   whether to adopt the accepted name.
 - A name with no species (`Medinilla sp. 'Gregori Hambali'`, `Hoya 'Mathilde'`, an orchid
   grex) is looked up by its genus. The family and group are filled in; the author and
-  native range are not, because the genus's own do not describe the plant.
+  native range are not, because the genus's own do not describe the plant. An orchid
+  grex has a link to the orchid register in place of the link to Kew (§10, *A link to
+  the orchid register*).
 - Names the checklist cannot know at all (mosses and liverworts, informal names) are
   allowed and marked as having no match.
 - Only names actually in the collection are stored in Talisia, a few hundred to a thousand rows.
@@ -3065,6 +3067,58 @@ so which of those kept the pair off the list is not known.)
 phone's: two records with nothing in common but their name, merged from the page of one,
 kept the job to do and the old number of the record removed; a Worker's page offered
 only the first of the three, and recorded a plant as donated with its note.
+
+### A link to the orchid register (2026-12-23, on trial)
+
+Many of the plants being added are orchid hybrids, and Kew's checklist knows only their
+genus. The question was whether a list like Kew's exists for hybrids and cultivars, to
+download and check names against.
+
+- **There is no such list to download.** Orchid hybrids have one authority, the
+  International Orchid Register kept by the Royal Horticultural Society, which holds
+  every registered grex with its parents, who registered it and when. It can be searched
+  on the RHS's website and is not offered as a file; no licence to copy it was found.
+  The RHS publishes each year's new registrations as PDF files, from 2000 on, which
+  would leave out every older grex. Kew's file already holds the hybrid genera
+  (about 2,500 orchid names marked *Artificial Hybrid*, × Rhyncholaeliocattleya among
+  them), which is why a grex under its full genus gets its family. For cultivars of other
+  plants there is no single list at all: each genus or group has its own registrar, and
+  the broad lists are sold (Naktuinbouw's) or may not be downloaded without paying
+  (UPOV's PLUTO).
+- **So Talisia links to the register and copies nothing.** A name in Orchidaceae whose
+  Latin part is a genus alone, followed by a grex, has *Look up in the orchid register*
+  in its *Name* line, where a species has *Plants of the World Online*: under *Also
+  recorded* on Edit, and on the plant's page for someone who may not edit. It opens the register's search in a new tab. Nothing is stored and nothing is
+  fetched by Talisia, so there is nothing to keep up to date. The parts are `grex_of` in
+  `collection/names.py`, `orchid_register_url` on `Taxon`, and one line of
+  `_more_facts.html`, so that the whole can be taken out again.
+- **The grex** is what follows the genus, up to the clone's name in quotes: *Lake
+  Tahoe* in `Cattleya Lake Tahoe 'Blue Sky'`. A grex is often written in quotes
+  itself (`Cattleya 'Lake Tahoe'`), so when nothing stands before the quotes, what is
+  in them is searched for. `sp.`, `hybrid` and anything else without a capital is no
+  grex, and such a name has no link.
+- **The search is for the grex alone, spelled exactly.** Tried against the register that
+  day: it answers only to the genus it files a grex under now. *Brassolaeliocattleya
+  Tainan Gold* and *Blc. Tainan Gold* find nothing, while *Tainan Gold* alone finds it
+  under Rhyncholaeliocattleya; and a grex labelled Cattleya turned out to be under
+  Cattlianthe. Labels carry old and abbreviated genera, so the genus is left out.
+  Without *Exact match* the register lists every grex containing the words (100 for
+  *Twinkle*); with it, the nine genera that have a *Twinkle*. `Mem.` is spelled out as
+  *Memoria*, as the register has it, since an exact search for `Mem.` finds nothing. An
+  apostrophe is sent as typed: the register's own note says to leave it out, but the
+  grex tried was found with its apostrophe and not without.
+- **Left out:** the same link on Add plant, where the family of an abbreviated genus is
+  not yet known; spelling out the abbreviations (`Blc.`, `Onc.`), for which the RHS
+  publishes a list; recording a grex's parents or its number in the register; and
+  anything for cultivars of other plants.
+- **What it depends on:** the address of the register's search and its two fields. If
+  the RHS changes either, the link leads to an error page or an empty search and
+  nothing else in Talisia is affected.
+
+**Checked** on a copy of the collection: 28 of its 168 orchid names have the link. Four
+of the links were followed, among them a grex written with `Mem.`, one in quotes and one
+after a hybrid sign; each opened a list that included the plant's own genus or the one
+it is filed under now.
 
 ### Not built yet
 

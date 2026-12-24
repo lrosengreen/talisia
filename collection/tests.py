@@ -23,7 +23,7 @@ from .models import (
     CARD_HOLDS, Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon,
     conservation_level,
 )
-from .names import clean_name, clean_range, parse_name
+from .names import clean_name, clean_range, grex_of, parse_name
 
 
 def moment(*when):
@@ -2216,6 +2216,48 @@ class NamesWithoutSpeciesTests(TestCase):
         self.assertEqual((genus["author"], genus["name_status"]), ("Aubl.", "matched"))
         species = self.client.get(reverse("add_plant"), {"name": "Talisia princeps"}).context["form"].initial
         self.assertEqual((species["author"], species["name_status"]), ("Oliv.", "matched"))
+
+    def test_the_grex_of_an_orchid(self):
+        for rest, grex in [
+            ("Lake Tahoe 'Blue Sky'", "Lake Tahoe"),
+            ("Tainan Gold", "Tainan Gold"),
+            # An apostrophe in the grex does not start the clone's name.
+            ("Gardener's Delight 'Early'", "Gardener's Delight"),
+            # The register spells Memoria out.
+            ("Mem. Jane Doe 'Best'", "Memoria Jane Doe"),
+            # A grex written in quotes, as it often is.
+            ("'Lake Tahoe'", "Lake Tahoe"),
+            ("'Lake Tahoe' 4N", "Lake Tahoe"),
+            ("× Dominyi", "Dominyi"),
+            # No grex at all.
+            ("sp.", ""), ("hybrid", ""), ("sp. 'Gregori Hambali'", ""), ("(pink form)", ""), ("", ""),
+        ]:
+            self.assertEqual(grex_of(rest), grex, rest)
+
+    def test_an_orchid_grex_links_to_the_orchid_register(self):
+        orchids = Family.objects.create(name="Orchidaceae", group="monocot")
+        dogbanes = Family.objects.create(name="Apocynaceae", group="eudicot")
+
+        def page_of(name, family):
+            parsed = parse_name(name)
+            del parsed["qualifier"]
+            taxon = Taxon.objects.create(family=family, name_status="genus", **parsed)
+            plant = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=taxon))
+            return self.client.get(plant.get_absolute_url(), follow=True)
+
+        search = "orchidregister/orchidresults.asp?grex="
+        page = page_of("Cattleya Lake Tahoe 'Blue Sky'", orchids)
+        self.assertContains(page, search + "Lake+Tahoe&amp;wild=on")
+        self.assertContains(page, "Genus matched, no species given · <a")
+        self.assertContains(page, "Look up in the orchid register")
+        # The genus is left out, so an abbreviated or an old one does not matter.
+        self.assertContains(page_of("Blc. Gardener's Delight 'Early'", orchids), search + "Gardener%27s+Delight&amp;wild=on")
+        # Not for a species of orchid, an orchid with no grex, or a plant of another family.
+        for name, family in [
+            ("Phalaenopsis bellina 'Coerulea'", orchids), ("Dendrobium sp.", orchids),
+            ("Phalaenopsis", orchids), ("Hoya Mathilde", dogbanes),
+        ]:
+            self.assertNotContains(page_of(name, family), "orchid register", msg_prefix=name)
 
     def test_names_already_recorded_are_split_again(self):
         import importlib
