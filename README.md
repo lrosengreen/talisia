@@ -20,7 +20,9 @@ version 0.4: young, still changing, and shaped so far by what that one collectio
   accession, and each has a number of its own, such as `LR2026-42/A`.
 - **Checks names.** A name is looked up in Kew's World Checklist of Vascular Plants,
   which supplies the author, family and native range, and says when a name is a synonym
-  or looks misspelt. Nothing is changed without a person deciding.
+  or looks misspelt. Nothing is changed without a person deciding. Orchid hybrids,
+  which Kew's list does not hold, can be suggested and checked from a list of grexes
+  that you supply.
 - **Brings in spreadsheets.** A collection that lives in a spreadsheet is imported as it
   is, old numbers and all, after a dry run that reports what the import would do. Every
   plant can be downloaded again as a spreadsheet file at any time.
@@ -93,11 +95,20 @@ Checking names needs Kew's list, which is built once and downloads about 85 MB:
 
 Without it everything else works, and a name's details are typed by hand.
 
+Orchid hybrids are named by their grex, and those names are not Kew's: they are
+registered with the Royal Horticultural Society, whose register cannot be downloaded.
+Talisia can suggest and check them from a list of grexes, but none comes with the code;
+you make your own, and one of the hybrids you grow is enough to start. *Making a list of
+grexes* in [USING.md](USING.md) says what the file looks like, where the names come from
+and how to check them. Then:
+
+    .venv/bin/python manage.py build_grexes YOUR-LIST.csv
+
 ## Documents
 
 | | |
 |---|---|
-| [USING.md](USING.md) | How to use each part: importing, adding and editing plants, checking names, inventory, jobs to do, labels and cards, photos, the public page, logins |
+| [USING.md](USING.md) | How to use each part: importing, adding and editing plants, checking names, making a list of orchid grexes, inventory, jobs to do, labels and cards, photos, the public page, logins |
 | [CHANGES.md](CHANGES.md) | What changed in each version, in a few lines each |
 | [DEPLOY.md](DEPLOY.md) | Putting Talisia on a small server with its own address, backing it up, restoring a backup and updating it |
 | [HANDOVER.md](HANDOVER.md) | For someone who has to take over Talisia, or has found a backup of it |

@@ -97,6 +97,13 @@ do not describe the plant. "species" or "sp" typed after a genus is written `sp.
 `spp.`, `hybrid` and `unknown` are understood the same way. On labels the genus is the
 part in italics.
 
+Some genera are themselves hybrids, and Kew writes those with the sign in front:
+*× Brassocattleya*, *× Fatshedera*. Talisia keeps the sign before a species, so
+`Fatshedera lizei` comes back from *Check name* as `× Fatshedera lizei`. With no species
+it leaves the sign off, as growers and the orchid register do: `× Brassocattleya Maikai
+'Mayumi'` is recorded as `Brassocattleya Maikai 'Mayumi'`, whether or not you type the
+sign. An `x` and a space in front of the genus is read as the sign.
+
 ### Location and photos while adding
 
 The Location field starts as the place you put the last plant you added, for two hours
@@ -202,6 +209,144 @@ register in a new tab, searched for the grex. The search leaves the genus out, b
 the register files many a grex under a newer genus than the one on the label, so the list
 it shows can hold the same grex name in several genera. Talisia takes nothing from it:
 what you find there is yours to type in.
+
+### A list of orchid grexes
+
+The register cannot be downloaded, and Talisia comes with no list of grexes: each
+collection brings its own. If you have such a list as a spreadsheet, Talisia can suggest
+and check orchid hybrids from it. *Making a list of grexes*, below, says how to put one
+together; a short one, of the hybrids you grow, is enough to start. Save the list as a
+CSV file with a column `botanical_name` holding the genus and a column `cultivar`
+holding the grex, one grex to a row; any other columns are ignored. Then build the
+lookup file from it, giving the file's place:
+
+    .venv/bin/python manage.py build_grexes ~/Desktop/orchid-grex.csv
+
+That takes a second, and is run again whenever the list has changed. The foot of Add
+plant then says how many grexes there are. The CSV is yours alone: it is not part of
+Talisia and cannot be fetched again as Kew's list can, so keep it with your backups.
+
+With the list built, Add plant and Edit suggest grexes once the genus is typed. Type
+the grex with its capital, *Cattleya B*, and grexes come first; small, *Cattleya b*,
+and Kew's species do. *Check name* then adds a line of its own under Kew's:
+
+- *is in the orchid grex list*: the name is spelled as the list has it.
+- *The orchid grex list has this grex as*: the list writes it another way. That is
+  usually an abbreviated genus, which it spells out (*Den.* as Dendrobium, *Blc.* as
+  Brassolaeliocattleya), or *Mem.* for *Memoria*. With the genus spelled out, Kew
+  finds it and fills in the family. Such a name is often too long for a label; the
+  short form can go in *Name for labels*.
+- *is not in the orchid grex list under* that genus, with the genera it is under. A
+  grex moves when its genus is renamed, and one name can belong to unrelated crosses
+  in several genera, so see which is yours.
+- *Did you mean*, with the nearest spellings in the genus.
+- *is not in the orchid grex list, which does not hold every grex*. Older grexes in
+  particular may be missing; the orchid register itself is the place to look.
+
+A name offered is a link: choose it to check that name, with the clone's name as you
+typed it. Nothing is changed unless you do. An abbreviation has to end in a full stop
+to be recognised, and a single letter (*C.*, *V.*) is not. Only a name new to Talisia
+is looked up; one already recorded is left as it is.
+
+### Making a list of grexes
+
+Talisia's code is free to copy, but a list of grexes cannot come with it. The names are
+registered with the Royal Horticultural Society, whose register can be searched one name
+at a time and not downloaded, and a list drawn from what the RHS publishes is the RHS's
+work, not Talisia's to hand on. So whoever runs Talisia makes their own list, keeps it
+with their backups, and keeps it out of any public copy of the code. Git, as set up
+here, passes over every `.csv` file.
+
+**The file** is a spreadsheet saved as CSV in UTF-8, with the names of its columns in
+the first row:
+
+    botanical_name,cultivar,source
+    Cattleya,Bow Bells,register
+    Paphiopedilum,Maudiae,register
+    Rhyncholaeliocattleya,Tainan Gold,my own label
+
+- `botanical_name` is the genus, in full and as one word: `Rhyncholaeliocattleya`, not
+  `Rlc.`. Talisia works out the abbreviations from the full names.
+- `cultivar` is the grex as it is registered, with its capitals and accents and
+  without quotation marks. *Memoria* is written in full.
+- Any other column is ignored. One that says where each name came from is worth
+  having on the day a name is doubted.
+- A row with no genus or no grex is passed over, and so is one whose genus is more
+  than one word. A name that is there twice counts once.
+
+**It need not be long.** A list of the hybrids you grow, typed from their labels and
+checked in the register, already gives suggestions and a spelling check for those. Add
+rows whenever you like and build the lookup file again; that takes a second. Talisia
+asks the list only about a genus the list has, so a short list says nothing, right or
+wrong, about a hybrid in any other genus.
+
+**Where the names come from.**
+
+- *One at a time,* from the register itself, at
+  <https://apps.rhs.org.uk/horticulturaldatabase/orchidregister/orchidregister.asp>.
+  That is enough for a short list.
+- *Many at once,* from the supplements the RHS publishes: several a year from
+  2000 to 2022 and one a year since, as PDF files, under *Orchid hybrid registers and
+  supplements* at
+  <https://www.rhs.org.uk/plants/horticulture-hub/plant-registration/orchid-hybrid-registration>.
+  In a supplement each genus has a table of the grexes registered in that time: the
+  name, its parentage, and who registered it. The names are the new grexes. The
+  parentage names older grexes, and that is the only way these supplements reach back
+  before 2000.
+
+The list Talisia was first used with was read from the supplements for 2000 to 2026:
+about 75,000 names from the tables of registrations, 16,000 older ones that are named
+only as a parent, and a few looked up in the register, 91,000 in all. A grex
+registered before 2000 and not bred from since is not in it.
+
+**Reading the supplements** by hand is not practical: there are some ninety files. A
+script or an AI assistant can pull the tables out into a spreadsheet. Whatever does
+the reading makes the same few kinds of mistake, so look for them before building:
+
+- a heading stuck to the name below it (`NAME PARENTAGE REGISTERED BYPompei`,
+  `CYMBIDIUMAtropos`);
+- a footnote's number left on the end of a name (`Rolita 4`, `Handbell1`). A few
+  grexes do end in a number, so check before removing one;
+- a long name split over two lines of the table, so that its first half stands as a
+  name of its own and its second half is joined to the next name;
+- a note that is not a name: `unreg`, `misapplied`, `reserved`;
+- one grex in a genus in two spellings (`K S Amber` and `KS Amber`), often once from
+  a table and once from a parentage;
+- a letter that only looks right, such as an apostrophe or an accented letter from
+  another alphabet. Nothing typed on a keyboard will match it.
+
+Sorting the names, and searching for a digit at the end of a name, a capital in the
+middle of a word, a word all in capitals, and names that are the same once spaces and
+marks are left out, finds most of them. In the list of 91,000 names, 176 rows needed
+changing.
+
+**Checking a name in the register** can be done by its address, with `+` for each
+space:
+
+    https://apps.rhs.org.uk/horticulturaldatabase/orchidregister/orchidresults.asp?grex=Tainan+Gold&wild=on
+
+With `&wild=on` at the end the register shows that grex, exactly so spelled, in every
+genus that has it. Without it, it shows every grex with that text in it, *Tainan Golden
+Bay* as well. Four things to know before calling a name wrong:
+
+- It shows twenty names to a page.
+- A grex that was registered twice has a year or a registrant after it in brackets,
+  as in *Taida Sweet (1996)* and *Firetail (Roper)*. Asked for the exact name, the
+  register then finds nothing, though the name is right. Ask again without `&wild=on`.
+- It holds no letters beyond the western European ones and shows `?` for any other,
+  and it writes *and* where a name has *&*.
+- It files a grex under the genus used now, which may not be the one on your label.
+  Both were right in their day. The list can hold the grex under each, and *Check
+  name* says which genera it has it under.
+
+Ask it for names one after another and not thousands at once; it is the RHS's own
+website. What was found wrong in that first list, and how it was checked, is in
+`DESIGN.md` under *A list of orchid grexes*.
+
+**Then build it,** with `build_grexes` as above, and again after every change to the
+file. On a server the file is copied over first: see *Everyday commands* in
+`DEPLOY.md`. The lookup file is not in a backup, since it can be built again. The CSV
+cannot be fetched again, so that is the file to keep safe.
 
 ## Photos of plants
 
@@ -765,6 +910,7 @@ list under *Edit records → Wrong passwords*; deleting rows there ends a wait e
 | `collection/logins.py` | Making password guessers wait |
 | `talisia.env` | Settings and secrets for this computer, such as the API key of the AI service. Never in git |
 | `names.sqlite3` | The name lookup file made by `build_names`. Not backed up; it can be rebuilt |
+| `grexes.sqlite3` | The orchid grex lookup file made by `build_grexes`, if there is one. Not backed up; it is rebuilt from your own CSV file of grexes, which is not kept here |
 | `collection/admin.py` | The editing screens |
 | `collection/views.py`, `collection/templates/` | Every page but the editing screens and Spring cleaning: the plant list, a plant's page, Add plant, Check, Labels, Cards, Value, Conservation, To do |
 | `collection/templates/collection/_header.html`, `_header.css` | The top bar of every page, Edit records included, and its styles |

@@ -477,7 +477,11 @@ is accepted or a synonym of another, and a short statement of the native range.
   grex) is looked up by its genus. The family and group are filled in; the author and
   native range are not, because the genus's own do not describe the plant. An orchid
   grex has a link to the orchid register in place of the link to Kew (§10, *A link to
-  the orchid register*).
+  the orchid register*), and where a list of grexes has been built its grex is looked up
+  there as well (§10, *A list of orchid grexes*).
+- A hybrid genus, which Kew writes with the sign in front, keeps the sign before a
+  species (`× Fatshedera lizei`) and is written without it when no species follows, as
+  a grex or a cultivar on the genus is (§10, *A hybrid sign in front of a genus*).
 - Names the checklist cannot know at all (mosses and liverworts, informal names) are
   allowed and marked as having no match.
 - Only names actually in the collection are stored in Talisia, a few hundred to a thousand rows.
@@ -3110,7 +3114,8 @@ download and check names against.
 - **Left out:** the same link on Add plant, where the family of an abbreviated genus is
   not yet known; spelling out the abbreviations (`Blc.`, `Onc.`), for which the RHS
   publishes a list; recording a grex's parents or its number in the register; and
-  anything for cultivars of other plants.
+  anything for cultivars of other plants. (The list of grexes built the next day, under
+  the next heading, speaks up on Add plant and spells out abbreviations.)
 - **What it depends on:** the address of the register's search and its two fields. If
   the RHS changes either, the link leads to an error page or an empty search and
   nothing else in Talisia is affected.
@@ -3119,6 +3124,185 @@ download and check names against.
 of the links were followed, among them a grex written with `Mem.`, one in quotes and one
 after a hybrid sign; each opened a list that included the plant's own genus or the one
 it is filed under now.
+
+A name with no Latin part has no link, since 2026-12-24. Before, a name saved with a
+hybrid sign in front of its genus, which Talisia then could not read (*A hybrid sign in
+front of a genus*, below), had a link that searched for its genus as if it were the grex.
+
+### A list of orchid grexes (2026-12-24, on trial)
+
+The day after the link, a list did turn up: a CSV file of 91,239 orchid grexes, put
+together outside Talisia from what the RHS publishes. 75,095 of its names are from the
+lists of new registrations for 2000 to 2026, 16,077 are older grexes named as a parent
+in those lists, and 67 were looked up in the register itself. The wish was to have it
+suggest names on Add plant as Kew's list does, with a rule for when a name goes to
+which list.
+
+- **What the file is worth** was looked at first. Of 26 names drawn at random, all 26
+  are in the register: 22 under the same genus and 4 under the genus the register files
+  them under now (a Doritaenopsis under Phalaenopsis, an Ascocenda under Vanda). Of 44
+  well-known grexes tried, most of them registered before 2000, 43 are in it, because
+  a grex still bred from is named as a parent; *Calanthe Veitchii* of 1856 is not.
+  About ten rows were seen to be slips of the reading: four with a
+  column heading stuck to the name, a few placeholders (*unreg*, *misapplied*). They
+  were left in at first, since nothing typed can match them, and taken out when the
+  file was cleaned (next point). Kew's file knows 575 of its 603 genera,
+  nearly all in Orchidaceae, so the two lists fit together: Kew gives the family of a
+  genus and this list the spelling of a grex.
+- **The file was cleaned the same day**, at its owner's asking, before it went to the
+  server. It was searched for the marks a misreading leaves: a heading, a number or a
+  registrant's name stuck to a grex, a capital inside a word, a word written small, a
+  grex in one genus in two spellings, a letter from another alphabet. Each of some
+  1,100 doubtful names was then looked up in the register, and the register's spelling
+  taken. 176 rows were changed and 91,163 names are left:
+  - 66 lost a footnote's number (*Rolita 4*, *Handbell1*);
+  - 55 were in the list twice in one genus (*K S Amber* and *KS Amber*), and the
+    spelling the register lacks was folded into the one it has;
+  - 25 took the register's spelling (*Hold That tiger*, *C.T.L. Beauty*), and 4 its
+    *and* for *&*;
+  - 11 had a look-alike letter put right: an apostrophe from another alphabet in seven
+    names, and *ű*, *ă* and a Greek *ό* where *ü*, *ã* and *ó* were meant. The register
+    cannot bear these four out, as it holds none of those letters;
+  - 6 were notes and no names (*unreg*, *misapplied*, *reserved*) and were removed;
+  - 5 had a heading stuck on, 2 were one name split over two lines of the list
+    (*Memoria Robert* and *G. SummersMisty Eyes*, for *Memoria Robert G. Summers* and
+    *Misty Eyes*), 1 had a registrant's name on its end and 1 a genus that is none
+    (*Clowenochescv*, for *Clowenoches*).
+
+  Where two rows became one, the row from a list of registrations was the one kept. The
+  file as it came is kept beside the cleaned one, with a list of every change. The names
+  known only as a parent were the likeliest to be wrong, so two more checks were made of
+  them: all 562 that begin a longer name in their genus, and so might have been cut
+  short, are real names but one, a second spelling; and 40 more drawn at random are all
+  in the register. A name the register lacks was not removed for that alone: four
+  were left as the RHS printed them (*Passion of the Pink Princess JO* and three
+  *Pylo's* names), and so were two the register itself misspells (*PurpIe* with a
+  capital I, *lsabel* with a small L). The other 90,000 names were not looked up
+  one by one.
+- **How to make a list is written down**, in `USING.md` under *Making a list of
+  grexes*, with a pointer to it from the README, `DEPLOY.md`, `HANDOVER.md` and the
+  command's own help. The list cannot come with the code, so without that a person who
+  downloads Talisia would have a feature and no way to use it. It says what the file
+  looks like, that a short list of one's own hybrids is enough, where the RHS publishes
+  the names, what goes wrong when they are read into a spreadsheet, and how to check a
+  name in the register. **Left out:** a sample file in the repository, since git passes
+  over every `.csv` here on purpose and three rows in the guide do as well; a command
+  that reads the RHS's files or checks a list against the register, which would be a
+  second program to keep working against someone else's website; and any word on what
+  the RHS allows, which is for each person to read there.
+- **What the register taught**, for whoever checks a list against it again. It shows
+  twenty hits to a page. A grex registered twice has a year or a registrant after it in
+  brackets (*Taida Sweet (1996)*, *Firetail (Roper)*), so a search for the exact name
+  finds nothing though the name is right; two names were nearly removed for that. It
+  holds no letter outside the western European ones, and shows a question mark for any
+  other. It can be asked by its web address, one name at a time.
+- **The file is not in git and is not part of Talisia.** It is a compilation of the
+  RHS's own published lists, the repository is public, and it is 17 MB of data, not
+  source. As with Kew's file, a lookup file is built from it in the data folder:
+  `manage.py build_grexes FILE` makes `grexes.sqlite3` (12 MB, under a second).
+  Without it nothing here shows and nothing else changes. Unlike Kew's file it cannot
+  be downloaded again, so the CSV itself has to be kept safe by whoever made it.
+- **The file's shape** is two columns named as Talisia names the parts of a name:
+  `botanical_name` for the genus alone and `cultivar` for the grex. Other columns are
+  ignored. A row with either blank, or with more than a genus in the first, is passed
+  over, and a grex listed twice is kept once.
+- **Which list a name goes to.** Kew is asked about the Latin part exactly as before;
+  for a hybrid that is the genus, which gives the family and group. The grex list is
+  asked as well when the name is a genus alone followed by a grex, by the same rule as
+  the register link, and the genus is one the list has. The family is not consulted:
+  a Hoya with a garden name finds no Hoya in the list and nothing is said. While a
+  name is typed, both lists answer, twelve names in all. A species is written small
+  and a grex with a capital, so the first letter after the genus says which is meant
+  and comes first, and the other list fills the room left. No grex is suggested until
+  the genus is typed whole, or *Catt* would offer three thousand Cattleyas.
+- **What Check name says**, in a panel under Kew's: that the grex is in the list; or
+  how the list writes it, when it was typed another way (other capitals, `Mem.` for
+  *Memoria*, the grex in quotes, an abbreviated genus); or the other genera that have
+  that grex, when this one has not; or the nearest spellings in the genus, found as
+  Kew's near spellings are; or that it is not in the list, *which does not hold every
+  grex*. Each name offered is a link that checks that name with the clone as typed,
+  like *Use the accepted name*. Nothing in the form is changed by the list and the
+  name's status stays *Genus matched, no species given*.
+- **An abbreviated genus** is one that ends in a full stop and is not itself in the
+  list. It fits a genus when its letters are letters of the genus, in the same order
+  and starting with the first: `Blc.` fits Brassolaeliocattleya, `Mtssa.` Miltassia.
+  That needs no table of abbreviations, and since the grex has to match as well it
+  seldom fits the wrong genus. A grex found that way is offered spelled out; choosing
+  it lets Kew find the genus and fill in the family, which an abbreviation never got.
+  The spelled-out name is often too long for a label, and the name for labels is
+  where the short form then goes.
+- **Old genera.** The list holds each name under the genus it was published in, so
+  it has both *Brassolaeliocattleya Tainan Gold* and *Rhyncholaeliocattleya Tainan
+  Gold* and cannot say which is current. The register link on the plant's page can.
+- **A grex typed without capitals** reads as a species (`Cattleya bow bells`). When
+  Kew has no such species and the list has a grex in exactly those words, it is
+  offered. A near spelling is not, so that a misspelled species is not taken for a
+  grex.
+- **Only a name new to Talisia** is looked up. One already recorded was settled when
+  it was added, and a panel on every further plant of it would only nag.
+- **Left out:** a name status of its own for a grex found in the list; taking the
+  family from the list; a grex's parents, which the file does not hold; suggestions
+  while typing after an abbreviated genus, because a browser hides suggestions that
+  do not contain what was typed; one-letter abbreviations (`C.`, `V.`), which Talisia
+  does not read as a genus; and running the list over the names already recorded.
+- **The parts**, so that the whole can be taken out again: `collection/grexes.py`,
+  the command `build_grexes`, `split_grex` in `names.py`, the lines in `suggestions`
+  (`forms.py`) and `name_suggestions` (`views.py`) that name `grexes`, the last block
+  of `_name_found.html`, a line at the foot of `add_plant.html`, and `GrexListTests`.
+- **Found on the way:** a name under a hybrid genus was being saved with no Latin
+  part. The list makes that more likely to be met, since it offers names under their
+  full hybrid genus. It was put right the same day: see the next heading.
+
+**Checked** on a copy of the collection as it stood that day. Of its 27 orchid names
+that are a genus and a grex, 7 are in the list as typed, 8 are there written another
+way (most with the genus abbreviated), 8 are there under another genus only, and 4 are
+not in it. Asked about all 766 names outside the orchids, the list says nothing. The
+slowest lookup of the collection's names took 5 ms, and a near spelling in the largest
+genus, Phalaenopsis with 15,000 grexes, 20 ms. On Add plant in a browser an abbreviated
+name was offered spelled out, and the name chosen came back with the family from Kew
+and *is in the orchid grex list*.
+
+### A hybrid sign in front of a genus (2026-12-24)
+
+A fault found while the grex list was tried. Kew writes a genus that is itself a hybrid
+with the sign in front (*× Brassocattleya*, *× Fatshedera*), and Check name copied
+Kew's spelling into the name box. A name was split by taking its first word for the
+genus, so after a sign no genus was found: the name was saved with no Latin part and
+the whole of it as the cultivar. It then had no italics, was looked up nowhere, and
+its link to the orchid register searched for the genus as if it were the grex. Kew
+marks 411 of the grex list's 603 genera as hybrids, so most orchid hybrids typed under
+their full genus were heading that way. One name in the collection had been saved so.
+
+- **A sign in front of a genus is now read**, whether typed as the sign or as an `x`
+  and a space, and with or without a space after it.
+- **Before a species it stays.** `× Fatshedera lizei` is the Latin part, in italics,
+  and the name is marked as a hybrid. That is the botanical spelling and Kew's.
+- **With no species it is left off.** `× Brassocattleya Maikai 'Mayumi'` is written
+  `Brassocattleya Maikai 'Mayumi'`, and so are a cultivar on a hybrid genus, such a
+  genus with `sp.`, and the genus alone. The orchid register and growers write a grex
+  that way. It also keeps the genus as the first word of the name, which is what the
+  register link, the grex list and the filing of names go by, and saves two characters
+  on a label. Such a name is not marked as a hybrid, no more than a grex typed without
+  the sign ever was. The panel still quotes the genus as Kew writes it.
+- **The name box shows what will be saved.** What Check name puts there is Kew's
+  spelling read by the same rule as a typed name, where it used to be Kew's spelling
+  as it stood.
+- **Names already recorded** with a sign in front are split again by a migration
+  (`0029_hybrid_genus_sign`), in the way `0008` did for `sp.`: the parts are put right,
+  and the name loses its sign where the rule says so, unless another name is already
+  written that way. Then it keeps its spelling, and Spring cleaning's merge is the way
+  to make the two one. A label already printed for such a plant still shows the sign;
+  the plant is not put back among the labels to print.
+- **Left out:** a sign typed as a small `x` before a genus also typed small
+  (`x brassocattleya`), which is still not read as a name; and any record, for a name
+  with no species, that its genus is a hybrid.
+
+**Checked** on a copy of the collection: the migration changed one name of 940, which
+then had its genus in italics and a register link that searched for its grex. The two
+other names with no Latin part do not begin with a sign and were left alone. On Add plant, a
+grex typed under a hybrid genus, with the sign or without, came back without it and
+with the family from Kew; *Fatshedera lizei* came back as *× Fatshedera lizei*, and
+*Citrus junos* as *Citrus × junos*, as before.
 
 ### Not built yet
 

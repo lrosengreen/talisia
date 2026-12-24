@@ -106,6 +106,9 @@
 {% if checklist %}
 <p class="muted" style="margin-top:24px;font-size:13px">Names, authors, families and native ranges are suggested from the World Checklist of Vascular Plants, Royal Botanic Gardens, Kew ({{ checklist }}). Every suggestion can be changed.</p>
 {% endif %}
+{% if grex_list %}
+<p class="muted" style="font-size:13px">The names of orchid hybrids are suggested from the grex list built on this computer ({{ grex_list }}). It gives a spelling and nothing more.</p>
+{% endif %}
 
 <script>
 // Suggest names from the checklist while typing. The page works without this.

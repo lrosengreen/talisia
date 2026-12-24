@@ -51,3 +51,24 @@
 {% elif found and not found.taxon %}
 <div class="panel found unsure">Name checking is not set up on this computer, so fill in the details by hand.</div>
 {% endif %}
+{# What the orchid grex list says of a grex, under what Kew says of its genus. Only for a name new to Talisia. #}
+{% if found.grex.kind == "listed" %}
+<div class="panel found"><strong>{{ found.grex.names.0.name }}</strong> is in the orchid grex list.</div>
+{% elif found.grex %}
+<div class="panel found unsure">
+  {% if found.grex.kind == "written" %}The orchid grex list has this grex as:
+  {% elif found.grex.kind == "elsewhere" %}<strong>{{ found.grex.grex }}</strong> is not in the orchid grex list under {{ found.grex.genus }}. It is there under:
+  {% elif found.grex.kind == "similar" %}<strong>{{ found.grex.genus }} {{ found.grex.grex }}</strong> is not in the orchid grex list. Did you mean:
+  {% else %}<strong>{{ found.grex.genus }} {{ found.grex.grex }}</strong> is not in the orchid grex list, which does not hold every grex.{% endif %}
+  {% if found.grex.names %}
+  <ul>
+    {# TEMPORARY, the list part of this link: see first_inventory.py. #}
+    {% for grex in found.grex.names %}
+    <li><a href="?name={{ grex.full|urlencode }}{% if found.label.from_list %}&amp;list={{ found.label.from_list|urlencode }}{% elif found.label %}&amp;label=1{% endif %}{% if next %}&amp;next={{ next|urlencode:'' }}{% endif %}">{{ grex.name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% if found.grex.kind == "elsewhere" %}A grex moves when its genus is renamed, and one name can belong to crosses in several genera.{% endif %}
+  Choose a name to use it, or keep what you typed.
+  {% endif %}
+</div>
+{% endif %}

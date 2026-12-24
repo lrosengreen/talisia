@@ -255,7 +255,9 @@ class Taxon(Record):
         today, which is often not the one on the label (Blc., or Cattleya for what is
         now Cattlianthe).
         """
-        if not self.family_id or self.family.name != "Orchidaceae" or " " in self.botanical_name:
+        if not self.family_id or self.family.name != "Orchidaceae":
+            return ""
+        if not self.botanical_name or " " in self.botanical_name:
             return ""
         grex = grex_of(self.cultivar)
         if not grex:

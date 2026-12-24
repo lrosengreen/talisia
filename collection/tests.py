@@ -16,14 +16,14 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 from django.utils import timezone
 
-from . import ai, checklist, conservation, describer, label_reader, logins, merging, spring_cleaning
+from . import ai, checklist, conservation, describer, grexes, label_reader, logins, merging, spring_cleaning
 from .family_groups import group_for
 from .importer import ImportProblem, decode, run_import
 from .models import (
     CARD_HOLDS, Accession, Event, Family, Location, LoginFailure, Photo, Plant, Source, Subcollection, Taxon,
     conservation_level,
 )
-from .names import clean_name, clean_range, grex_of, parse_name
+from .names import clean_name, clean_range, grex_of, parse_name, split_grex
 
 
 def moment(*when):
@@ -58,6 +58,26 @@ class NameTests(TestCase):
         self.check("Citrus x junos", "Citrus × junos", hybrid=True)
         self.check("Iris _ germanica 'Sambuca'", "Iris × germanica", "'Sambuca'", hybrid=True)
         self.check("Rhododendron laetum x zoelleri", "Rhododendron laetum × zoelleri", hybrid=True)
+
+    def test_a_hybrid_genus_with_its_sign_in_front(self):
+        # Before a species the sign stays, however it was typed.
+        self.check("× Fatshedera lizei", "× Fatshedera lizei", hybrid=True)
+        self.check("x Fatshedera lizei 'Variegata'", "× Fatshedera lizei", "'Variegata'", hybrid=True)
+        self.check("×Fatshedera lizei", "× Fatshedera lizei", hybrid=True)
+        self.check("× Fatshedera cf. lizei", "× Fatshedera lizei", hybrid=True, qualifier="cf.")
+        # With no species the name is a grex or a cultivar on the genus, written without it.
+        for typed, full, rest in [
+            ("× Brassocattleya Maikai 'Mayumi'", "Brassocattleya Maikai 'Mayumi'", "Maikai 'Mayumi'"),
+            ("x Brassocattleya 'Maikai'", "Brassocattleya 'Maikai'", "'Maikai'"),
+            ("× Graptoveria sp.", "Graptoveria sp.", "sp."),
+            ("× Brassocattleya", "Brassocattleya", ""),
+        ]:
+            self.check(typed, full.split(" ")[0], rest)
+            self.assertEqual(parse_name(typed)["full_name"], full)
+        # A sign before something that is no genus is left where it is, and an x that
+        # begins a name is a letter.
+        self.assertEqual(parse_name("× nothing here")["botanical_name"], "")
+        self.check("Xanthosoma sagittifolium", "Xanthosoma sagittifolium")
 
     def test_cross_between_clones_is_not_a_hybrid_name(self):
         self.check(
@@ -2258,6 +2278,10 @@ class NamesWithoutSpeciesTests(TestCase):
             ("Phalaenopsis", orchids), ("Hoya Mathilde", dogbanes),
         ]:
             self.assertNotContains(page_of(name, family), "orchid register", msg_prefix=name)
+        # A name with no Latin part gives no grex to search for.
+        loose = Taxon.objects.create(full_name="Jewel orchid from the market", cultivar="Jewel orchid from the market", family=orchids)
+        plant = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=loose))
+        self.assertNotContains(self.client.get(plant.get_absolute_url(), follow=True), "orchid register")
 
     def test_names_already_recorded_are_split_again(self):
         import importlib
@@ -2490,6 +2514,315 @@ class MorePlantsForAnAccessionTests(TestCase):
         Plant.objects.filter(pk=self.first.pk).update(extra={"Bench": "old 12"})
         for address in (accession, plant):
             self.assertIn("extra", self.client.get(address).context["adminform"].form.fields)
+
+
+# A few grexes in the layout that build_grexes reads, with rows it should pass over: one
+# listed twice, one with no grex, and a cultivar of a species. Then Kew's rows for some of
+# their genera, to stand in for the real checklist beside them.
+GREXES = """full_name,botanical_name,cultivar,family
+Cattleya Bow Bells,Cattleya,Bow Bells,Orchidaceae
+Cattleya Memoria Jane Doe,Cattleya,Memoria Jane Doe,Orchidaceae
+Cattlianthe Jewel Box,Cattlianthe,Jewel Box,Orchidaceae
+Sophrolaeliocattleya Jewel Box,Sophrolaeliocattleya,Jewel Box,Orchidaceae
+Dendrobium Emma White,Dendrobium,Emma White,Orchidaceae
+Paphiopedilum Maudiae,Paphiopedilum,Maudiae,Orchidaceae
+Calanthe Dominyi,Calanthe,Dominyi,Orchidaceae
+Cattleya Bow Bells,Cattleya,Bow Bells,Orchidaceae
+Cattleya,Cattleya,,Orchidaceae
+Cattleya bicolor Alba,Cattleya bicolor,Alba,Orchidaceae
+"""
+ORCHID_KEW = KEW.splitlines()[0] + """
+21|Genus|Accepted|Orchidaceae||Cattleya|Lindl.|21|
+22|Species|Accepted|Orchidaceae|Brazil|Cattleya bicolor|Lindl.|22|1-1
+23|Genus|Accepted|Orchidaceae||Dendrobium|Sw.|23|
+24|Genus|Accepted|Orchidaceae||Paphiopedilum|Pfitzer|24|
+25|Genus|Artificial Hybrid|Orchidaceae||× Sophrolaeliocattleya|Hurst|25|
+26|Genus|Artificial Hybrid|Araliaceae||× Fatshedera|Guillaumin|26|
+27|Species|Artificial Hybrid|Araliaceae||× Fatshedera lizei|(Cochet) Guillaumin|27|77-1
+"""
+GREX_FOLDER = tempfile.mkdtemp()
+
+
+def build_sample_grexes():
+    folder = Path(GREX_FOLDER)
+    (folder / "wcvp_names.csv").write_text(ORCHID_KEW, encoding="utf-8")
+    checklist.build(folder / "wcvp_names.csv", "2026-12-03", target=folder / "names.sqlite3")
+    (folder / "grexes.csv").write_text(GREXES, encoding="utf-8")
+    grexes.build(folder / "grexes.csv", "2026-12-24", target=folder / "grexes.sqlite3")
+
+
+@override_settings(DATA_DIR=GREX_FOLDER)
+class GrexListTests(TestCase):
+    """Orchid hybrids looked up in a list of grexes, which Kew's checklist does not hold."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_grexes()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant", "change_plant", "change_taxon")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+
+    def looked_up(self, name):
+        """What the list says of a typed name: the kind of answer and the names it offers."""
+        parsed = parse_name(name)
+        found = grexes.check(parsed["botanical_name"], parsed["cultivar"])
+        return found and (found.kind, [grex.full for grex in found.names])
+
+    def page(self, name):
+        return self.client.get(reverse("add_plant"), {"name": name})
+
+    def test_the_list_is_built_from_a_file_of_grexes(self):
+        from django.core.management.base import CommandError
+        # Seven of the ten rows: one is there twice, one has no grex, one is no genus alone.
+        self.assertEqual(grexes.version(), "7 grexes, built 2026-12-24")
+        with tempfile.TemporaryDirectory() as folder, override_settings(DATA_DIR=Path(folder)):
+            source = Path(folder) / "list.csv"
+            self.assertFalse(grexes.available())
+            with self.assertRaisesMessage(CommandError, "There is no file at"):
+                call_command("build_grexes", str(source))
+            source.write_text("genus,grex\nCattleya,Bow Bells\n", encoding="utf-8")
+            with self.assertRaisesMessage(CommandError, "list.csv has no column named botanical_name or cultivar"):
+                call_command("build_grexes", str(source))
+            self.assertFalse(grexes.available())
+            # As a spreadsheet saves it, with a mark at the start of the file.
+            source.write_text("\ufeffbotanical_name,cultivar\nCattleya,Bow Bells\n", encoding="utf-8")
+            out = io.StringIO()
+            call_command("build_grexes", str(source), stdout=out)
+            self.assertIn("1 grexes ready", out.getvalue())
+            self.assertEqual(grexes.complete("Cattleya B"), ["Cattleya Bow Bells"])
+
+    def test_what_follows_the_grex_is_kept(self):
+        for cultivar, parts in [
+            ("Bow Bells 'Serene' AM/AOS", ("Bow Bells", "'Serene' AM/AOS")),
+            ("Bow Bells", ("Bow Bells", "")),
+            ("'Bow Bells' 4N", ("Bow Bells", "4N")),
+            ("Mem. Jane Doe 'Best'", ("Memoria Jane Doe", "'Best'")),
+            ("× Dominyi", ("Dominyi", "")),
+            ("sp. 'Gregori Hambali'", ("", "")),
+        ]:
+            with self.subTest(cultivar=cultivar):
+                self.assertEqual(split_grex(cultivar), parts)
+
+    def test_a_grex_is_found_as_typed_or_written_another_way(self):
+        for typed, kind, offered in [
+            ("Cattleya Bow Bells 'Serene'", "listed", ["Cattleya Bow Bells 'Serene'"]),
+            ("Cattleya Bow bells", "written", ["Cattleya Bow Bells"]),
+            ("Cattleya Mem. Jane Doe 'Best'", "written", ["Cattleya Memoria Jane Doe 'Best'"]),
+            ("Paphiopedilum 'Maudiae'", "written", ["Paphiopedilum Maudiae"]),
+            ("Calanthe × Dominyi", "written", ["Calanthe Dominyi"]),
+        ]:
+            with self.subTest(typed=typed):
+                self.assertEqual(self.looked_up(typed), (kind, offered))
+
+    def test_an_abbreviated_genus_is_spelled_out(self):
+        # An abbreviation ends in a full stop, and its letters are the genus's own, in
+        # order from the first.
+        for typed, offered in [
+            ("Den. Emma White", ["Dendrobium Emma White"]),
+            ("Slc. Jewel Box 'Gem'", ["Sophrolaeliocattleya Jewel Box 'Gem'"]),
+            ("Ctt. Jewel Box", ["Cattlianthe Jewel Box"]),
+        ]:
+            with self.subTest(typed=typed):
+                self.assertEqual(self.looked_up(typed), ("written", offered))
+        self.assertIsNone(self.looked_up("Dra. Emma White"))   # no genus in the list has d, r, a in that order
+        self.assertIsNone(self.looked_up("Den Emma White"))    # no full stop, so a genus the list lacks
+        # One letter fits several genera; the grex settles which.
+        self.assertEqual([grex.name for grex in grexes.check("C.", "Jewel Box").names], ["Cattlianthe Jewel Box"])
+
+    def test_a_grex_under_another_genus_or_misspelled_is_offered(self):
+        moved = ["Cattlianthe Jewel Box 'Gem'", "Sophrolaeliocattleya Jewel Box 'Gem'"]
+        self.assertEqual(self.looked_up("Cattleya Jewel Box 'Gem'"), ("elsewhere", moved))
+        self.assertEqual(self.looked_up("Den. Jewel Box 'Gem'"), ("elsewhere", moved))
+        self.assertEqual(self.looked_up("Dendrobium Ema White"), ("similar", ["Dendrobium Emma White"]))
+        self.assertEqual(self.looked_up("Dendrobium Road Runner"), ("none", []))
+
+    def test_only_a_grex_in_a_genus_the_list_has_is_looked_up(self):
+        for typed in ("Hoya Mathilde", "Hoya 'Mathilde'", "Dendrobium sp.", "Dendrobium", "Cattleya bicolor 'Alba'"):
+            with self.subTest(typed=typed):
+                self.assertIsNone(self.looked_up(typed))
+
+    def test_a_grex_typed_without_capitals_is_recognised(self):
+        found = grexes.typed_small("Cattleya bow bells", "'Serene'")
+        self.assertEqual([grex.full for grex in found.names], ["Cattleya Bow Bells 'Serene'"])
+        self.assertIsNone(grexes.typed_small("Cattleya bow bell", ""))   # a slip in a species is not a grex
+        self.assertIsNone(grexes.typed_small("Cattleya", "Bow Bells"))
+
+    def test_typing_suggests_species_and_grexes(self):
+        def typing(text):
+            return self.client.get(reverse("name_suggestions"), {"q": text}).json()["names"]
+
+        # A capital after the genus means a grex, so those come first; small, a species.
+        self.assertEqual(typing("Cattleya B"), ["Cattleya Bow Bells", "Cattleya bicolor"])
+        self.assertEqual(typing("Cattleya b"), ["Cattleya bicolor", "Cattleya Bow Bells"])
+        self.assertEqual(typing("cattleya bow"), ["Cattleya Bow Bells"])
+        # No grex until the genus is typed whole.
+        self.assertEqual(typing("Catt"), ["Cattleya bicolor"])
+        self.assertEqual(typing("Den. Em"), [])
+
+    def test_add_plant_says_what_the_list_has(self):
+        listed = self.page("Cattleya Bow Bells 'Serene'")
+        self.assertContains(listed, "The genus <strong><i>Cattleya</i></strong> is in the Kew checklist, in Orchidaceae.")
+        self.assertContains(listed, "<strong>Cattleya Bow Bells</strong> is in the orchid grex list.")
+        self.assertContains(listed, "the grex list built on this computer (7 grexes, built 2026-12-24)")
+        self.assertEqual(listed.context["form"].initial["family"], "Orchidaceae")
+
+        # A name is only offered: what was typed stays in the box.
+        short = self.page("Den. Emma White 'Snow'")
+        self.assertContains(short, "The orchid grex list has this grex as:")
+        self.assertContains(short, '<a href="?name=Dendrobium%20Emma%20White%20%27Snow%27">Dendrobium Emma White</a>')
+        self.assertContains(short, "Choose a name to use it, or keep what you typed.")
+        self.assertEqual(short.context["form"].initial["full_name"], "Den. Emma White 'Snow'")
+        chosen = self.page("Dendrobium Emma White 'Snow'")
+        self.assertContains(chosen, "<strong>Dendrobium Emma White</strong> is in the orchid grex list.")
+        self.assertEqual(chosen.context["form"].initial["family"], "Orchidaceae")
+
+        moved = self.page("Cattleya Jewel Box")
+        self.assertContains(moved, "<strong>Jewel Box</strong> is not in the orchid grex list under Cattleya. It is there under:")
+        self.assertContains(moved, '<a href="?name=Cattlianthe%20Jewel%20Box">Cattlianthe Jewel Box</a>')
+        self.assertContains(moved, ">Sophrolaeliocattleya Jewel Box</a>")
+
+        slip = self.page("Dendrobium Ema White")
+        self.assertContains(slip, "<strong>Dendrobium Ema White</strong> is not in the orchid grex list. Did you mean:")
+        self.assertContains(slip, ">Dendrobium Emma White</a>")
+
+        absent = self.page("Dendrobium Road Runner")
+        self.assertContains(absent, "is not in the orchid grex list, which does not hold every grex.")
+        self.assertNotContains(absent, "Choose a name to use it")
+
+        small = self.page("cattleya bow bells")
+        self.assertContains(small, "<strong>Cattleya bow bells</strong> is not in the Kew checklist")
+        self.assertContains(small, '<a href="?name=Cattleya%20Bow%20Bells">Cattleya Bow Bells</a>')
+
+    def test_add_plant_says_nothing_of_the_list_for_other_names(self):
+        for name in ("Cattleya bicolor", "Cattleya bicolor 'Alba'", "Hoya Mathilde", "Dendrobium sp.", "Dendrobium"):
+            with self.subTest(name=name):
+                self.assertNotContains(self.page(name), "orchid grex list")
+        # A name already in Talisia was settled when it was first added.
+        Taxon.objects.create(full_name="Den. Emma White", botanical_name="Den.", cultivar="Emma White")
+        here = self.page("Den. Emma White")
+        self.assertContains(here, "is already in Talisia")
+        self.assertNotContains(here, "orchid grex list")
+
+    def test_edit_says_the_same_when_a_new_name_is_checked(self):
+        taxon = Taxon.objects.create(full_name="Dendrobium sp.", botanical_name="Dendrobium", cultivar="sp.")
+        plant = Plant.objects.create(accession=Accession.objects.create(year=2027, taxon=taxon))
+        url = reverse("edit_plant", args=[plant.pk])
+        form = self.client.get(url).context["form"]
+        sent = {name: "" if form.initial.get(name) is None else form.initial[name] for name in form.fields}
+        page = self.client.post(url, {**sent, "full_name": "Den. Emma White", "check_name": "1"})
+        self.assertContains(page, '<a href="?name=Dendrobium%20Emma%20White">Dendrobium Emma White</a>')
+        self.assertEqual(Taxon.objects.get().full_name, "Dendrobium sp.")   # nothing is saved by a check
+
+    @override_settings(DATA_DIR=EMPTY_FOLDER)
+    def test_everything_works_without_the_list(self):
+        self.assertEqual(grexes.version(), "")
+        self.assertIsNone(self.looked_up("Cattleya Bow Bells"))
+        self.assertEqual(grexes.complete("Cattleya B"), [])
+        page = self.page("Cattleya Bow Bells")
+        self.assertContains(page, "Name checking is not set up on this computer")
+        self.assertNotContains(page, "grex list")
+
+
+@override_settings(DATA_DIR=GREX_FOLDER)
+class HybridGenusTests(TestCase):
+    """A genus that is itself a hybrid, which Kew writes with the sign in front."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        build_sample_grexes()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.adder = user_with("adder", "add_plant", "change_plant", "change_taxon")
+
+    def setUp(self):
+        self.client.force_login(self.adder)
+
+    def checked(self, name):
+        return self.client.get(reverse("add_plant"), {"name": name})
+
+    def added(self, name):
+        """The page a typed name is checked on, and the name recorded when the form is
+        sent as the page filled it in."""
+        page = self.checked(name)
+        data = {k: ("" if v is None else v) for k, v in page.context["form"].initial.items()}
+        sent = self.client.post(reverse("add_plant"), data)
+        self.assertEqual(sent.status_code, 302, sent.context and (sent.context["form"].errors, sent.context.get("same")))
+        return page, Plant.objects.order_by("-created").first().accession.taxon
+
+    def test_a_grex_on_a_hybrid_genus_is_written_without_the_sign(self):
+        page, taxon = self.added("Sophrolaeliocattleya Jewel Box 'Gem'")
+        # Kew is quoted as it writes the genus; the name in the box is as it will be saved.
+        self.assertContains(page, "The genus <strong><i>× Sophrolaeliocattleya</i></strong> is in the Kew checklist, in Orchidaceae.")
+        self.assertContains(page, "<strong>Sophrolaeliocattleya Jewel Box</strong> is in the orchid grex list.")
+        self.assertEqual(page.context["form"].initial["full_name"], "Sophrolaeliocattleya Jewel Box 'Gem'")
+        self.assertEqual(
+            (taxon.full_name, taxon.botanical_name, taxon.cultivar, taxon.is_hybrid, taxon.name_status, taxon.family.name),
+            ("Sophrolaeliocattleya Jewel Box 'Gem'", "Sophrolaeliocattleya", "Jewel Box 'Gem'", False, "genus", "Orchidaceae"),
+        )
+        own = self.client.get(Plant.objects.get().get_absolute_url(), follow=True)
+        self.assertContains(own, "<i>Sophrolaeliocattleya</i> Jewel Box &#x27;Gem&#x27;")
+        self.assertContains(own, "orchidresults.asp?grex=Jewel+Box&amp;wild=on")
+
+    def test_typed_with_the_sign_it_is_the_same_name(self):
+        self.added("Sophrolaeliocattleya Jewel Box 'Gem'")
+        for typed in ("× Sophrolaeliocattleya Jewel Box 'Gem'", "x Sophrolaeliocattleya Jewel Box 'Gem'"):
+            with self.subTest(typed=typed):
+                page = self.checked(typed)
+                self.assertContains(page, "is already in Talisia")
+                self.assertEqual(page.context["form"].initial["full_name"], "Sophrolaeliocattleya Jewel Box 'Gem'")
+        # A name new to Talisia, typed with the sign, is recorded without it.
+        _, taxon = self.added("× Sophrolaeliocattleya Jewel Box 'Ruby'")
+        self.assertEqual((taxon.full_name, taxon.botanical_name), ("Sophrolaeliocattleya Jewel Box 'Ruby'", "Sophrolaeliocattleya"))
+        self.assertEqual(Taxon.objects.count(), 2)
+
+    def test_a_species_of_a_hybrid_genus_keeps_the_sign(self):
+        page, taxon = self.added("fatshedera lizei")
+        self.assertContains(page, "Found in the Kew checklist: <strong><i>× Fatshedera lizei</i> (Cochet) Guillaumin</strong>")
+        self.assertEqual(page.context["form"].initial["full_name"], "× Fatshedera lizei")
+        self.assertEqual(
+            (taxon.full_name, taxon.botanical_name, taxon.cultivar, taxon.is_hybrid, taxon.name_status, taxon.powo_id),
+            ("× Fatshedera lizei", "× Fatshedera lizei", "", True, "matched", "77-1"),
+        )
+        self.assertContains(self.client.get(Plant.objects.get().get_absolute_url(), follow=True), "<i>× Fatshedera lizei</i>")
+        # Typed with the sign it is found again, and a cultivar of it has the species as its Latin part.
+        self.assertContains(self.checked("x Fatshedera lizei"), "is already in Talisia")
+        _, cultivar = self.added("× Fatshedera lizei 'Variegata'")
+        self.assertEqual((cultivar.botanical_name, cultivar.cultivar, cultivar.powo_id), ("× Fatshedera lizei", "'Variegata'", "77-1"))
+
+    def test_names_already_recorded_with_the_sign_are_split_again(self):
+        import importlib
+        from django.apps import apps
+        orchids = Family.objects.create(name="Orchidaceae")
+        # As such names were saved: no Latin part, the whole name as the cultivar.
+        grex = Taxon.objects.create(
+            full_name="× Sophrolaeliocattleya Jewel Box 'Gem'", cultivar="× Sophrolaeliocattleya Jewel Box 'Gem'",
+            family=orchids, common_name="kept", name_status="genus",
+        )
+        species = Taxon.objects.create(full_name="× Fatshedera lizei", cultivar="× Fatshedera lizei", powo_id="77-1")
+        # Two spellings of one name: the second cannot take the name the first already has.
+        Taxon.objects.create(full_name="Brassocattleya 'Maikai'", botanical_name="Brassocattleya", cultivar="'Maikai'")
+        twin = Taxon.objects.create(full_name="× Brassocattleya 'Maikai'", cultivar="× Brassocattleya 'Maikai'")
+        fine = Taxon.objects.create(full_name="Citrus × junos", botanical_name="Citrus × junos", is_hybrid=True)
+        importlib.import_module("collection.migrations.0029_hybrid_genus_sign").reparse(apps, None)
+        for taxon in (grex, species, twin, fine):
+            taxon.refresh_from_db()
+        self.assertEqual(
+            (grex.full_name, grex.botanical_name, grex.cultivar, grex.is_hybrid, grex.common_name, grex.family, grex.name_status),
+            ("Sophrolaeliocattleya Jewel Box 'Gem'", "Sophrolaeliocattleya", "Jewel Box 'Gem'", False, "kept", orchids, "genus"),
+        )
+        self.assertEqual(
+            (species.full_name, species.botanical_name, species.cultivar, species.is_hybrid, species.powo_id),
+            ("× Fatshedera lizei", "× Fatshedera lizei", "", True, "77-1"),
+        )
+        self.assertEqual((twin.full_name, twin.botanical_name, twin.cultivar), ("× Brassocattleya 'Maikai'", "Brassocattleya", "'Maikai'"))
+        self.assertEqual((fine.full_name, fine.botanical_name, fine.is_hybrid), ("Citrus × junos", "Citrus × junos", True))
 
 
 @override_settings(DATA_DIR=KEW_FOLDER)

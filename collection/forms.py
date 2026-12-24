@@ -12,7 +12,7 @@ from django.db.models import Count
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from . import checklist, choices, conservation, merging
+from . import checklist, choices, conservation, grexes, merging
 from .family_groups import group_for
 from .models import (
     TODO_LENGTH, Accession, Family, Location, Plant, Source, Subcollection, Taxon, one_line, split_listing, this_year,
@@ -100,7 +100,9 @@ def suggestions(name):
     """What to put in the form for a name, and what was found out about it.
 
     Returns (initial values, findings). Details come from the collection's own record of
-    the name if there is one, and otherwise from the Kew checklist.
+    the name if there is one, and otherwise from the Kew checklist. For a name new to the
+    collection that is a genus and a grex, the findings also hold what the orchid grex
+    list says of the grex; that changes nothing in the form.
     """
     parsed = parse_name(tidy_name(name))
     initial = {
@@ -110,7 +112,7 @@ def suggestions(name):
         "count": 1,
         "name_status": "unchecked",
     }
-    found = {"parsed": parsed, "taxon": None, "check": None, "checked": False}
+    found = {"parsed": parsed, "taxon": None, "check": None, "checked": False, "grex": None}
 
     taxon = Taxon.objects.select_related("family").filter(full_name__iexact=parsed["full_name"]).first()
     if taxon:
@@ -126,6 +128,8 @@ def suggestions(name):
         )
 
     latin = taxon.botanical_name if taxon else parsed["botanical_name"]
+    if not taxon and " " not in latin:
+        found["grex"] = grexes.check(latin, parsed["cultivar"])
     if not checklist.available() or not latin:
         return initial, found
     result = checklist.check(latin)
@@ -133,6 +137,8 @@ def suggestions(name):
     if result.match is None:
         if not taxon:
             initial["name_status"] = "unmatched"
+            # Not a species Kew knows: it may be a grex typed without its capitals.
+            found["grex"] = found["grex"] or grexes.typed_small(latin, parsed["cultivar"])
         return initial, found
 
     kew, found["genus_only"] = kew_details(result, taxon.cultivar if taxon else parsed["cultivar"])
@@ -146,8 +152,11 @@ def suggestions(name):
         return initial, found
 
     initial.update(kew)
-    # Kew's spelling and capitals for the Latin part; the cultivar as typed.
-    initial["full_name"] = " ".join(part for part in (result.match.name, parsed["cultivar"]) if part)
+    # Kew's spelling and capitals for the Latin part; the cultivar as typed. Read as any
+    # name is, so that the box shows what will be saved: Kew writes a hybrid genus with
+    # its sign in front, and a grex or a cultivar on one is written without it.
+    kews = " ".join(part for part in (result.match.name, parsed["cultivar"]) if part)
+    initial["full_name"] = parse_name(kews)["full_name"]
     # A cultivar of a species already in the collection shares its common name.
     relative = Taxon.objects.filter(botanical_name__iexact=result.match.name).exclude(common_name="").first()
     if relative and not found["genus_only"]:

@@ -19,7 +19,7 @@ and no administrator rights:
 |---|---|
 | `/srv/talisia/app` | The code, checked out from GitHub |
 | `/srv/talisia/app/talisia.env` | The server's settings (domain names, data folder) |
-| `/srv/talisia/data` | The database, the secret key, the name lookup file (`names.sqlite3`, about 240 MB), `backups/` and `photos/` |
+| `/srv/talisia/data` | The database, the secret key, the name lookup file (`names.sqlite3`, about 240 MB), the orchid grex lookup file if one was built (`grexes.sqlite3`), `backups/` and `photos/` |
 
 ## Before you start
 
@@ -122,6 +122,11 @@ Then build the name lookup file, which lets Add plant check names and fill in de
 It downloads about 85 MB from the Royal Botanic Gardens, Kew, and takes a minute or two:
 
     sudo -u talisia .venv/bin/python manage.py build_names
+
+If the collection has orchid hybrids and you have a list of grexes for it, build that
+lookup file as well: *Everyday commands*, below, has the lines, and *Making a list of
+grexes* in `USING.md` says how such a list is made. Neither lookup file is in a backup,
+so both are built again on a new server.
 
 ### Optional: an API key for the AI service
 
@@ -312,6 +317,7 @@ with "Permission denied", and a short path such as `.venv/bin/python` is then no
 | Back up right now | Run the command `backup_database` as above, or save a backup with the photos on your Mac: see *Backups* |
 | Go back to a backup | `sudo sh /srv/talisia/app/deploy/restore.sh BACKUP`: see *Restoring a backup* |
 | Get Kew's latest plant names | Run the command `build_names` as above; a few times a year is plenty |
+| Suggest and check orchid hybrids from your own list of grexes | Copy the CSV to the server's `/tmp`: `scp FILE.csv ADMIN@SERVER_IP:/tmp/`. Then run `build_grexes /tmp/FILE.csv` as above. No restart is needed. Do the same again when the list has changed. See *A list of orchid grexes* and *Making a list of grexes* in `USING.md` |
 | Check every name in the collection against Kew | Run the command `check_names` as above. It only reports. Back up, then run `check_names --save` to record each name's status and fill in blank authors and the like; nothing recorded is replaced and no name is changed |
 | Stop numbers changing, once the collection is entered | Remove `TALISIA_NUMBERS_MAY_CHANGE` from `/srv/talisia/app/talisia.env`, then restart Talisia |
 | Change how long a name may be before a shorter one is asked for, for labels | Put `TALISIA_LABEL_NAME_LENGTH=40` (or another number; it is 36 without the line) in `/srv/talisia/app/talisia.env`, then restart Talisia. If the file already has such a line, change that one: of two, the first counts |

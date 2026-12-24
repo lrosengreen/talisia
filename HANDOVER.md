@@ -111,6 +111,11 @@ plant, named by what the spreadsheet from part 1 has in its *UUID* column.
 - **Save a backup now and then,** as in part 1, and keep it somewhere other than the server.
 - **How to use Talisia** is in [USING.md](USING.md); everyday commands for the server are in
   [DEPLOY.md](DEPLOY.md).
+- **Two lists of plant names are not in a backup,** because they are built, not kept.
+  Kew's is fetched again by one command. The list of orchid hybrids is not: it is built
+  from a file of the owner's own, which is not part of Talisia. Ask the owner for that
+  file, or make one; *Checking names against Kew* and *Making a list of grexes* in
+  [USING.md](USING.md) say how. Everything else works without either.
 - **To change the program,** make a copy of your own on GitHub. It is free to use and
   change (see [LICENSE](LICENSE)). [DESIGN.md](DESIGN.md) says why it is built as it is.
 - **If nobody is to carry it on,** give the spreadsheet and a backup to whoever has the

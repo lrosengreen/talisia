@@ -6,7 +6,7 @@ _TYPOGRAPHY = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " 
 
 _GENUS = re.compile(r"[A-Z][a-z-]+\.?")          # Hoya, Blc.
 _EPITHET = re.compile(r"[a-z][a-z-]*\.?")        # baginda, var., sp.
-_QUALIFIED = re.compile(r"^([A-Z][a-z-]+) (cf|aff)\.? (?=[a-z])")
+_QUALIFIED = re.compile(r"^((?:× )?[A-Z][a-z-]+) (cf|aff)\.? (?=[a-z])")
 
 # Words that stand where a species name would be when the species is not known, not
 # yet named, or the plant is a hybrid of unrecorded parents: Medinilla sp. 'Gregori
@@ -30,7 +30,9 @@ def clean_name(value):
     """A scientific name as typed, tidied: one quote style and a real hybrid sign."""
     name = clean_text(value).replace('"', "'")
     # A lone "x" or "_" between words is a hybrid sign that was typed or lost in export.
-    return re.sub(r"(?<= )[x_](?= )", "×", name)
+    name = re.sub(r"(?<= )[x_](?= )", "×", name)
+    # So is an "x" in front of a genus, and the sign there is written with a space after it.
+    return re.sub(r"^(?:[xX] |× ?)(?=[A-Z])", "× ", name)
 
 
 def grex_of(cultivar):
@@ -43,14 +45,24 @@ def grex_of(cultivar):
     before the quotes, what is in them is taken for it. "Mem." is spelled out, as the
     orchid register spells it. What starts without a capital ("sp.", "hybrid") is no grex.
     """
+    return split_grex(cultivar)[0]
+
+
+def split_grex(cultivar):
+    """The grex in what follows an orchid's genus, and what follows the grex.
+
+    >>> split_grex("Lake Tahoe 'Blue Sky' AM/AOS")
+    ('Lake Tahoe', "'Blue Sky' AM/AOS")
+    """
     text = clean_text(cultivar.replace("×", " "))
     if text.startswith("'"):
         quoted = re.match(r"'(.+?)'(?= |$)", text)
-        text = quoted.group(1) if quoted else ""
+        grex, rest = (quoted.group(1), text[quoted.end():].strip()) if quoted else ("", "")
     else:
-        text = text.split(" '")[0]
-    text = re.sub(r"^Mem\.? ", "Memoria ", text)
-    return text if text[:1].isupper() else ""
+        grex, quote, rest = text.partition(" '")
+        rest = quote.strip() + rest
+    grex = re.sub(r"^Mem\.? ", "Memoria ", grex)
+    return (grex, rest) if grex[:1].isupper() else ("", "")
 
 
 def clean_range(value):
@@ -69,6 +81,14 @@ def parse_name(value):
 
     >>> parse_name("Medinilla species 'Gregori Hambali'")["full_name"]
     "Medinilla sp. 'Gregori Hambali'"
+
+    A hybrid genus may have its sign in front. The sign stays before a species. A name
+    with no species is a grex or a cultivar on the genus, and is written without it:
+
+    >>> parse_name("× Fatshedera lizei 'Variegata'")["botanical_name"]
+    '× Fatshedera lizei'
+    >>> parse_name("× Brassocattleya Maikai 'Mayumi'")["full_name"]
+    "Brassocattleya Maikai 'Mayumi'"
     """
     name = clean_name(value)
     qualifier = ""
@@ -81,6 +101,10 @@ def parse_name(value):
         name = match.group(1) + " " + name[match.end():]
 
     tokens = name.split(" ") if name else []
+    # The sign of a hybrid genus is set aside while the name is read, and put back below.
+    sign = tokens[:1] == ["×"] and len(tokens) > 1 and bool(_GENUS.fullmatch(tokens[1]))
+    if sign:
+        tokens = tokens[1:]
     latin = []
     if tokens and _GENUS.fullmatch(tokens[0]):
         latin.append(tokens[0])
@@ -97,6 +121,9 @@ def parse_name(value):
     # A trailing hybrid sign belongs to what follows it (a cross between named clones).
     while latin and latin[-1] == "×":
         latin.pop()
+    if sign and len(latin) > 1:
+        tokens, latin = ["×", *tokens], ["×", *latin]
+        name = " ".join(tokens)
 
     return {
         "full_name": name,

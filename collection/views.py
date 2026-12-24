@@ -30,7 +30,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from . import (
-    ai, checklist, choices, conservation, describer, first_inventory, label_reader, photos, spring_cleaning,
+    ai, checklist, choices, conservation, describer, first_inventory, grexes, label_reader, photos,
+    spring_cleaning,
     visitor_photos,
 )
 from .forms import (
@@ -38,7 +39,7 @@ from .forms import (
     TransferForm, probably_here, suggestions, tidy_name, use_label,
 )
 from .models import CARD_HOLDS, Accession, Family, Location, Photo, Plant, Source, Subcollection, Taxon
-from .names import parse_name
+from .names import clean_text, parse_name
 
 # Plants in number order. Sorting the number as text would put 2026-10A before 2026-9A.
 BY_NUMBER = ("accession__year", "accession__serial", "suffix")
@@ -1432,6 +1433,7 @@ def add_plant(request):
         "name_folded": name_folded,
         "with_photos": with_photos,
         "checklist": checklist.version(),
+        "grex_list": grexes.version(),
         "families": Family.objects.values_list("name", flat=True) if form else [],
         "sources": Source.objects.values_list("name", flat=True) if form else [],
     })
@@ -1550,8 +1552,16 @@ def read_label(request):
 
 @login_required
 def name_suggestions(request):
-    """Names starting with what has been typed, for the Add plant name box."""
-    return JsonResponse({"names": checklist.complete(request.GET.get("q", ""))})
+    """Names starting with what has been typed, for the name box on Add plant and Edit.
+
+    Kew's names and orchid grexes together, twelve at most. A species is written small
+    and a grex with a capital, so the first letter after the genus says which is meant
+    and comes first; the other list fills what room is left.
+    """
+    typed = request.GET.get("q", "")
+    species, registered = checklist.complete(typed), grexes.complete(typed)
+    grex_meant = clean_text(typed).partition(" ")[2][:1].isupper()
+    return JsonResponse({"names": (registered + species if grex_meant else species + registered)[:12]})
 
 
 @login_required

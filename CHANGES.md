@@ -6,6 +6,17 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
 
 ## Since 0.4
 
+- **Orchid hybrids can be suggested and checked from a list of grexes.** This needs a
+  list to have been built on the computer that runs Talisia (see *A list of orchid
+  grexes* in USING.md); the foot of Add plant says when there is one. No list comes
+  with Talisia: *Making a list of grexes* in USING.md says how to make your own, and a
+  short one is enough to start. Then, once the
+  genus is typed, Add plant and Edit suggest grexes as well as species: type the grex
+  with its capital and grexes come first. *Check name* says whether the grex is in the
+  list. If you typed an abbreviated genus (*Den.*, *Blc.*) or spelled the grex another
+  way, it offers the name as the list has it; if the list has the grex only under
+  other genera, it offers those; if nothing matches, the nearest spellings. Choose an
+  offered name to use it. Nothing is changed unless you do.
 - **A public index of the plants.** Anyone who opens `/collection/` without logging in
   now sees the living plants that are not hidden, where the login screen used to be.
   *By family* arranges the names by group and family, and *A to Z* lists them under
@@ -15,6 +26,14 @@ How to use each thing is in [USING.md](USING.md), and the reasons behind it are 
 - **A plant's public page says where the plant is,** in a line *Location*, while the
   plant is alive. Places were not shown in public before, so name a place as you would
   to a stranger. The value, source, notes and history are still never shown.
+- **Fixed: a name under a hybrid genus lost its genus.** Check name used to put Kew's
+  hybrid sign in front of a genus that is itself a hybrid (*× Brassocattleya*), and a
+  name saved that way had no Latin part: no italics, and a link to the orchid register
+  that searched for the wrong word. Now an orchid grex or a cultivar on such a genus
+  is written without the sign, as the register writes it, whether you type the sign
+  or not. A species of a hybrid genus keeps it (*× Fatshedera lizei*). Names already
+  saved with the sign in front are put right when Talisia is updated. A label already
+  printed for one still shows the sign.
 - **A place can be hidden from the public.** Untick *is public* on a location, under
   *Edit records → Locations*, and every plant in it, or in a place inside it, is off the
   public index and has no public page. People who are logged in see no difference.
