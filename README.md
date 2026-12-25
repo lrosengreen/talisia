@@ -11,7 +11,7 @@ and from a computer at a desk, runs on one small server or a laptop, and keeps i
 records in a single file, with the photos in a folder beside it.
 
 It is in daily use for one collection, at [talisia.org](https://talisia.org). This is
-version 0.4: young, still changing, and shaped so far by what that one collection needs.
+version 0.5: young, still changing, and shaped so far by what that one collection needs.
 
 ## What it does
 

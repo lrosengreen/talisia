@@ -3304,6 +3304,14 @@ grex typed under a hybrid genus, with the sign or without, came back without it 
 with the family from Kew; *Fatshedera lizei* came back as *× Fatshedera lizei*, and
 *Citrus junos* as *Citrus × junos*, as before.
 
+### Version 0.5 (2026-12-24)
+
+The author asked for a version tag once the list of grexes and the fix for hybrid genera
+were on the server and tried there. The README says 0.5, and CHANGES.md is headed *0.5 ·
+24 December 2026* in place of *Since 0.4*. Nothing else was changed for it: the README's
+account of what Talisia does was brought up to date with the public index and again with
+the list of grexes, the two changes since 0.4 that a newcomer would look for there.
+
 ### Not built yet
 
 Gathered from the notes above, roughly in the order they are likely to matter:

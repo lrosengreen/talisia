@@ -4,7 +4,7 @@ What changed in each version of Talisia, for someone who uses it. The newest is 
 How to use each thing is in [USING.md](USING.md), and the reasons behind it are in
 [DESIGN.md](DESIGN.md).
 
-## Since 0.4
+## 0.5 · 24 December 2026
 
 - **Orchid hybrids can be suggested and checked from a list of grexes.** This needs a
   list to have been built on the computer that runs Talisia (see *A list of orchid
